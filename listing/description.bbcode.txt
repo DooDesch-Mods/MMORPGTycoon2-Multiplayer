@@ -1,35 +1,59 @@
 [size=6][b]MMORPG Tycoon 2 Multiplayer[/b][/size]
-Build your MMO world together.
+Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
+<!-- status:gate:begin -->
+[b]Needs game build 26719430 and Framework Runtime 0.6.2. Every player needs the same version.[/b]
+<!-- status:gate:end -->
+
 [url=https://mods.doodesch.de][img]https://mods.doodesch.de/img/badge.png[/img][/url]
 
-[size=4][b]Early Beta[/b][/size]
-Manage supported staff and advertising actions together, change release plans and Inn service prices, and continue building after a shared autosave. Read your installed version's release notes for its changes and requirements.
+<!-- status:status:begin -->
+[img]https://raw.githubusercontent.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/main/docs/images/coop-status.png[/img]
+[b]13% proven in co-op, 62% built.[/b] Proven means two players saw it work in game.
+[list]
+[*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Receive the Host's world, Start together with matching worlds.
+[*][color=#2A9D8F][b]Needs retest[/b][/color]: 12 features that worked in an earlier beta.
+[*][color=#E0A800][b]Partly works[/b][/color] 19, [color=#E07B00][b]Untested[/b][/color] 57, [color=#C0392B][b]Not in co-op yet[/b][/color] 41.
+[/list]
+[color=#C0392B][b]Avoid in co-op for now:[/b][/color] switching buildings on or off, modular buildings, moving whole groups, districts, monster zone edits, bosses, new character types, new abilities, dungeon editing, renaming props, the logo editor, Fix a bug, building service staff, launching releases. They can block leaving the session (found in code, not seen in game). [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op]Full list on GitHub[/url]
 
-[b]This is an early beta. Expect bugs, desyncs and unfinished features.[/b] Some management actions, connected travel services, modular construction and dungeons remain incomplete. Start with a small world and keep backups of your saves.
+[size=4][b]Help us test[/b][/size]
+Try one with a friend: Host a friends-only lobby, Join by Lobby ID, Join through a Steam invite, Invite friends, See who is in the lobby. Send a [b]Report a problem[/b] and post the number in the [url=https://mods.doodesch.de]Discord[/url].
+<!-- status:status:end -->
 
-[size=4][b]Start playing[/b][/size]
-Both players need the [b]same Multiplayer version[/b] and the [url=https://www.nexusmods.com/mmorpgtycoon2/mods/25][b]MT2 Mod Framework Runtime[/b][/url] required by that version's release notes. For installation through Vortex, use the [url=https://www.nexusmods.com/site/mods/2465][b]MMORPG Tycoon 2 Vortex Extension[/b][/url]. Choose the Runtime download.
+<!-- status:install:begin -->
+[size=5][b]Requirements[/b][/size]
+MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.2. Every player needs the same Multiplayer and Runtime version.
 
+[size=5][b]Installation[/b][/size]
 [list=1]
-[*]Close the game and install the Framework Runtime and Vortex Extension.
-[*]Add the Multiplayer ZIP to Vortex for MMORPG Tycoon 2.
-[*]Enable the mod, deploy, then start through Steam.
-[*]Open the Multiplayer desktop icon, or use Mods... > Multiplayer > Open.
-[*]Host a lobby and create or load a small world, or join your friend's lobby. Wait until both players are ready before building.
+[*]Install the [url=https://www.nexusmods.com/site/mods/2465][b]MMORPG Tycoon 2 Vortex Extension[/b][/url] and restart Vortex.
+[*]Install the [b]Framework Runtime[/b] [font=Courier New]MT2Framework-&lt;version&gt;-windows-x64.zip[/font] from [url=https://www.nexusmods.com/mmorpgtycoon2/mods/25]MT2 Mod Framework[/url] (not the SDK ZIP).
+[*]Install the Multiplayer ZIP from this page, enable it and deploy.
+[*]Start the game through Steam.
+[/list]
+If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folder to the game's drive and set Deployment Method to Hardlink Deployment ([url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Vortex#symbolic-links-are-not-allowed]details[/url]).
+<!-- status:install:end -->
+In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]Host with friends[/b] and invite your friend.
+
+[size=5][b]Good to know[/b][/size]
+[list]
+[*]Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
+[*]Four players are untested.
+[*]A world of about 120 MB needs about 4 GB of memory per game.
+[*]Saves from 2023 versions of the game do not load.
+[*]The host sometimes stalls after Create. Restarting the game helps.
 [/list]
 
-[size=4][b]Feedback[/b][/size]
-Use [b]Report a problem[/b] in the Multiplayer window and keep the report number when contacting support.
+[size=5][b]Report a problem[/b][/size]
+Use [b]Report a problem[/b] in the Multiplayer window and keep the report number for support.
 
-The earlier Beta 23 used a different synchronization system. Its feature list does not describe current releases. [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.23]Earlier releases[/url] remain available.
+[size=5][b]Uninstall[/b][/size]
+Close the game, then disable or remove Multiplayer in Vortex and deploy. Your saves stay.
 
-[url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases]Source and release notes[/url]
+[size=5][b]Credits[/b][/size]
+Created by DooDesch. MMORPG Tycoon 2 is by VectorStorm. [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer]Source and changelog[/url]
 
-[size=5][b]Community[/b][/size]
-
-[url=https://mods.doodesch.de][img]https://mods.doodesch.de/img/card.png[/img][/url]
-
-Join the DooDesch Mods Discord: update pings, polls on what comes next, and playtests of new mods.
+[size=2][color=#888888]Thanks to everyone who endorses, reports bugs or shares ideas. Tips toward server costs: [url=https://ko-fi.com/doodesch]ko-fi.com/doodesch[/url][/color][/size]
