@@ -138,4 +138,22 @@ void host_ack(){
     need(!host->controller.status().pending&&host->controller.status().confirmed==1&&host->controller.status().ack_mask==3,"Host exact completion mask missing");
 }
 }
-int main(){try{pair();periodic_pair();failures();backpressure();host_ack();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
+void unshared(){
+    auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;
+    need(host->start(cause)&&client->start(cause),"unshared start failed");
+    need(!client->controller.submit_district_text(uuid,"district:1",DistrictTextIntent{},1,cause)&&
+         cause.find("does not share action")!=std::string::npos,"unshared action was ordered or lost its cause");
+    const auto status=client->controller.status();
+    need(!status.pending&&!status.locked&&client->transport.packets.empty(),"unshared refusal left pending, locked or sent input");
+    need(!host->controller.submit_building_status(uuid,BuildingStatusIntent{},1,cause)&&!host->controller.status().locked&&
+         host->controller.can_retire_lobby(),"Host unshared refusal blocked retirement");
+    need(client->controller.submit_logo(uuid,logo(),2,cause),"shared action refused after unshared refusal");
+    need(tc::ordered_unshared_action(Action::PlaceBoss)&&!tc::ordered_unshared_action(Action::SetLogo)&&
+         !tc::ordered_unshared_action(Action::EditGroup),"ordered unshared action set differs");
+    Request probe;
+    for(const auto action:{Action::PlaceBoss,Action::EditModularBuilding,Action::DistrictStroke,Action::EditZone,Action::ReleaseCycle}){
+        probe.action=action;std::string why;
+        need(!tc::ordered_building_family(probe,nullptr,nullptr,why),"unshared action reached an ordered Building family");
+    }
+}
+int main(){try{pair();periodic_pair();failures();backpressure();host_ack();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
