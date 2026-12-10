@@ -2345,7 +2345,7 @@ std::string Controller::retirement_diagnostic() const {
     if(!owner)return "{\"owner_thread\":false}";
     return nlohmann::json{{"owner_thread",owner},{"busy",busy_},{"ordered",bool(ordered_)},
         {"status_pending",status_.pending},{"pending",pending_.has_value()},{"local_request",local_request_.has_value()},
-        {"authority_waiting",authority_waiting_.has_value()},{"locked",status_.locked},{"idle_session_loss",idle_session_loss_},
+        {"authority_waiting",authority_waiting_.has_value()},{"locked",status_.locked},{"idle_lock",idle_lock_},
         {"waiting",ordered_?ordered_->waiting.size():0},{"captured",ordered_&&ordered_->captured.has_value()},
         {"ordered_local",ordered_&&ordered_->local.has_value()},{"boundaries",ordered_?ordered_->boundaries.size():0},
         {"queue",ordered_?nlohmann::json::parse(ordered_->queue.retirement_diagnostic()):nlohmann::json(nullptr)}}.dump();
@@ -2362,16 +2362,24 @@ bool Controller::can_retire_recovery(uint64_t completed_tick) const {
     return true;
 }
 bool Controller::can_retire_lobby() const {
-    return (thread_==std::thread::id{}||thread_==std::this_thread::get_id())&&!busy_&&
-        (!ordered_||(!ordered_->queue.state().queued&&!ordered_->queue.state().in_flight&&ordered_->waiting.empty()))&&
-        !status_.pending&&!pending_&&!local_request_&&!authority_waiting_&&(!status_.locked||idle_session_loss_);
+    const bool owner=(thread_==std::thread::id{}||thread_==std::this_thread::get_id())&&!busy_;
+    // A locked Controller never runs, ordered or acknowledges anything again, so its queued,
+    // in-flight and unacknowledged work cannot drain. Leave stays possible only when the lock
+    // left the local world intact.
+    if(status_.locked)return owner&&idle_lock_;
+    return owner&&(!ordered_||(!ordered_->queue.state().queued&&!ordered_->queue.state().in_flight&&ordered_->waiting.empty()))&&
+        !status_.pending&&!pending_&&!local_request_&&!authority_waiting_;
 }
-bool Controller::fail(const std::string& cause,std::string& out,bool lock,bool session_loss) {
+bool Controller::fail(const std::string& cause,std::string& out,bool lock,bool local_intact) {
     out=cause.empty()?"action failure lacks cause":cause;status_.cause=out;++status_.failed;
     if(lock){
         if(ordered_){ordered_->captured.reset();ordered_->capture_deadline=0;}
-        // Lost session observation may retire an idle owner, but never resume it.
-        idle_session_loss_=session_loss&&!status_.locked&&!status_.pending&&!busy_&&!pending_&&!local_request_&&!authority_waiting_;
+        // A lost session or a rejected peer packet may retire the owner, but never resume it.
+        // The local world is intact only when no native execution was running at the lock:
+        // an ordered peer has completed every command it started, a legacy peer has no
+        // action of its own in flight. Later failures of the locked owner keep the first verdict.
+        if(!status_.locked)idle_lock_=local_intact&&!busy_&&
+            (ordered_?!ordered_->queue.executing():(!status_.pending&&!pending_&&!local_request_&&!authority_waiting_));
         status_.locked=true;status_.outcome=Outcome::Unknown;
     }
     if(last_logged_error_!=out){last_logged_error_=out;
