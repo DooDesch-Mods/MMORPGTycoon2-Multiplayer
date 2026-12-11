@@ -15,6 +15,7 @@
 #include <mt2fw/plugin.h>
 #include <Windows.h>
 #include <memory>
+#include <vector>
 
 namespace mt2mp::game::coop_cursor::production {
 namespace {
@@ -35,10 +36,13 @@ bool text_is(const json& value,const char* field,const std::string& expected){
 bool request(const char* operation,const json& args,json& result,std::string& error){
     if(!host||GetCurrentThreadId()!=thread){error="cursor Framework Host/thread unavailable";return false;}
     try{
-        std::array<char,16384> output{};
+        // The Framework executes a request only when the output buffer holds its full 4 MiB
+        // response capacity; a smaller buffer gets the required size back and nothing runs.
+        thread_local std::vector<char> output(4*1024*1024);
         const auto encoded=args.dump();
         const auto count=host->request(host->context,operation,encoded.c_str(),output.data(),output.size());
-        if(!count||count>output.size()||output[count-1]){error="cursor Framework response invalid; request not replayed";return false;}
+        if(count>output.size()){error="cursor Framework needs a "+std::to_string(count)+" byte response buffer; request not executed";return false;}
+        if(!count||output[count-1]){error="cursor Framework response invalid; request not replayed";return false;}
         const auto response=json::parse(output.data(),output.data()+count-1);
         if(!response.at("ok").get<bool>()){error=response.at("error").get<std::string>();return false;}
         result=response.at("result");error.clear();return true;

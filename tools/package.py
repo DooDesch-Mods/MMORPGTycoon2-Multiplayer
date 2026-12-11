@@ -75,7 +75,7 @@ def collect(root, build, freeze, multiplayer_package=None, release_version=None,
                 "entry": "MT2MultiplayerPlugin.dll", "multiplayer": "shared"}
     if (not isinstance(mod, dict) or any(mod.get(key) != value for key, value in required.items())
             or not isinstance(mod.get("name"), str) or not mod["name"].strip()
-            or mod.get("capabilities") != ["ui", "input"]
+            or mod.get("capabilities") != ["ui", "input", "world.read"]
             or set(mod) != {*required, "name", "version", "capabilities"}):
         raise ValueError("Multiplayer manifest differs from supported native package contract")
     version = mod.get("version")

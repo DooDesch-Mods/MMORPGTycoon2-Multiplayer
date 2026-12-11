@@ -10,14 +10,14 @@ body:
     id: multiplayer_version
     attributes:
       label: Multiplayer version
-      description: Shown in the Multiplayer window and in Vortex, for example 0.1.0-beta.32.
+      description: Shown in the Multiplayer window and in Vortex, for example 0.1.0-beta.33.
     validations:
       required: true
   - type: input
     id: runtime_version
     attributes:
       label: Framework Runtime version
-      description: The MT2 Mod Framework Runtime version in Vortex, for example 0.6.2.
+      description: The MT2 Mod Framework Runtime version in Vortex, for example 0.6.3.
     validations:
       required: true
   - type: input
