@@ -625,6 +625,67 @@ def bootstrap_rng_match(ctx, name, timeout):
     return {'default_rng_steps': steps['host'], 'canonical_sha256': hashes['host']}
 
 
+DIGEST_COMPONENTS = re.compile(r'components=([\w,]+)')
+
+
+def status_digest(ctx, peer):
+    """ordered_snapshot.state_digest of a peer's diagnostic status; None while the file is missing or mid-write."""
+    path = ctx.runner.root / peer / 'profile/diagnostics/multiplayer/status.json'
+    try:
+        return json.loads(path.read_text(encoding='utf-8')).get('ordered_snapshot', {}).get('state_digest')
+    except (OSError, ValueError) as error:
+        print(f'info: {peer} status not readable yet: {error}')
+        return None
+
+
+def digest_mismatches(name, source, digests):
+    """Fail with the differing component names when any peer reports a digest mismatch."""
+    found = {peer: value['mismatch'] for peer, value in digests.items() if value and value.get('mismatch')}
+    if found:
+        parts = sorted({part for text in found.values() for match in DIGEST_COMPONENTS.findall(text) for part in match.split(',')})
+        fail(name, 'postcondition', f'state digest differs ({source}): components {", ".join(parts) or "not named"}; {found}')
+
+
+@block('digest_equal', 'Check the per-tick world digest on every peer: the host agreed_tick advances by at least advance '
+       'ticks and no peer reports a mismatch, in ordered_snapshot.state_digest of the status and in '
+       'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components.',
+       advance=3, timeout=60)
+def digest_equal(ctx, name, advance, timeout):
+    deadline = time.monotonic() + timeout
+    start = None
+    while True:
+        digests = {peer: status_digest(ctx, peer) for peer in ctx.peers}
+        digest_mismatches(name, 'status', digests)
+        agreed = (digests.get('host') or {}).get('agreed_tick')
+        if type(agreed) is int:
+            if start is None:
+                start = agreed
+            elif agreed >= start + advance:
+                break
+        if time.monotonic() >= deadline:
+            fail(name, 'postcondition', f'host agreed_tick did not advance by {advance} within {timeout}s: '
+                 f'start={start} now={agreed} digest={digests}')
+        time.sleep(1)
+    live = {peer: mcp(ctx, name, peer, 'game_read_ordered_world').get('snapshot_barrier', {}).get('state_digest')
+            for peer in ctx.peers}
+    missing = [peer for peer, value in live.items() if not isinstance(value, dict)]
+    if missing:
+        fail(name, 'postcondition', f'read_ordered_world has no snapshot_barrier.state_digest on {missing}')
+    digest_mismatches(name, 'read_ordered_world', live)
+    ticks = {peer: value.get('tick') for peer, value in live.items()}
+    components = {peer: value.get('components') or {} for peer, value in live.items()}
+    if len(set(ticks.values())) == 1:
+        # Peers that report the same tick must hold the same hash for every component both could read.
+        host = components['host']
+        differing = sorted({key for peer, values in components.items() for key, value in values.items()
+                            if value is not None and host.get(key) is not None and value != host[key]})
+        if differing:
+            fail(name, 'postcondition', f'state digest differs at tick {ticks["host"]}: components {", ".join(differing)}; {components}')
+    unread = {peer: sorted(key for key, value in values.items() if value is None) for peer, values in components.items()}
+    return {'agreed_tick': [start, live['host'].get('agreed_tick')], 'ticks': ticks,
+            'unread': {peer: keys for peer, keys in unread.items() if keys}}
+
+
 @block('screenshot', 'Capture the client area of a peer window without focus (PrintWindow).',
        peer=REQUIRED, path=REQUIRED)
 def screenshot(ctx, name, peer, path):

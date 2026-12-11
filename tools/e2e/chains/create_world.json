@@ -25,6 +25,7 @@
     {"block": "screenshot", "peer": "host", "path": "create-summary.png"},
     {"block": "click", "peer": "host", "x": 566, "y": 499},
     {"block": "wait_for_phase", "peer": "all", "phase": "running", "timeout": 300, "since": "chain"},
-    {"block": "session_identity"}
+    {"block": "session_identity"},
+    {"block": "digest_equal"}
   ]
 }

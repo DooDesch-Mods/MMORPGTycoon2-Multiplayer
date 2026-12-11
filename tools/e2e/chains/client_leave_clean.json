@@ -2,6 +2,7 @@
   "name": "client-leave-clean",
   "description": "In a running session the client leaves with the managed save. The host must see the departure at a tick boundary, save and return to the title without a session failure.",
   "steps": [
+    {"block": "digest_equal"},
     {"block": "open_app", "peer": "client-1"},
     {"block": "leave", "peer": "client-1"},
     {"block": "wait_for_phase", "peer": "client-1", "phase": "waiting_for_title", "timeout": 120, "forbid": null},
