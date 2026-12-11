@@ -13,6 +13,7 @@
     {"block": "click", "peer": "host", "x": 640, "y": 420, "settle": 3, "note": "place"},
     {"block": "key", "peer": "host", "scancode": 41},
     {"block": "actions_confirmed", "count": 1},
-    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5}
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5},
+    {"block": "digest_equal"}
   ]
 }

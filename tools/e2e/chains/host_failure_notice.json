@@ -1,0 +1,20 @@
+{
+  "name": "host-failure-notice",
+  "description": "Needs a lab plugin build and MCP bridge with the native_pointer action lab_fail, which forces an ordered failure on the host; main and release builds refuse it. The client must receive the host failure notice, fail with the host cause and leave through Leave game; the host leaves too.",
+  "steps": [
+    {"block": "digest_equal"},
+    {"block": "mcp", "peer": "host", "tool": "game_native_pointer", "args": {"token": "0f6c1d52-7a3e-4b8d-9c21-5e4f3a2b1c0d", "action": "lab_fail"}},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "timeout": 10, "since": "chain"},
+    {"block": "expect_log", "peer": "host", "pattern": "Host failure notice sent to all Clients", "timeout": 10, "since": "chain"},
+    {"block": "expect_log", "peer": "client-1", "pattern": "Host failure notice received", "timeout": 30, "since": "chain"},
+    {"block": "expect_log", "peer": "client-1", "pattern": "Session failed on the Host: Lab forced ordered failure", "timeout": 30, "since": "chain"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "failed", "timeout": 30, "since": "chain"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "screenshot", "peer": "client-1", "path": "client-session-failed.png"},
+    {"block": "leave", "peer": "client-1"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "waiting_for_title", "timeout": 120, "forbid": null},
+    {"block": "open_app", "peer": "host"},
+    {"block": "leave", "peer": "host"},
+    {"block": "wait_for_phase", "peer": "host", "phase": "waiting_for_title", "timeout": 120, "forbid": null}
+  ]
+}

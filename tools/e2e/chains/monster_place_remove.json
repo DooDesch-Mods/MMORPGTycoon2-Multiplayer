@@ -1,0 +1,23 @@
+{
+  "name": "monster-place-remove",
+  "description": "In a running session the host places an elite monster (NPCs tab, slot 8, first type) and removes it with the trash tool of the same tab; both actions must be confirmed on every peer. Monster tools only act in the focused region view, so the chain focuses the region under window pixel 660, 340 first. Starts from a loaded world with no window or tool open; the map spot is window pixel 640, 420.",
+  "steps": [
+    {"block": "click", "peer": "host", "x": 41, "y": 633, "note": "Interact tab"},
+    {"block": "click", "peer": "host", "x": 37, "y": 682, "note": "select tool"},
+    {"block": "click", "peer": "host", "x": 660, "y": 340, "note": "a region"},
+    {"block": "click", "peer": "host", "x": 963, "y": 577, "settle": 3, "note": "Focus in the region Info window"},
+    {"block": "click", "peer": "host", "x": 1248, "y": 93, "note": "close the Info window"},
+    {"block": "click", "peer": "host", "x": 390, "y": 633, "note": "NPCs tab"},
+    {"block": "click", "peer": "host", "x": 382, "y": 682, "note": "Place EliteMonster"},
+    {"block": "click", "peer": "host", "x": 80, "y": 380, "note": "first monster type"},
+    {"block": "click", "peer": "host", "x": 640, "y": 420, "settle": 3, "note": "place"},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "actions_confirmed", "count": 1},
+    {"block": "click", "peer": "host", "x": 580, "y": 682, "note": "trash tool"},
+    {"block": "click", "peer": "host", "x": 640, "y": 420, "settle": 3, "note": "remove"},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "actions_confirmed", "count": 2},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5},
+    {"block": "digest_equal"}
+  ]
+}

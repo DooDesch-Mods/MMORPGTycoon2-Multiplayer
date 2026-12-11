@@ -1,0 +1,14 @@
+{
+  "name": "terrain-after",
+  "description": "Lab: after monster_place (Region focused, one confirmed action), paint one Field stroke; both actions must be confirmed on every peer.",
+  "steps": [
+    {"block": "pause", "seconds": 20},
+    {"block": "click", "peer": "host", "x": 110, "y": 633, "note": "Terrain tab"},
+    {"block": "click", "peer": "host", "x": 37, "y": 682, "note": "Field brush"},
+    {"block": "drag", "peer": "host", "x": 690, "y": 300, "x2": 790, "y2": 340, "settle": 3},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "actions_confirmed", "count": 2},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5},
+    {"block": "digest_equal"}
+  ]
+}

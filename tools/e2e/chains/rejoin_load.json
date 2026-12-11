@@ -6,6 +6,7 @@
     {"block": "join_lobby"},
     {"block": "load_after_join"},
     {"block": "wait_for_phase", "phase": "running", "timeout": 300, "since": "chain"},
-    {"block": "session_identity"}
+    {"block": "session_identity"},
+    {"block": "digest_equal"}
   ]
 }

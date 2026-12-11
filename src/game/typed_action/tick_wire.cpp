@@ -81,6 +81,7 @@ Input get_input(Reader& r,uint64_t owner,const std::string& world,uint8_t mask,u
 void receipt_shape(const Receipt& r){
     require(r.tick&&r.completed_commands<=Queue::batch_limit&&r.cause.size()<=cause_limit,"Tick receipt identity or bounds invalid");
     require(r.command_evidence.size()<=r.completed_commands,"Tick evidence count exceeds completed commands");
+    require(r.digest.present<=state_digest::all_components,"Tick state digest component mask invalid");
     uint64_t previous=0;
     for(const auto& value:r.command_evidence){
         require(value.order>previous&&value.order<=r.last_order&&evidence_digest(value.sha256),"Tick evidence order or SHA256 invalid");previous=value.order;
@@ -105,7 +106,10 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
         version3=std::holds_alternative<PeriodicRequest>(p.value);
         if(const auto* input=std::get_if<Input>(&p.value))version3=periodic(*input);
         if(const auto* batch=std::get_if<Batch>(&p.value))for(const auto& item:batch->commands)version3|=periodic(item.input);
-        const uint8_t revision=extended?2:version3?3:1;
+        // Version4 carries state hashes: a receipt's tick digest or a snapshot's witness sections.
+        const auto* control=std::get_if<SnapshotControl>(&p.value);
+        const bool hashed=(proof&&proof->digest.present)||(control&&control->sections!=state_digest::Sections{});
+        const uint8_t revision=hashed?4:extended?2:version3?3:1;
         Writer w;w.text("MT2K");w.number(revision,1);w.number(p.value.index()+1,1);w.number(p.peer_mask,1);w.number(0,1);w.number(owner,8);w.text(world);
         if(const auto* in=std::get_if<Input>(&p.value))put_input(w,*in,owner,world,p.peer_mask,revision);
         else if(const auto* batch=std::get_if<Batch>(&p.value)){
@@ -116,7 +120,8 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
             const auto& receipt=std::get<Receipt>(p.value);receipt_shape(receipt);
             w.number(receipt.tick,8);w.number(receipt.last_order,8);w.number(receipt.completed_commands,2);w.number(uint8_t(receipt.outcome),1);
             w.number(uint8_t(receipt.tick_attempted)|(uint8_t(receipt.tick_completed)<<1),1);w.number(receipt.cause.size(),2);w.text(receipt.cause);
-            if(extended){w.number(receipt.command_evidence.size(),1);for(const auto& value:receipt.command_evidence){w.number(value.order,8);w.text(value.sha256);}}
+            if(extended||hashed){w.number(receipt.command_evidence.size(),1);for(const auto& value:receipt.command_evidence){w.number(value.order,8);w.text(value.sha256);}}
+            if(hashed){w.number(receipt.digest.present,2);for(const auto value:receipt.digest.values)w.number(value,8);}
         }else if(const auto* periodic_request=std::get_if<PeriodicRequest>(&p.value)){
             require(periodic_request->peer!=1&&member(p.peer_mask,periodic_request->peer)&&periodic_request->tick&&periodic_request->invocation,"Periodic request identity invalid");
             w.number(periodic_request->peer,1);w.number(periodic_request->tick,8);w.number(periodic_request->invocation,8);
@@ -125,6 +130,7 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
             require(value.tick&&value.order&&uuid(value.nonce)&&uint8_t(value.phase)>=1&&uint8_t(value.phase)<=3&&
                 value.ack_mask&&!(value.ack_mask&~p.peer_mask)&&std::any_of(value.witness.begin(),value.witness.end(),[](uint8_t v){return v!=0;}),"Snapshot control identity/hash/ack invalid");
             w.number(value.tick,8);w.number(value.order,8);w.text(value.nonce);w.number(uint8_t(value.phase),1);w.number(value.ack_mask,1);w.raw(value.witness.data(),value.witness.size());
+            if(hashed)for(const auto section:value.sections)w.number(section,8);
         }
         out=std::move(w.bytes);cause.clear();return true;
     }catch(const std::exception& e){cause=std::string("Tick wire encode: ")+e.what();return false;}
@@ -133,11 +139,12 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
     try{
         require(data&&size>=52&&size<=max_transport_payload,"Tick packet byte bound invalid");Reader r{data,size};
         require(r.text(4)=="MT2K","Tick packet magic invalid");const auto revision=r.number(1);
-        require(revision==1||revision==2||revision==3,"Tick packet version invalid");
+        require(revision>=1&&revision<=4,"Tick packet version invalid");
         const auto kind=r.number(1);Packet p;p.peer_mask=uint8_t(r.number(1));require(r.number(1)==0,"Tick packet reserved byte nonzero");
         require(revision!=2||kind==3,"Tick version2 requires canonical evidence receipt");
         require(revision!=3||kind==1||kind==2||kind==5,"Tick version3 requires an input, batch or periodic request");
         require(kind!=5||revision==3,"Periodic request requires tick version3");
+        require(revision!=4||kind==3||kind==4,"Tick version4 requires a receipt or snapshot control");
         const auto owner=r.number(8);const auto world=r.text(36);
         require(kind>=1&&kind<=5&&owner&&uuid(world)&&p.peer_mask<=15&&member(p.peer_mask,1),"Tick packet kind, session, snapshot or membership invalid");
         if(kind==1)p.value=get_input(r,owner,world,p.peer_mask,uint8_t(revision));
@@ -149,12 +156,15 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
         }else if(kind==3){
             Receipt receipt;receipt.session=owner;receipt.snapshot_uuid=world;receipt.tick=r.number(8);receipt.last_order=r.number(8);receipt.completed_commands=size_t(r.number(2));receipt.outcome=Outcome(r.number(1));
             const auto flags=r.number(1),length=r.number(2);require(flags<=3&&length<=cause_limit,"Tick receipt flags or cause length invalid");receipt.tick_attempted=(flags&1)!=0;receipt.tick_completed=(flags&2)!=0;receipt.cause=r.text(size_t(length));
-            if(revision==2){const auto count=r.number(1);require(count&&count<=Queue::batch_limit,"Tick evidence count outside1..64");
+            if(revision==2||revision==4){const auto count=r.number(1);require((count||revision==4)&&count<=Queue::batch_limit,"Tick evidence count outside1..64");
                 for(size_t i=0;i<count;++i)receipt.command_evidence.push_back({r.number(8),r.text(64)});}
+            if(revision==4){receipt.digest.present=uint16_t(r.number(2));require(receipt.digest.present!=0,"Tick version4 receipt lacks a state digest");
+                for(auto& value:receipt.digest.values)value=r.number(8);}
             receipt_shape(receipt);p.value=std::move(receipt);
         }else if(kind==4){
             SnapshotControl value;value.session=owner;value.snapshot_uuid=world;value.tick=r.number(8);value.order=r.number(8);value.nonce=r.text(36);
             value.phase=SnapshotPhase(r.number(1));value.ack_mask=uint8_t(r.number(1));const auto* hash=r.take(32);std::copy(hash,hash+32,value.witness.begin());
+            if(revision==4)for(auto& section:value.sections)section=r.number(8);
             require(value.tick&&value.order&&uuid(value.nonce)&&uint8_t(value.phase)>=1&&uint8_t(value.phase)<=3&&
                 value.ack_mask&&!(value.ack_mask&~p.peer_mask)&&std::any_of(value.witness.begin(),value.witness.end(),[](uint8_t v){return v!=0;}),"Snapshot control identity/hash/ack invalid");p.value=std::move(value);
         }else{

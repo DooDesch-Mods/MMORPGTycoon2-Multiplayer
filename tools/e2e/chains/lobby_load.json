@@ -5,6 +5,7 @@
     {"include": "lobby.json"},
     {"block": "select_saved_world", "row": 0},
     {"block": "wait_for_phase", "phase": "running", "timeout": 300},
-    {"block": "session_identity"}
+    {"block": "session_identity"},
+    {"block": "digest_equal"}
   ]
 }

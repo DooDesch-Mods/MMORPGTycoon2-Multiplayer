@@ -1,6 +1,7 @@
 #pragma once
 #include "action_session.h"
 #include "ordered_building_family.h"
+#include "state_digest.h"
 #include "../time_session.h"
 #include <variant>
 #include <algorithm>
@@ -60,6 +61,8 @@ struct Receipt {
     bool tick_attempted=false,tick_completed=false;
     std::string cause;
     std::vector<CommandEvidence> command_evidence;
+    // World state after this tick. The Host compares it with its own.
+    state_digest::Digest digest;
     bool operator==(const Receipt&)const=default;
 };
 struct CompletedAction {
@@ -74,6 +77,8 @@ struct Config {
     uint64_t first_tick=1,initial_order=0;
     // Included in a future join checkpoint. Streams: gameplay, time, snapshot.
     std::array<std::array<uint64_t,5>,3> sequences{};
+    // Reads the world digest after a completed tick. Empty disables the comparison.
+    std::function<state_digest::Digest()> observe;
 };
 struct State {
     bool locked=false,consuming=false;
@@ -82,7 +87,16 @@ struct State {
     uint64_t evidence_tick=0,evidence_order=0;
     uint8_t evidence_ack_mask=0;
     std::string cause;
+    // Latest local digest, the last tick every peer agreed on (Host only), the first mismatch
+    // that ends the session and the first difference that is only reported.
+    uint64_t digest_tick=0,digest_agreed_tick=0;
+    state_digest::Digest digest;
+    std::string digest_mismatch,digest_report;
 };
+inline nlohmann::json digest_status(const State& state){
+    return {{"tick",state.digest_tick},{"components",state_digest::json(state.digest)},
+        {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch},{"report",state.digest_report}};
+}
 // This is an owned queue for the existing session controller, not a transport or
 // another native executor. Wire admission and current-world guards remain callers.
 class Queue {
