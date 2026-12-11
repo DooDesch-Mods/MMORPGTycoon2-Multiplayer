@@ -27,14 +27,18 @@ constexpr Pin pins[]={{send_wheel,432,"6ec762d7f147d9471a01893a356d5a268e27d68a0
 constexpr uint64_t frame_spacing=2;
 constexpr size_t max_jobs=256,max_drag_steps=32,max_sequence_steps=200;
 constexpr int64_t max_wait_frames=600;
+constexpr size_t max_text_bytes=256;
 
-enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp,Wait};
+enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp,Text,Wait};
 const char* kind_name(Kind kind){
     switch(kind){case Kind::Motion:return "motion";case Kind::Down:return "down";case Kind::Up:return "up";
-        case Kind::Wheel:return "wheel";case Kind::KeyDown:return "key_down";case Kind::KeyUp:return "key_up";default:return "wait";}
+        case Kind::Wheel:return "wheel";case Kind::KeyDown:return "key_down";case Kind::KeyUp:return "key_up";
+        case Kind::Text:return "text";default:return "wait";}
 }
-struct Event {Kind kind;float x=0,y=0;uint8_t button=SDL_BUTTON_LEFT;float wheel=0;int scancode=0;uint64_t frames=0;};
-struct Job {std::string token,action;std::deque<Event> pending;size_t total=0,sent=0;bool done=false;std::string error;json sent_events=json::array();};
+struct Event {Kind kind;float x=0,y=0;uint8_t button=SDL_BUTTON_LEFT;float wheel=0;int scancode=0;uint64_t frames=0;const char* text=nullptr;};
+// SDL keeps only the pointer of a pushed text event, so the job owns the text for its whole lifetime;
+// jobs stay in the memo, and std::deque keeps element addresses stable while texts are appended.
+struct Job {std::string token,action;std::deque<Event> pending;std::deque<std::string> texts;size_t total=0,sent=0;bool done=false;std::string error;json sent_events=json::array();};
 
 uint32_t game_thread=0;
 uint64_t frame=0,next_frame=0;
@@ -70,6 +74,12 @@ bool send_key(SDL_Window* window,const Event& event,std::string& error){
     key.key.key=SDL_GetKeyFromScancode(SDL_Scancode(event.scancode),SDL_KMOD_NONE,false);key.key.mod=SDL_KMOD_NONE;
     key.key.down=event.kind==Kind::KeyDown;key.key.repeat=false;
     if(!SDL_PushEvent(&key)){error=std::string("SDL key event queue failed: ")+SDL_GetError();return false;}
+    return true;
+}
+bool send_text(SDL_Window* window,const Event& event,std::string& error){
+    SDL_Event text{};text.type=SDL_EVENT_TEXT_INPUT;
+    text.text.timestamp=SDL_GetTicksNS();text.text.windowID=SDL_GetWindowID(window);text.text.text=event.text;
+    if(!SDL_PushEvent(&text)){error=std::string("SDL text event queue failed: ")+SDL_GetError();return false;}
     return true;
 }
 bool owned_window(SDL_Window*& window,int& width,int& height,std::string& error){
@@ -112,6 +122,14 @@ void append(const json& args,const std::string& action,Job& job,int width,int he
         const auto scancode=args.at("scancode").get<int>();
         if(scancode<=SDL_SCANCODE_UNKNOWN||scancode>=SDL_SCANCODE_COUNT)throw std::runtime_error("native_pointer scancode lies outside SDL scancodes");
         job.pending.push_back({Kind::KeyDown,0,0,0,0,scancode});job.pending.push_back({Kind::KeyUp,0,0,0,0,scancode});
+    }else if(action=="text"){
+        if(!args.contains("text")||!args.at("text").is_string())throw std::runtime_error("native_pointer text requires a string text");
+        const auto& value=args.at("text").get_ref<const std::string&>();
+        if(value.empty()||value.size()>max_text_bytes)throw std::runtime_error("native_pointer text requires 1 through 256 bytes");
+        // Text input carries typed characters only; Return, Backspace and the like stay key gestures.
+        for(const unsigned char c:value)if(c<0x20||c==0x7f)throw std::runtime_error("native_pointer text refuses control characters; use key");
+        job.texts.push_back(value);
+        Event event{Kind::Text};event.text=job.texts.back().c_str();job.pending.push_back(event);
     }else{
         const auto x=coordinate(args,"x",width),y=coordinate(args,"y",height);
         if(action=="move")at(Kind::Motion,x,y);
@@ -129,7 +147,7 @@ void append(const json& args,const std::string& action,Job& job,int width,int he
             const auto amount=args.at("wheel").get<double>();
             if(!std::isfinite(amount)||amount==0||std::abs(amount)>32)throw std::runtime_error("native_pointer wheel requires a nonzero step up to 32");
             at(Kind::Motion,x,y);Event event{Kind::Wheel,x,y,button,float(amount)};job.pending.push_back(event);
-        }else throw std::runtime_error("native_pointer step action requires click, double_click, down, up, move, drag, wheel, key or wait");
+        }else throw std::runtime_error("native_pointer step action requires click, double_click, down, up, move, drag, wheel, key, text or wait");
     }
 }
 }
@@ -204,6 +222,8 @@ void tick(){
     }
     if(event.kind==Kind::KeyDown||event.kind==Kind::KeyUp){
         if(!send_key(window,event,error))return finish(job,error);
+    }else if(event.kind==Kind::Text){
+        if(!send_text(window,event,error))return finish(job,error);
     }else if(const auto seh=send_seh(event.kind,window,SDL_GetTicksNS(),event.x,event.y,event.button,event.wheel)){
         return finish(job,"SDL ingress SEH="+std::to_string(seh)+" at "+kind_name(event.kind)+"; effect unknown, no replay");
     }

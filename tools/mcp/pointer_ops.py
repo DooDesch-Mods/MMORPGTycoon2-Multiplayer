@@ -7,15 +7,16 @@ from runtime import RuntimeErrorDetail
 UUID_PATTERN = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 UUID = {"type": "string", "pattern": "^" + UUID_PATTERN + "$"}
 COORDINATE = {"type": "number", "minimum": 0, "maximum": 16384}
-GESTURES = ("click", "double_click", "down", "up", "move", "drag", "wheel", "key")
+GESTURES = ("click", "double_click", "down", "up", "move", "drag", "wheel", "key", "text")
 STEP_ACTIONS = GESTURES + ("wait",)
 ACTIONS = GESTURES + ("window", "sequence")
-MAX_STEPS, MAX_WAIT_FRAMES = 200, 600
+MAX_STEPS, MAX_WAIT_FRAMES, MAX_TEXT_BYTES = 200, 600, 256
 GESTURE_FIELDS = {
     "x": COORDINATE, "y": COORDINATE, "x2": COORDINATE, "y2": COORDINATE,
     "button": {"type": "string", "enum": ["left", "right", "middle"]},
     "wheel": {"type": "number", "minimum": -32, "maximum": 32},
     "scancode": {"type": "integer", "minimum": 1, "maximum": 511},
+    "text": {"type": "string", "minLength": 1, "maxLength": MAX_TEXT_BYTES},
 }
 STEP = {"type": "object", "properties": dict(GESTURE_FIELDS, action={"type": "string", "enum": list(STEP_ACTIONS)},
                                              frames={"type": "integer", "minimum": 1, "maximum": MAX_WAIT_FRAMES}),
@@ -30,7 +31,7 @@ FIELDS = dict(GESTURE_FIELDS, **{
 })
 REQUIRED = {
     "click": {"x", "y"}, "double_click": {"x", "y"}, "down": {"x", "y"}, "up": {"x", "y"}, "move": {"x", "y"},
-    "drag": {"x", "y", "x2", "y2"}, "wheel": {"x", "y", "wheel"}, "key": {"scancode"}, "window": {"width", "height", "bordered"},
+    "drag": {"x", "y", "x2", "y2"}, "wheel": {"x", "y", "wheel"}, "key": {"scancode"}, "text": {"text"}, "window": {"width", "height", "bordered"},
     "sequence": {"steps"}, "wait": {"frames"},
 }
 OPTIONAL = {"click": {"button"}, "double_click": {"button"}, "down": {"button"}, "up": {"button"}, "drag": {"button"}}
@@ -39,7 +40,7 @@ SCHEMAS = {
     "read_pointer": {"type": "object", "properties": {"token": UUID}, "required": ["token"], "additionalProperties": False},
 }
 DESCRIPTIONS = {
-    "native_pointer": "Queue one synthetic gesture (click, double_click, down, up, move, drag, wheel or key) in the owned "
+    "native_pointer": "Queue one synthetic gesture (click, double_click, down, up, move, drag, wheel, key or text) in the owned "
                       "test window, a sequence of up to 200 such steps and waits (steps; a wait step holds frames 1 through 600) "
                       "under one token, or set the window size (window). Coordinates are window pixels. Events enter SDL's device "
                       "ingress on the game thread, one every two frames; the OS cursor and focus stay untouched. Preserve the token "
@@ -65,6 +66,12 @@ def check(where, action, args, extra):
             raise RuntimeErrorDetail("invalid_args", f"{where} {key} requires an integer {low} through {high}")
     if "bordered" in args and type(args["bordered"]) is not bool:
         raise RuntimeErrorDetail("invalid_args", f"{where} bordered requires a boolean")
+    if "text" in args:
+        text = args["text"]
+        # The plugin counts UTF-8 bytes; typed characters only, Return or Backspace stay key gestures.
+        if (type(text) is not str or not 1 <= len(text.encode("utf-8")) <= MAX_TEXT_BYTES
+                or any(ord(c) < 0x20 or ord(c) == 0x7F for c in text)):
+            raise RuntimeErrorDetail("invalid_args", f"{where} text requires 1 through {MAX_TEXT_BYTES} UTF-8 bytes without control characters")
     if action == "wheel" and args["wheel"] == 0:
         raise RuntimeErrorDetail("invalid_args", f"{where} wheel requires a nonzero step")
 

@@ -494,12 +494,18 @@ def key(ctx, name, peer, scancode, settle):
     return pointer(ctx, name, peer, {'action': 'key', 'scancode': scancode}, settle)
 
 
+@block('text', 'Type text into the focused field of a peer window as one SDL text input event (no OS keyboard). '
+       'Return, Backspace and other keys stay key blocks.', peer=REQUIRED, text=REQUIRED, settle=0.5)
+def text(ctx, name, peer, text, settle):
+    return pointer(ctx, name, peer, {'action': 'text', 'text': text}, settle)
+
+
 @block('sequence', 'Run up to 200 gestures and waits in a peer window under one receipt, for example a slot survey. '
-       'Steps are native_pointer gestures (click, double_click, down, up, move, drag, wheel, key) or '
+       'Steps are native_pointer gestures (click, double_click, down, up, move, drag, wheel, key, text) or '
        '{"action": "wait", "frames": N}; one MCP job instead of one per gesture.', peer=REQUIRED, steps=REQUIRED, settle=1)
 def sequence(ctx, name, peer, steps, settle):
     # Two frames per event plus every wait, at a pessimistic 20 frames per second, plus the job start.
-    events = sum({'wait': 0, 'key': 2, 'double_click': 5, 'drag': 35}.get(step.get('action'), 3) for step in steps)
+    events = sum({'wait': 0, 'key': 2, 'text': 1, 'double_click': 5, 'drag': 35}.get(step.get('action'), 3) for step in steps)
     frames = sum(step.get('frames', 0) for step in steps)
     return pointer(ctx, name, peer, {'action': 'sequence', 'steps': steps}, settle, bound=15 + (2 * events + frames) / 20)
 
