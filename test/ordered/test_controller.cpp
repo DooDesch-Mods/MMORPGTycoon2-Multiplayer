@@ -137,25 +137,29 @@ void host_ack(){
     need(client->controller.ordered_consume(1,r,4,cause)&&client->deliver(*host,0,cause),"Host local completion");
     need(!host->controller.status().pending&&host->controller.status().confirmed==1&&host->controller.status().ack_mask==3,"Host exact completion mask missing");
 }
-void rejected_peer_leave(){
-    // A peer receipt that the Host rejects locks the session after the Host completed its own
-    // command; the unacknowledged tick never drains, yet the intact Host must still be able to Leave.
+void terminal_leave(){
+    // A failed session never drains: a Host whose peer is gone keeps its completed tick in flight.
+    // Its managed Leave waits, while the terminal Leave may abandon the intact Host.
     auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;tc::Batch b;tc::Receipt r;
     need(host->start(cause)&&client->start(cause)&&host->controller.submit_logo(uuid,logo(),1,cause),"rejected peer admission");
     need(host->controller.ordered_seal(b,2,cause)&&host->deliver(*client,0,cause),"rejected peer batch");
     need(host->controller.ordered_consume(1,r,3,cause)&&client->controller.ordered_consume(1,r,4,cause),"rejected peer consumption");
+    need(host->controller.ordered_state().in_flight==1&&!host->controller.status().locked,"departed peer fixture");
+    need(!host->controller.can_retire_lobby()&&host->controller.can_abandon_lobby(),"unlocked Host with an undrainable tick cannot abandon");
+    // A peer receipt that the Host rejects locks the session; the intact Host may still abandon it.
     const auto& sent=client->transport.packets.at(0);tc::wire::Packet packet;
     need(tc::wire::decode(sent.bytes.data(),sent.bytes.size(),packet,cause)&&std::holds_alternative<tc::Receipt>(packet.value),"Client receipt fixture");
     auto forged=std::get<tc::Receipt>(packet.value);++forged.tick;std::vector<uint8_t> bytes;
     need(tc::wire::encode({packet.peer_mask,forged},bytes,cause),"forged receipt encode");
     need(!host->controller.receive(2,bytes.data(),bytes.size(),5,cause)&&host->controller.status().locked,"rejected peer receipt did not lock the Host");
-    need(host->controller.ordered_state().in_flight==1&&host->controller.can_retire_lobby(),"intact locked Host cannot Leave");
+    need(host->controller.ordered_state().in_flight==1&&host->controller.can_abandon_lobby()&&!host->controller.can_retire_lobby(),"intact locked Host cannot abandon");
     host->controller.tick(6,cause);
-    need(host->controller.status().locked&&host->controller.can_retire_lobby(),"later tick of the locked Host revoked Leave");
-    // A lock raised by the local native execution keeps Leave refused.
+    need(host->controller.status().locked&&host->controller.can_abandon_lobby(),"later tick of the locked Host revoked abandon");
+    // A lock raised by the local native execution keeps every Leave refused.
     auto failed=std::make_unique<Peer>(1);need(failed->start(cause),"native failure start");failed->fail_command=true;
     need(failed->controller.submit_logo(uuid,logo(),1,cause)&&failed->controller.ordered_seal(b,2,cause),"native failure admission");
-    need(!failed->controller.ordered_consume(1,r,3,cause)&&failed->controller.status().locked&&!failed->controller.can_retire_lobby(),"Unknown native outcome allowed Leave");
+    need(!failed->controller.ordered_consume(1,r,3,cause)&&failed->controller.status().locked&&
+         !failed->controller.can_abandon_lobby()&&!failed->controller.can_retire_lobby(),"Unknown native outcome allowed Leave");
 }
 void unshared(){
     auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;
@@ -176,4 +180,4 @@ void unshared(){
     }
 }
 }
-int main(){try{pair();periodic_pair();failures();backpressure();host_ack();rejected_peer_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
+int main(){try{pair();periodic_pair();failures();backpressure();host_ack();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

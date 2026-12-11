@@ -156,7 +156,7 @@ public:
     bool hold_for_leave(std::string& error){
         if(!thread(error)||!started_||!lease_||retiring_){error="Ordered Leave hold requires its active owner";return false;}
         if(!failure_.empty()){
-            if(!controller_.can_retire_lobby()){error="Terminal Leave has pending or unknown Controller work";return false;}
+            if(!controller_.can_abandon_lobby()){error="Terminal Leave has running native work or an Unknown local outcome";return false;}
             if(!preflight_exit(error))return false;
         }
         leave_hold_=true;error.clear();return true;
