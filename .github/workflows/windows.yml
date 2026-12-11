@@ -40,6 +40,10 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check -r tools/mcp/requirements.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check generated co-op status
+        run: |
+          python -X utf8 tools/status/render.py --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Read pinned Framework SDK identity
         id: sdk
         run: |

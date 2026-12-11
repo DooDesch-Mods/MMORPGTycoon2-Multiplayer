@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/status/coop-status.schema.json",
+  "title": "MT2 Multiplayer co-op status",
+  "description": "Source of truth for the co-op status. tools/status/render.py builds the README block, the Nexus text and docs/images/coop-status.png from it. Player labels and percentages are computed, never stored.",
+  "type": "object",
+  "required": ["mod_version", "game_build", "framework_runtime", "vortex_min_version", "updated", "tested_setup", "groups", "features"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "mod_version": {"type": "string", "description": "Must equal mod.json version.", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$"},
+    "game_build": {"type": "string", "description": "Current Steam game build. A confirmed feature counts as Works only when last_checked.game_build equals this.", "pattern": "^\\d+$"},
+    "framework_runtime": {"type": "string", "description": "Must equal the .github/framework-sdk.json tag without the v.", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "vortex_min_version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "updated": {"type": "string", "format": "date", "description": "Date of the last status change, shown in the graphic footer."},
+    "tested_setup": {"type": "string"},
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "core"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+          "name": {"type": "string", "maxLength": 32, "description": "Player name of the area."},
+          "core": {"type": "boolean", "description": "Part of the path every session needs (lobby, start, save, leave)."}
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "group", "name", "internal_status", "note", "last_checked", "risk", "risk_family", "test_priority"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+          "group": {"type": "string", "description": "id of an entry in groups."},
+          "name": {"type": "string", "maxLength": 60, "description": "Player name of the feature."},
+          "internal_status": {"enum": ["confirmed", "partial", "implemented_untested", "not_shared", "broken", "unknown"]},
+          "note": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Player text in plain words."},
+          "last_checked": {
+            "description": "Last two-player check in game. Required for confirmed features.",
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "required": ["mod_version", "game_build", "date", "evidence"],
+                "additionalProperties": false,
+                "properties": {
+                  "mod_version": {"type": "string"},
+                  "game_build": {"type": "string", "pattern": "^\\d+$"},
+                  "date": {"type": ["string", "null"], "format": "date"},
+                  "evidence": {"type": "string", "minLength": 1}
+                }
+              }
+            ]
+          },
+          "risk": {"enum": [null, "may_stop_session"], "description": "may_stop_session: using it can block leaving the session (found in code, not seen in game)."},
+          "risk_family": {"type": ["string", "null"], "maxLength": 40, "description": "Short player words for the family of a risky feature (for example 'dungeon editing'). Required when risk is set; the Nexus avoid line lists each family once."},
+          "test_priority": {"enum": [null, 1, 2, 3], "description": "Order in the Help us test list."},
+          "dev": {
+            "type": "object",
+            "description": "Developer notes. Never rendered for players.",
+            "additionalProperties": false,
+            "properties": {
+              "route": {"type": "string"},
+              "unit_tests": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}
