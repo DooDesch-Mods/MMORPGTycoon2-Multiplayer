@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mt2mp::net::session_binding {
@@ -38,18 +39,81 @@ inline bool topology(std::vector<uint64_t> members,uint64_t host,Slots& out,std:
     for(auto member:members)if(member!=host)slots[index++]=member;
     out=slots;error.clear();return true;
 }
-inline nlohmann::json encode(const Binding& binding,const std::string& version,const std::string& game){
-    return {{"revision",3},{"lobby",binding.lobby},{"session",binding.session},{"host",binding.slots[1]},
-        {"mod",version},{"game",game},{"slots",binding.slots}};
+// What both sides compare before any world is shared. Versions are the release labels;
+// the digests are SHA-256 of the loaded plugin DLL, MT2Framework.dll and MT2.exe files.
+struct Build {
+    std::string multiplayer,framework,plugin_sha256,framework_sha256,game_sha256;
+    bool operator==(const Build&)const=default;
+};
+// A failure cause with this prefix carries a finished player text after it.
+inline constexpr std::string_view build_mismatch_prefix="Build mismatch: ";
+inline bool sha256_text(const std::string& value){
+    return value.size()==64&&std::all_of(value.begin(),value.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});
 }
-inline bool decode(const std::string& text,const std::string& version,const std::string& game,Binding& out,std::string& error){
+inline bool version_text(const std::string& value){
+    return !value.empty()&&value.size()<=40&&std::all_of(value.begin(),value.end(),[](char c){
+        return (c>='0'&&c<='9')||(c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='.'||c=='-'||c=='+';});
+}
+inline bool complete(const Build& build){
+    return version_text(build.multiplayer)&&version_text(build.framework)&&sha256_text(build.plugin_sha256)&&
+        sha256_text(build.framework_sha256)&&sha256_text(build.game_sha256);
+}
+inline nlohmann::json encode_build(const Build& build){
+    return {{"multiplayer",build.multiplayer},{"framework",build.framework},{"plugin",build.plugin_sha256},
+        {"framework_file",build.framework_sha256},{"game",build.game_sha256}};
+}
+inline bool decode_build(const nlohmann::json& value,Build& out,std::string& error){
+    if(!value.is_object()||value.size()!=5){error="build identity exact fields required";return false;}
+    for(const char* key:{"multiplayer","framework","plugin","framework_file","game"})
+        if(!value.contains(key)||!value.at(key).is_string()){error=std::string("build identity field missing or not text: ")+key;return false;}
+    Build candidate{value.at("multiplayer").get<std::string>(),value.at("framework").get<std::string>(),value.at("plugin").get<std::string>(),
+        value.at("framework_file").get<std::string>(),value.at("game").get<std::string>()};
+    if(!complete(candidate)){error="build identity value format invalid";return false;}
+    out=candidate;error.clear();return true;
+}
+// Player text that names which side differs; empty when both builds are equal.
+inline std::string build_difference(const Build& local,const Build& remote,bool remote_is_host){
+    if(local==remote)return {};
+    const std::string other=remote_is_host?"the host":"the other player",others=remote_is_host?"the host's":"the other player's";
+    if(local.multiplayer!=remote.multiplayer||local.framework!=remote.framework)
+        return "Different builds: you have Multiplayer "+local.multiplayer+", Framework "+local.framework+"; "+other+
+            " has Multiplayer "+remote.multiplayer+", Framework "+remote.framework+".";
+    if(local.game_sha256!=remote.game_sha256)return "Your game version differs from "+others+".";
+    if(local.plugin_sha256!=remote.plugin_sha256)return "Your Multiplayer files differ from "+others+". Reinstall the same release.";
+    return "Your Framework files differ from "+others+". Reinstall the same release.";
+}
+inline std::string build_mismatch(const Build& local,const Build& remote,bool remote_is_host){
+    const auto difference=build_difference(local,remote,remote_is_host);
+    return difference.empty()?difference:std::string(build_mismatch_prefix)+difference;
+}
+inline constexpr int binding_revision=4;
+inline nlohmann::json encode(const Binding& binding,const Build& build){
+    return {{"revision",binding_revision},{"lobby",binding.lobby},{"session",binding.session},{"host",binding.slots[1]},
+        {"build",encode_build(build)},{"slots",binding.slots}};
+}
+inline bool decode(const std::string& text,const Build& local,Binding& out,std::string& error){
     try{
         if(text.empty()||text.size()>2048){error="Steam binding metadata length outside1..2048";return false;}
         const auto value=nlohmann::json::parse(text);
-        if(!value.is_object()||value.size()!=7){error="Steam binding metadata exact fields required";return false;}
-        for(const char* key:{"revision","lobby","session","host","mod","game","slots"})
+        if(!value.is_object()){error="Steam binding metadata exact fields required";return false;}
+        if(!value.contains("revision")||!value.at("revision").is_number_integer()||value.at("revision")!=binding_revision){
+            // Hosts before revision 4 published only their release label as "mod".
+            if(value.contains("mod")&&value.at("mod").is_string()){
+                const auto host=value.at("mod").get<std::string>();
+                error=std::string(build_mismatch_prefix)+(host==local.multiplayer?
+                    std::string("Your Multiplayer files differ from the host's. Reinstall the same release."):
+                    "Different builds: you have Multiplayer "+local.multiplayer+"; the host has Multiplayer "+
+                        (version_text(host)?host:std::string("unknown"))+".");
+                return false;
+            }
+            error="Steam binding protocol differs";return false;
+        }
+        if(value.size()!=6){error="Steam binding metadata exact fields required";return false;}
+        for(const char* key:{"revision","lobby","session","host","build","slots"})
             if(!value.contains(key)){error=std::string("Steam binding metadata missing ")+key;return false;}
-        if(!value.at("revision").is_number_integer()||value.at("revision")!=3||value.at("mod")!=version||value.at("game")!=game){error="Steam binding protocol/mod/game differs";return false;}
+        Build remote;
+        if(!decode_build(value.at("build"),remote,error)){error="Steam binding "+error;return false;}
+        if(const auto mismatch=build_mismatch(local,remote,true);!mismatch.empty()){error=mismatch;return false;}
         const auto integer=[](const nlohmann::json& number,uint64_t& result){
             if(!number.is_number_integer()||(!number.is_number_unsigned()&&number.get<int64_t>()<0))return false;
             result=number.get<uint64_t>();return true;

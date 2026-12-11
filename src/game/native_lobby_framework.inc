@@ -116,9 +116,15 @@ bool framework_render(std::string& error){
         const auto app=framework_request("ui.app",{{"id","main"},{"title","Multiplayer"},{"desktop",true},{"icon","assets/multiplayer.png"}});
         framework_app_response=app;
         const auto& desktop=app.at("desktop");
-        if(!desktop.at("requested").get<bool>())throw std::runtime_error("Framework did not acknowledge the Multiplayer Desktop registration request");
-        const auto desktop_error=desktop.at("error").get<std::string>();
-        if(!desktop_error.empty())throw std::runtime_error("Multiplayer Desktop registration failed: "+desktop_error);
+        // The desktop icon is a shortcut only; the lobby and session keep running without it.
+        static std::string desktop_warning;
+        const auto desktop_error=!desktop.at("requested").get<bool>()?std::string("Framework did not acknowledge the registration request"):
+            desktop.at("error").get<std::string>();
+        if(desktop_error!=desktop_warning){
+            desktop_warning=desktop_error;
+            if(desktop_error.empty())LOG_INFO("[NativeLobby] Multiplayer Desktop icon registered");
+            else LOG_WARN("[NativeLobby] Multiplayer Desktop icon unavailable; lobby continues: {}",desktop_error);
+        }
         if(app.at("open_requested").get<bool>()){framework_open=true;framework_browser=false;}
         if(!image||!ui_owner){error.clear();return true;}
         if(!framework_ordered_selected&&(!render_native_new_world(error)||!observe_native_new_world(ui_mode==2,ui_mode==3,error)))return false;

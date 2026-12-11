@@ -16,9 +16,11 @@ int main()try{
     require(host.observe(2,22,2,fresh,error,false)&&fresh,"Client departure rejected");
     require(host.changed(),"departure did not change the live roster");
     require(!boundary.changed(host),"departure inside a native step reached the step's binding read");
+    require(boundary.retirement_mask()==3,"departure inside a native step changed the latched retirement mask");
     boundary.boundary(host);
     require(boundary.changed(host),"departure stayed hidden after the tick boundary");
     require(host.retirement_mask()==1,"departed Client stayed in the retirement mask");
+    require(boundary.retirement_mask()==1,"tick boundary kept the departed Client in its latched retirement mask");
     boundary.reset();
     require(!boundary.changed(host),"reset kept a boundary change");
     Registry rejoin;

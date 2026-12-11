@@ -1,6 +1,7 @@
 #include "mt2mp/net/local_session.h"
 #include "mt2mp/net/local_membership.h"
 #include "mt2mp/net/sidecar_client.h"
+#include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
@@ -53,10 +54,13 @@ json control_message(const char* type){
     json value={{"version",2},{"session",session_id},{"sequence",++sequence},
         {"instance",membership.instance()},{"participating",participating},{"type",type}};
     if(is_host){value["generation"]=membership.generation();value["slots"]=membership.bound();}
+    if(std::string_view(type)=="hello"||std::string_view(type)=="welcome")value["build"]=session_binding::encode_build(session_wire::local_build());
     return value;
 }
 bool publish_membership(std::string& error){
     if(!membership.commit_host(error))return false;
+    // The commit runs on the game thread, so it is itself a membership boundary.
+    boundary_change.boundary(membership);
     if(!transmit(control_message("binding"))){error="local Host membership queue failed: "+SidecarClient::instance().failure_reason();return false;}
     LOG_NET_INFO("[LOCAL] Host roster published generation={} mask={}; shared world ACK still required",membership.generation(),membership.mask());
     error.clear();return true;
@@ -77,13 +81,22 @@ void receive(uint64_t sender, const uint8_t* bytes, uint32_t length) {
         const auto instance=message.at("instance").get<uint64_t>();
         const auto joined=message.at("participating").get<bool>();
         if((is_host&&sender==1)||(!is_host&&sender!=1))throw std::runtime_error("local control sender differs from Host topology");
-        const auto fields=size_t(sender==1?8:6)+(type=="host_left"?1:0);
+        const auto fields=size_t(sender==1?8:6)+(type=="host_left"||type=="hello"||type=="welcome"?1:0);
         if(message.size()!=fields)throw std::runtime_error("local control exact fields differ");
         if(type!="hello"&&type!="welcome"&&type!="heartbeat"&&type!="binding"&&type!="host_left"&&type!="left")
             throw std::runtime_error("unknown local session control type");
         if((type=="welcome"||type=="binding"||type=="host_left")&&sender!=1)
             throw std::runtime_error("local Host control type sent by a Client");
         if(type=="left"&&(sender==1||joined))throw std::runtime_error("local departure requires a nonparticipating Client");
+        if(type=="hello"||type=="welcome"){
+            session_binding::Build remote;std::string cause;
+            if(!session_binding::decode_build(message.at("build"),remote,cause))throw std::runtime_error("local control "+cause);
+            if(const auto mismatch=session_binding::build_mismatch(session_wire::local_build(),remote,sender==1);!mismatch.empty()){
+                // A Client with another build is refused; a Host with another build ends this Client's session.
+                if(sender==1){end_session(mismatch);return;}
+                LOG_NET_ERROR("[LOCAL] Client slot={} refused: {}",sender,mismatch);return;
+            }
+        }
         bool fresh=false;std::string error;
         if(!membership.observe(sender,instance,seq,fresh,error,joined)){
             if(sender==1&&membership.host_instance()&&membership.host_instance()!=instance){end_session(error);return;}
@@ -230,7 +243,8 @@ bool prepare_local_membership(std::string& error){
     if(!participating){error="info: awaiting actual local lobby admission";return false;}
     if(membership.generation()){error.clear();return true;}
     if(is_host)return publish_membership(error);
-    return membership.adopt_client(error);
+    if(!membership.adopt_client(error))return false;
+    boundary_change.boundary(membership);return true;
 }
 bool read_local_session_binding(std::array<uint64_t,5>& out,uint64_t& id,uint64_t& mine,std::string& error,bool retain_original){
     out={};id=mine=0;
@@ -274,9 +288,9 @@ bool read_local_process_cohort(std::array<uint64_t,5>& out,uint64_t& generation,
     for(size_t slot=1;slot<out.size();++slot)if(original[slot])out[slot]=observed[slot];
     generation=membership.generation();id=session_id;mine=local_peer;error.clear();return true;
 }
-bool local_membership_pending(){std::lock_guard lock(state_mutex);return membership.changed();}
+bool local_membership_pending(){std::lock_guard lock(state_mutex);return boundary_change.changed(membership);}
 uint64_t local_membership_generation(){std::lock_guard lock(state_mutex);return membership.generation();}
-uint8_t local_membership_retirement_mask(){std::lock_guard lock(state_mutex);return membership.retirement_mask();}
+uint8_t local_membership_retirement_mask(){std::lock_guard lock(state_mutex);return boundary_change.retirement_mask();}
 void retire_local_membership(){std::lock_guard lock(state_mutex);membership_refresh=true;}
 bool refresh_local_membership(std::string& error){
     std::lock_guard lock(state_mutex);

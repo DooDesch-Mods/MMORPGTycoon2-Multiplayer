@@ -7,6 +7,7 @@
 #include "mt2mp/core/logger.h"
 #include "mt2mp/core/reporting.h"
 #include "mt2mp/core/reporting_session.h"
+#include "mt2mp/core/plugin_stop.h"
 #include "mt2mp/hooks/framework_backend.h"
 #include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/sidecar_client.h"
@@ -126,9 +127,13 @@ void MT2FW_CALL end(void* owner,const MT2FW_MT2_Frame* frame) noexcept {
             state.runtime_announced=true;
             LOG_INFO("[Framework] Actual Multiplayer engine/session runtime ready; SDL/renderer/filesystem owned by Framework");
         }
-        if(state.stop_requested&&!state.entered_frames)retire();
     }catch(const std::exception& error){fail("GameUpdate end",error.what());}
     catch(...){fail("GameUpdate end","unknown native exception");}
+    // A stop that arrived inside this frame retires once the last entered frame has closed.
+    if(!state.stop_requested||state.entered_frames||state.retired)return;
+    try{retire();}
+    catch(const std::exception& error){fail("deferred stop retirement",error.what());}
+    catch(...){fail("deferred stop retirement","unknown native exception");}
 }
 void prepare() {
     state.attempted=true;
@@ -152,6 +157,12 @@ void prepare() {
         throw std::runtime_error("Framework native service lacks required paired update/profiling functions");
     state.paths=framework_profile::paths(api);
     state.modules=framework_profile::module_receipt(state.paths,state.module);
+    {
+        std::string framework,version_error;
+        if(!framework_version::loaded_module_version(GetModuleHandleW(L"MT2Framework.dll"),framework,version_error))throw std::runtime_error(version_error);
+        net::session_wire::set_local_build({MOD_VERSION,framework,state.modules.at("MT2MultiplayerPlugin.dll").get<std::string>(),
+            state.modules.at("MT2Framework.dll").get<std::string>(),state.modules.at("MT2.exe").get<std::string>()});
+    }
     state.reporting_started=true;
     reporting::initialize(state.paths.data,state.modules);
     private_profile::DirectoryPins diagnostic_pins;
@@ -208,6 +219,8 @@ void MT2FW_CALL stop(void* owner,const char*,size_t) noexcept {
     try {
         if(!callback(owner)||state.stop_requested)return;
         state.stop_requested=true;
+        plugin_stop::request();
+        LOG_INFO("[Framework] Stop requested entered_frames={}",state.entered_frames);
         const auto once=[](const char* operation,auto&& work) {
             try{work();}
             catch(const std::exception& error){fail(operation,error.what());}
@@ -216,8 +229,11 @@ void MT2FW_CALL stop(void* owner,const char*,size_t) noexcept {
         once("stop session admission",[]{net::session_wire::suspend_actions();});
         once("stop world cursors",[]{std::string error;if(!game::coop_cursor::production::retire(error))throw std::runtime_error(error);});
         once("stop Steam lobby",[]{net::SteamMatchmaking::instance().shutdown();});
+        once("stop Steam P2P sessions",[]{net::session_wire::close_transport();});
         once("stop Steam transport",[]{net::SteamNetworking::instance().shutdown();});
         once("stop local transport",[]{net::SidecarClient::instance().shutdown();});
+        // Worker threads end here, also when the stop arrives mid-frame and retirement waits.
+        if(state.reporting_started)stop_reporting();
         if(state.entered_frames){LOG_INFO("[Framework] Stop waits for entered Multiplayer frames count={}",state.entered_frames);return;}
         retire();
     }catch(const std::exception& error){fail("stop",error.what());}
@@ -293,6 +309,10 @@ int load(const MT2FW_Host* host) {
 }
 void retire(){
     if(!state.host||state.retired)return;
+    plugin_stop::request();
+    if(state.reporting_started)stop_reporting();
+    {std::string error;try{net::SidecarClient::instance().shutdown();}catch(const std::exception& failure){error=failure.what();}
+     if(!error.empty())LOG_ERROR("[Framework] Local transport shutdown during retirement failed: {}",error);}
     if(state.entered_frames)throw std::runtime_error("Framework Multiplayer retirement has entered frames count="+std::to_string(state.entered_frames));
     if(state.pair_active){
         std::string error;
@@ -314,12 +334,12 @@ void retire(){
     {std::string error;if(!game::npc_probe::monster_action_runtime::character_rename::framework_retire(error))throw std::runtime_error("Framework Character preview selector retirement unconfirmed: "+error);}
     if(framework_input::read().subscribed){std::string error;if(!framework_input::unbind(error))throw std::runtime_error("Framework input observer retirement unconfirmed: "+error);}
     if(state.prepared){std::string error;if(!game::native_lobby::framework_unbind(error))throw std::runtime_error("Framework native menu retirement unconfirmed: "+error);}
-    stop_reporting();
     shutdown();
     if(state.render_token)state.host->unsubscribe(state.host->context,state.render_token);
     if(state.update_token)state.host->unsubscribe(state.host->context,state.update_token);
     if(state.stop_token)state.host->unsubscribe(state.host->context,state.stop_token);
     state.retired=true;
+    LOG_INFO("[Framework] Multiplayer retired");
 }
 }
 extern "C" MT2FW_EXPORT int MT2FW_CALL MT2FW_PluginQuery(MT2FW_PluginInfo* info){

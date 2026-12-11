@@ -10,6 +10,11 @@ int wmain(int argc,wchar_t** argv) try {
     require(argc==2,"resource-less fixture path is required");
     require(mt2mp::framework_version::loaded_module_at_least(GetModuleHandleW(nullptr),error),"loaded minimum VERSIONINFO rejected");
     require(!mt2mp::framework_version::loaded_module_at_least(nullptr,error)&&error.find(MT2MP_FRAMEWORK_REQUIRED)==0,"missing module accepted");
+    std::string version;
+    require(mt2mp::framework_version::loaded_module_version(GetModuleHandleW(nullptr),version,error)&&
+        version==std::to_string(MT2MP_FRAMEWORK_MAJOR)+"."+std::to_string(MT2MP_FRAMEWORK_MINOR)+"."+std::to_string(MT2MP_FRAMEWORK_PATCH),
+        "loaded file version text differs from the fixture resource");
+    require(!mt2mp::framework_version::loaded_module_version(nullptr,version,error),"missing module produced a version text");
     const auto empty=LoadLibraryW(argv[1]);require(empty!=nullptr,"resource-less fixture did not load");
     const bool empty_accepted=mt2mp::framework_version::loaded_module_at_least(empty,error);
     const bool empty_freed=FreeLibrary(empty)!=0;
