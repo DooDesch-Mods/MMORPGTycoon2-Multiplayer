@@ -7,6 +7,7 @@ struct SnapshotBarrier {
     Context context;std::string nonce,cause;uint64_t tick=0,order=0;
     SnapshotPurpose purpose=SnapshotPurpose::Ordinary;
     Phase phase=Phase::Idle;std::array<uint8_t,32> witness{};
+    state_digest::Sections sections{};
     uint8_t prepared=0,released=0;bool file_confirmed=false;
     std::array<std::optional<wire::SnapshotControl>,5> peer_prepared{},peer_released{};
     std::optional<wire::SnapshotControl> release;
@@ -24,13 +25,19 @@ struct SnapshotBarrier {
         return value.session==context.session&&value.snapshot_uuid==context.snapshot_uuid&&value.nonce==nonce&&value.tick==tick&&value.order==order;
     }
     wire::SnapshotControl packet(wire::SnapshotPhase kind,uint8_t ack)const{
-        return {context.session,tick,order,context.snapshot_uuid,nonce,kind,ack,witness};
+        return {context.session,tick,order,context.snapshot_uuid,nonce,kind,ack,witness,sections};
     }
-    bool seal(const std::array<uint8_t,32>& hash,std::string& error){
+    std::string witness_difference(uint64_t peer,const wire::SnapshotControl& value)const{
+        auto out="Snapshot prepared covered witness differs peer="+std::to_string(peer)+" tick="+std::to_string(tick);
+        const auto names=state_digest::difference(sections,value.sections);
+        if(!names.empty())out+=" sections="+names;
+        return out;
+    }
+    bool seal(const std::array<uint8_t,32>& hash,std::string& error,const state_digest::Sections& parts={}){
         if(phase!=Phase::Armed||hash==std::array<uint8_t,32>{})return fail("Snapshot barrier SEAL lifecycle or hash differs",error);
-        witness=hash;prepared=bit(context.local_peer);
+        witness=hash;sections=parts;prepared=bit(context.local_peer);
         for(uint64_t peer=1;peer<=4;++peer)if(peer_prepared[peer]){
-            if(peer_prepared[peer]->witness!=witness)return fail("Snapshot prepared covered witness differs peer="+std::to_string(peer),error);
+            if(peer_prepared[peer]->witness!=witness)return fail(witness_difference(peer,*peer_prepared[peer]),error);
             prepared|=bit(peer);
         }
         phase=Phase::Sealed;return true;
@@ -42,7 +49,7 @@ struct SnapshotBarrier {
             if(!host()||value.ack_mask!=bit(peer))return fail("Snapshot Prepared requires one actual Client ACK",error);
             auto& prior=peer_prepared[peer];if(prior)return *prior==value||fail("Conflicting duplicate Snapshot Prepared",error);
             if(phase!=Phase::Armed&&phase!=Phase::Sealed)return fail("Late Snapshot Prepared phase differs",error);
-            if(phase==Phase::Sealed&&value.witness!=witness)return fail("Snapshot prepared covered witness differs peer="+std::to_string(peer),error);
+            if(phase==Phase::Sealed&&value.witness!=witness)return fail(witness_difference(peer,value),error);
             prior=value;if(phase==Phase::Sealed)prepared|=bit(peer);return true;
         }
         if(value.witness!=witness||value.ack_mask!=context.peer_mask)return fail("Snapshot release covered witness or complete ACK mask differs",error);

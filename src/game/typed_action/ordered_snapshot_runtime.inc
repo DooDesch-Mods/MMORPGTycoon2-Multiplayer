@@ -41,7 +41,8 @@ public:
         return {{"phase",names[int(snapshot_.phase)]},{"requested",snapshot_requested_},{"nonce",snapshot_.nonce},
             {"tick",snapshot_.tick},{"order",snapshot_.order},{"prepared_mask",snapshot_.prepared},{"released_mask",snapshot_.released},
             {"peer_mask",context_.peer_mask},{"file_confirmed",snapshot_.file_confirmed},{"witness_sha256",snapshot_.witness},
-            {"native_pending",snapshot_native_live_},{"native_pump_error",snapshot_pump_error_},{"managed_clock",snapshot_manage_clock_},{"clock_phase",int(snapshot_clock_phase_)},{"resume_scale",snapshot_resume_scale_},{"reload_token",reload_token_},{"reload_nonce",reload_nonce_},{"reload_held",reload_held_},{"covered_observation_artifact",snapshot_diagnostic_receipt_},{"wait_deadline_ms",snapshot_deadline_},{"cause",snapshot_.cause},{"runtime_failure",failure_},{ "held_membership_interruption",held_membership_cause_}};
+            {"native_pending",snapshot_native_live_},{"native_pump_error",snapshot_pump_error_},{"managed_clock",snapshot_manage_clock_},{"clock_phase",int(snapshot_clock_phase_)},{"resume_scale",snapshot_resume_scale_},{"reload_token",reload_token_},{"reload_nonce",reload_nonce_},{"reload_held",reload_held_},{"covered_observation_artifact",snapshot_diagnostic_receipt_},{"wait_deadline_ms",snapshot_deadline_},{"cause",snapshot_.cause},{"runtime_failure",failure_},{ "held_membership_interruption",held_membership_cause_},
+            {"state_digest",digest_status(controller_.ordered_state())}};
     }
 private:
     enum class SnapshotClockPhase {Idle,PauseQueued,Paused,ResumeQueued,Done};
@@ -194,7 +195,7 @@ private:
                     {"lease",lease_},{"session",context_.session},{"world_epoch",world_},{"peer",context_.local_peer},
                     {"peer_mask",context_.peer_mask},{"sha256",sha}},snapshot_observation_);
             }
-            if(!snapshot_.seal(hash,error)||!snapshot_api(MT2FW_MT2_SNAPSHOT_SEAL,error))return false;
+            if(!snapshot_.seal(hash,error,state_digest::section_hashes(snapshot_observation_))||!snapshot_api(MT2FW_MT2_SNAPSHOT_SEAL,error))return false;
             if(!snapshot_wait(snapshot_.host()?controller_.ack_timeout_ms():snapshot_completion_timeout_,error))return false;
             if(!snapshot_.host()&&!controller_.send_ordered_snapshot(context_.host_peer,
                 snapshot_.packet(wire::SnapshotPhase::Prepared,SnapshotBarrier::bit(context_.local_peer)),error))return snapshot_.fail(error,error);

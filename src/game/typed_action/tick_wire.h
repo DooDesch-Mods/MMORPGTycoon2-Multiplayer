@@ -9,6 +9,8 @@ struct SnapshotControl {
     uint64_t session=0,tick=0,order=0;std::string snapshot_uuid,nonce;
     SnapshotPhase phase=SnapshotPhase::Prepared;uint8_t ack_mask=0;
     std::array<uint8_t,32> witness{};
+    // One hash per witness section, so a mismatch names the section. All zero when not computed.
+    state_digest::Sections sections{};
     bool operator==(const SnapshotControl&)const=default;
 };
 struct PeriodicRequest {
