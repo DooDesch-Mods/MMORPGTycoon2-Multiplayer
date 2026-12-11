@@ -2368,11 +2368,10 @@ bool Controller::can_retire_lobby() const {
 }
 bool Controller::can_abandon_lobby() const {
     // A failed session never orders, executes or acknowledges anything again, so its queued,
-    // in-flight and unacknowledged work cannot drain. Abandoning it needs only an owner outside
-    // native execution and no lock raised by an Unknown local native outcome.
+    // in-flight and unacknowledged work cannot drain. Terminal Leave does not save the world it
+    // abandons, so an Unknown local outcome does not block it; only running native work does.
     if(!(thread_==std::thread::id{}||thread_==std::this_thread::get_id())||busy_)return false;
-    if(ordered_&&ordered_->queue.executing())return false;
-    return !status_.locked||idle_lock_;
+    return !ordered_||!ordered_->queue.executing();
 }
 bool Controller::fail(const std::string& cause,std::string& out,bool lock,bool local_intact) {
     out=cause.empty()?"action failure lacks cause":cause;status_.cause=out;++status_.failed;

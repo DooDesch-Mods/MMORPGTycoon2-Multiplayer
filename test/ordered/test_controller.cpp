@@ -155,11 +155,12 @@ void terminal_leave(){
     need(host->controller.ordered_state().in_flight==1&&host->controller.can_abandon_lobby()&&!host->controller.can_retire_lobby(),"intact locked Host cannot abandon");
     host->controller.tick(6,cause);
     need(host->controller.status().locked&&host->controller.can_abandon_lobby(),"later tick of the locked Host revoked abandon");
-    // A lock raised by the local native execution keeps every Leave refused.
+    // After an Unknown local native outcome the managed Leave (which saves) stays refused; the
+    // terminal Leave, which abandons the world without saving, stays possible once execution returned.
     auto failed=std::make_unique<Peer>(1);need(failed->start(cause),"native failure start");failed->fail_command=true;
     need(failed->controller.submit_logo(uuid,logo(),1,cause)&&failed->controller.ordered_seal(b,2,cause),"native failure admission");
     need(!failed->controller.ordered_consume(1,r,3,cause)&&failed->controller.status().locked&&
-         !failed->controller.can_abandon_lobby()&&!failed->controller.can_retire_lobby(),"Unknown native outcome allowed Leave");
+         failed->controller.can_abandon_lobby()&&!failed->controller.can_retire_lobby(),"Unknown native outcome Leave policy differs");
 }
 }
 int main(){try{pair();periodic_pair();failures();backpressure();host_ack();terminal_leave();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
