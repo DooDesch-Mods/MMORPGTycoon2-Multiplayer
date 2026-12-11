@@ -513,6 +513,39 @@ def window(ctx, name, peer, width, height, bordered, settle):
 
 # Evidence
 
+def typed_actions(ctx, peer):
+    """typed_actions section of a peer's diagnostic status; empty while the file is missing or mid-write."""
+    path = ctx.runner.root / peer / 'profile/diagnostics/multiplayer/status.json'
+    try:
+        return json.loads(path.read_text(encoding='utf-8')).get('typed_actions', {})
+    except (OSError, ValueError) as error:
+        print(f'info: {peer} status not readable yet: {error}')
+        return {}
+
+
+@block('actions_confirmed', 'Wait until every peer holds at least count completed ordered actions of this session, '
+       'all confirmed by every peer with outcome 1 and the same set on host and client.', count=REQUIRED, timeout=30)
+def actions_confirmed(ctx, name, count, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        rows = {peer: {key: (row.get('confirmed'), row.get('outcome'))
+                       for key, row in typed_actions(ctx, peer).get('ordered_completed_actions', {}).items()}
+                for peer in ('host', 'client-1')}
+        failed = {peer: [key[:8] for key, row in value.items() if row[0] and row[1] != 1] for peer, value in rows.items()}
+        if any(failed.values()):
+            fail(name, 'postcondition', f'ordered actions completed with an outcome other than 1: {failed}')
+        if all(sum(1 for row in value.values() if row[0]) >= count for value in rows.values()):
+            break
+        if time.monotonic() >= deadline:
+            fail(name, 'postcondition', f'{count} confirmed ordered actions not reached on every peer within {timeout}s: '
+                 f'{ {peer: len(value) for peer, value in rows.items()} }')
+        time.sleep(1)
+    if set(rows['host']) != set(rows['client-1']):
+        fail(name, 'postcondition', f'completed ordered actions differ: host only {sorted(set(rows["host"]) - set(rows["client-1"]))}, '
+             f'client only {sorted(set(rows["client-1"]) - set(rows["host"]))}')
+    return {'actions': len(rows['host'])}
+
+
 @block('zone_ids_match', 'Check that the monster zones placed so far got the same zone ID and the same shared '
        'random state on every peer (diagnostic status of ui_monster_zone). count is the number of zones expected.',
        count=REQUIRED, timeout=30)
@@ -521,12 +554,7 @@ def zone_ids_match(ctx, name, count, timeout):
     while True:
         rows = {}
         for peer in ('host', 'client-1'):
-            path = ctx.runner.root / peer / 'profile/diagnostics/multiplayer/status.json'
-            try:
-                status = json.loads(path.read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                status = {}
-            operations = status.get('typed_actions', {}).get('ui_monster_zone', {}).get('operations', {})
+            operations = typed_actions(ctx, peer).get('ui_monster_zone', {}).get('operations', {})
             rows[peer] = {key: (op.get('local_zone_uid'), op.get('global_before'), op.get('confirmed'))
                           for key, op in operations.items()}
         ready = all(len(value) >= count and all(row[2] for row in value.values()) for value in rows.values())
