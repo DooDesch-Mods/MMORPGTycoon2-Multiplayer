@@ -1,9 +1,12 @@
 bool control(uint64_t sender,const uint8_t* data,uint32_t size,std::string& error){
     if(size>1024)return fail("Steam wire handshake exceeds1024 bytes",error);
     const auto value=json::parse(data,data+size);
-    if(!value.is_object()||value.size()!=5||value.at("session")!=current_session||value.at("lobby")!=lobby||
+    if(!value.is_object()||value.size()!=6||value.at("session")!=current_session||value.at("lobby")!=lobby||
        !value.at("instance").is_number_unsigned()||!value.at("instance").get<uint64_t>()||
        !value.at("for_instance").is_number_unsigned())return fail("Steam wire handshake identity differs",error);
+    session_binding::Build remote;std::string cause;
+    if(!session_binding::decode_build(value.at("build"),remote,cause))return fail("Steam wire handshake "+cause,error);
+    if(const auto mismatch=session_binding::build_mismatch(own_build,remote,sender==1);!mismatch.empty())return fail(mismatch,error);
     const auto type=value.at("type").get<std::string>();
     const auto instance=value.at("instance").get<uint64_t>();
     const auto observe=[&]{
@@ -16,9 +19,7 @@ bool control(uint64_t sender,const uint8_t* data,uint32_t size,std::string& erro
     if(type=="hello"){
         if(value.at("for_instance")!=0)return fail("Steam hello has nonzero acknowledgement target",error);
         observe();
-        const auto bytes=json{{"type","ack"},{"session",current_session},{"lobby",lobby},
-            {"instance",local_instance},{"for_instance",instance}}.dump();
-        return emit(3,reinterpret_cast<const uint8_t*>(bytes.data()),uint32_t(bytes.size()),sender,error);
+        return send_control("ack",instance,sender,error);
     }
     if(type!="ack")return fail("Steam wire handshake type invalid",error);
     if(value.at("for_instance")!=local_instance){

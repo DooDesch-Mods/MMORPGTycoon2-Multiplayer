@@ -1010,7 +1010,7 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
         // dispatch and command admission once the native Step lease is bound.
         if(!game::typed_action_runtime::ordered_mode_selected()) {
             std::string error;
-            if(!game::ordered_startup::tick_unbound(error))native_lobby_error=error;
+            if(!game::ordered_startup::tick_selected_unbound(error))native_lobby_error=error;
         }
         if(game::ordered_startup::started()){GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();}
         frame.live.close();return;

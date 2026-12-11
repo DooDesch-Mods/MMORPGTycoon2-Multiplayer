@@ -26,7 +26,7 @@ struct State {
     float resume_scale=0;bool resume_retained=false,resume_attempted=false,resume_submitted=false;
     std::string retirement_error,ui_error;
     uint32_t thread=0;
-    std::string phase="idle",failure;
+    std::string phase="idle",failure,failed_phase;
     MT2FW_MT2_StepServiceDraftV1 steps{};
     MT2FW_MT2_PatchesV1 patches{};
     shared_time::Config clock;
@@ -44,7 +44,8 @@ inline void phase(const char* next){
 inline bool fail(const std::string& cause,std::string& error){
     if(state.failure.empty()){
         state.failure=cause.empty()?"Ordered startup failed without a cause":cause;
-        LOG_ERROR("[OrderedStartup] {}",state.failure);phase("failed");
+        state.failed_phase=state.phase;
+        LOG_ERROR("[OrderedStartup] {} phase={}",state.failure,state.phase);phase("failed");
         typed_action_runtime::mark_ordered_terminal();
         ordered_failure_notice::publish_host_failure(state.failure);
     }
@@ -54,7 +55,58 @@ inline bool selected(){return state.selected;}
 inline bool started(){return state.started;}
 inline bool leaving(){return state.leave_queued||state.retiring;}
 inline bool retiring(){return state.retiring;}
+// Leave before the shared world runs: nothing was simulated together, so nothing is saved or drained.
+// A pending native load finishes first, then the game returns to the main menu and the lobby retires.
+inline bool request_prestart_leave(std::string& error){
+    if(!state.selected||state.started||state.thread!=GetCurrentThreadId()){
+        error="Leave before start requires its selected game-thread session";return false;
+    }
+    if(leaving()){error.clear();return true;}
+    state.leave_queued=true;state.leave_managed_save=false;state.leave_started=GetTickCount64();last_leave_save=nullptr;
+    LOG_INFO("[OrderedStartup] Leave requested before the shared world started phase={} bound={} failure={}",state.phase,state.bound,state.failure);
+    phase("leave_queued");error.clear();return true;
+}
+inline bool service_prestart_leave(std::string& error){
+    if(!state.leave_queued||state.retiring||state.quit_attempted||state.started){
+        error="Leave before start lacks one untouched queued request";return false;
+    }
+    const auto reject=[&](const std::string& cause){
+        state.retirement_error=cause;LOG_ERROR("[OrderedStartup] Leave before start failed: {}",cause);
+        error=cause;return false;
+    };
+    if(GetTickCount64()-state.leave_started>=uint64_t(net::snapshot_native_load_timeout_seconds)*1000)
+        return reject("Leave before start timed out waiting for the native world load");
+    if(state.bound&&!state.loaded){
+        net::OrderedSnapshotIdentity identity;std::string cause;
+        if(!net::read_ordered_snapshot_local(identity,cause))LOG_WARN("[OrderedStartup] Leave before start: snapshot identity unreadable: {}",cause);
+        else if(identity.request_attempted){
+            bool pending=true;
+            if(!net::poll_ordered_snapshot_load(pending,cause)){
+                LOG_WARN("[OrderedStartup] Leave before start: native load poll failed; leaving from the current world state: {}",cause);
+                pending=false;
+            }
+            if(pending){phase("waiting_for_load_before_leave");error.clear();return true;}
+            state.loaded=true;
+        }
+    }
+    // An unstarted Controller has nothing to drain, so it retires like a failed session.
+    typed_action_runtime::mark_ordered_terminal();
+    if(!typed_action_runtime::begin_lobby_leave(error))return reject(error);
+    state.retiring=true;state.quit_attempted=true;
+    last_leave_save={{"route","before-start"},{"counter_before",leave_confirmed},{"original_quit_attempted",false},
+        {"original_quit_confirmed",false},{"native_title_confirmed",false},{"terminal_cause",state.failure}};
+    native::WorldStatus world;
+    if(!native::read_world_status(world,error))return reject(error);
+    if(world.active_mode_index!=2){
+        last_leave_save["original_quit_attempted"]=true;
+        if(!native::request_return_to_title(error,false))return reject(error);
+    }
+    state.quit_confirmed=true;last_leave_save["original_quit_confirmed"]=true;phase("leaving_shared_world");
+    LOG_INFO("[OrderedStartup] Leave before start retiring bound={} title_active={}",state.bound,world.active_mode_index==2);
+    error.clear();return true;
+}
 inline bool request_leave(std::string& error){
+    if(state.selected&&!state.started&&state.thread==GetCurrentThreadId())return request_prestart_leave(error);
     if(!state.selected||!state.started||!state.bound||state.thread!=GetCurrentThreadId()){
         error="Ordered Leave requires a running known session: "+state.failure;return false;
     }
@@ -107,6 +159,7 @@ inline bool request_recovery_retirement(std::string& error){
 }
 inline bool service_leave(std::string& error){
     if(!state.leave_queued||state.retiring||state.quit_attempted){error="Ordered Leave service lacks one untouched queued request";return false;}
+    if(!state.started)return service_prestart_leave(error);
     // A retained Save failure is not another wait for a healthy completion.
     // Keep its request and native owner intact, without converting it to Quit.
     if(state.leave_managed_save&&!state.failure.empty()){
@@ -152,8 +205,9 @@ inline bool poll_leave(std::string& error){
         state.steps_unbound=true;
     }
     if(!state.provider_unbound){
-        if(!state.proof){error="Ordered Leave lost its retained proof owner";state.retirement_error=error;return false;}
-        if(!state.proof->unbind(error)){state.retirement_error=error;return false;}
+        // A session left before binding never registered a proof owner.
+        if(!state.proof&&state.bound){error="Ordered Leave lost its retained proof owner";state.retirement_error=error;return false;}
+        if(state.proof&&!state.proof->unbind(error)){state.retirement_error=error;return false;}
         state.provider_unbound=true;
     }
     native::WorldStatus actual;
@@ -219,6 +273,9 @@ inline bool resume_current_world(std::string& error){
 }
 inline bool maintain_session(std::string& error){
     game_update_pair::Scope traced(game_update_pair::Section::OrderedMaintain);
+    // A queued Leave before start also runs after a startup failure.
+    if(state.selected&&!state.started&&state.leave_queued&&!state.retiring&&state.thread==GetCurrentThreadId())
+        return service_prestart_leave(error);
     if(!current(error))return false;
     if(!pump_transport(error))return fail(error,error);
     if(!state.leave_queued&&typed_action_runtime::ordered_quit_pending()){
@@ -281,11 +338,12 @@ inline bool maintain(std::string& error){
         const bool awaiting_explicit=state.leave_queued&&state.leave_managed_save&&!state.retiring&&!state.quit_attempted&&!state.reloading;
         if(state.leave_queued&&!state.retiring&&!awaiting_explicit)return service_leave(error);
         const bool leave_active=leaving()&&!awaiting_explicit;
-        bool exit_ready=false;std::string exit_cause;
+        bool exit_ready=!state.started;std::string exit_cause;
         if(state.started&&!leave_active&&!typed_action_runtime::ordered_leave_ready(exit_ready,exit_cause))exit_ready=false;
         if(!leave_active)state.retirement_error=exit_ready?(awaiting_explicit?state.failure:std::string()):
             (exit_cause.empty()?"Terminal Leave requires an idle actual Controller":exit_cause);
-        const native_lobby::OrderedView view{state.started,leave_active,state.phase,state.failure,exit_ready};
+        native_lobby::OrderedView view{state.started,leave_active,state.phase,state.failure,exit_ready};
+        view.failed_phase=state.failed_phase;
         const bool refreshed=native_lobby::ordered_tick(view,retained,error)&&native_lobby::framework_render(error);
         if(!refreshed&&state.ui_error!=error)LOG_ERROR("[OrderedStartup] Terminal UI failed: {}",error);
         state.ui_error=refreshed?std::string():error;return refreshed;
@@ -293,6 +351,7 @@ inline bool maintain(std::string& error){
     const bool result=maintain_session(error);
     MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);std::string observed;
     native_lobby::OrderedView view{state.started,leaving(),session_reload::busy()?"preparing_membership":state.phase,state.failure};
+    view.terminal_exit_ready=!state.started;view.failed_phase=state.failed_phase;
     view.admission_error=session_reload::failure_reason();
     view.admission_ready=result&&state.started&&!leaving()&&state.failure.empty()&&view.admission_error.empty()&&!session_reload::busy()&&
         (!state.resume_retained||state.resume_submitted)&&
@@ -326,6 +385,20 @@ inline bool tick_unbound(std::string& error){
     if(!session_reload::bind_recovery(*state.recovery,*state.proof,recovery_api,armed,identity.peer_mask,error))return fail(error,error);
     phase("waiting_for_seed");error.clear();return true;
 }
+// Runs each frame between world selection and the Step service binding: Leave, the startup
+// steps and the lobby UI, so the player sees the state and can leave while the world arrives.
+inline bool tick_selected_unbound(std::string& error){
+    const bool result=state.leave_queued&&!state.retiring?service_prestart_leave(error):tick_unbound(error);
+    if(state.bound||state.retiring||!state.selected)return result;
+    native_lobby::OrderedView view{false,leaving(),state.phase,state.failure,true};
+    view.failed_phase=state.failed_phase;
+    std::string observed;
+    if(!native_lobby::ordered_tick_unbound(view,observed)){
+        if(state.ui_error!=observed)LOG_ERROR("[OrderedStartup] Native UI before binding failed: {}",observed);
+        state.ui_error=observed;
+    }else if(!state.ui_error.empty()){LOG_INFO("[OrderedStartup] Native UI before binding recovered");state.ui_error.clear();}
+    return result;
+}
 inline bool select(const std::filesystem::path& write,const std::string& file,const std::string& uuid,
                    const shared_time::Config& clock,std::string& error){
     if(state.selected||typed_action_runtime::ordered_mode_selected()){
@@ -351,7 +424,7 @@ inline bool select(const std::filesystem::path& write,const std::string& file,co
 }
 inline nlohmann::json status(){
     nlohmann::json out={{"selected",state.selected},{"bound",state.bound},{"started",state.started},
-        {"phase",state.phase},{"failure",state.failure},{"resume_scale",state.resume_scale},{"resume_retained",state.resume_retained},{"resume_attempted",state.resume_attempted},{"resume_submitted",state.resume_submitted},{"leave_queued",state.leave_queued},{"retiring",state.retiring},
+        {"phase",state.phase},{"failure",state.failure},{"failed_phase",state.failed_phase},{"resume_scale",state.resume_scale},{"resume_retained",state.resume_retained},{"resume_attempted",state.resume_attempted},{"resume_submitted",state.resume_submitted},{"leave_queued",state.leave_queued},{"retiring",state.retiring},
         {"last_leave_save",last_leave_save},{"reloading",state.reloading},{"reload_confirmed",reload_confirmed},{"leave_confirmed",leave_confirmed},{"last_retired_failure",last_retired_failure},{"retirement_error",state.retirement_error},{"ui_error",state.ui_error}};
     if(state.bound){
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);std::string error;

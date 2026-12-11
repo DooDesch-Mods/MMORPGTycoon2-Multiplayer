@@ -9,8 +9,9 @@ int main()try{
     require(topology({55},55,slots,error)&&slots[1]==55&&mask(slots)==1,"solo Host topology rejected");
     require(topology({77,22,55},55,slots,error)&&slots==Slots{0,55,22,77,0},"physical slot mapping not canonical");
     const Binding current{100,1000,slots};
-    auto raw=encode(current,"beta","game");Binding decoded;
-    require(decode(raw.dump(),"beta","game",decoded,error)&&decoded==current,"binding roundtrip changed physical identity");
+    const Build build{"0.1.0-beta.33","0.6.3",std::string(64,'a'),std::string(64,'b'),std::string(64,'c')};
+    auto raw=encode(current,build);Binding decoded;
+    require(decode(raw.dump(),build,decoded,error)&&decoded==current,"binding roundtrip changed physical identity");
     require(compare(current,100,slots)==Change::Same,"unchanged lobby restarted");
     auto after=slots;after[3]=0;
     require(compare(current,100,after)==Change::Members,"departure failed to request a world barrier");
@@ -21,19 +22,40 @@ int main()try{
     require(compare(current,101,slots)==Change::LobbyLost,"foreign lobby retained authority");
     for(const auto& members:{std::vector<uint64_t>{},std::vector<uint64_t>{0,55},std::vector<uint64_t>{55,55},std::vector<uint64_t>{55,1,2,3,4}})
         require(!topology(members,55,slots,error)&&!error.empty(),"invalid physical topology admitted");
-    const auto reject=[&](nlohmann::json value){return !decode(value.dump(),"beta","game",decoded,error)&&!error.empty();};
+    const auto reject=[&](nlohmann::json value){return !decode(value.dump(),build,decoded,error)&&!error.empty();};
     for(const auto& bad:{nlohmann::json(-1),nlohmann::json(0),nlohmann::json(1.0),nlohmann::json(true),nlohmann::json("1000")}){
         auto value=raw;value["session"]=bad;require(reject(value),"invalid session epoch admitted");
     }
-    auto value=raw;value["mod"]="other";require(reject(value),"mixed mod version admitted");
-    value=raw;value["game"]="other";require(reject(value),"mixed executable admitted");
-    value=raw;value["revision"]=1;require(reject(value),"old fixed-membership protocol admitted");
-    value=raw;value["revision"]=2;require(reject(value)&&error=="Steam binding protocol/mod/game differs","previous tick protocol did not report named mismatch");
-    value=raw;value["revision"]=3.0;require(reject(value),"floating-point protocol revision admitted");
+    const auto mixed=[&](const char* field,const std::string& actual,const std::string& expected){
+        auto value=raw;value["build"][field]=actual;
+        return reject(value)&&error==std::string(build_mismatch_prefix)+expected;
+    };
+    require(mixed("multiplayer","0.1.0-beta.34","Different builds: you have Multiplayer 0.1.0-beta.33, Framework 0.6.3; the host has Multiplayer 0.1.0-beta.34, Framework 0.6.3."),
+        "mixed Multiplayer version admitted or not named");
+    require(mixed("framework","0.6.2","Different builds: you have Multiplayer 0.1.0-beta.33, Framework 0.6.3; the host has Multiplayer 0.1.0-beta.33, Framework 0.6.2."),
+        "mixed Framework version admitted or not named");
+    require(mixed("game",std::string(64,'d'),"Your game version differs from the host's."),"mixed executable admitted or not named");
+    require(mixed("plugin",std::string(64,'d'),"Your Multiplayer files differ from the host's. Reinstall the same release."),"mixed plugin bytes admitted");
+    require(mixed("framework_file",std::string(64,'d'),"Your Framework files differ from the host's. Reinstall the same release."),"mixed Framework bytes admitted");
+    auto value=raw;value["build"]["game"]="ABC";require(reject(value)&&error.find("format")!=std::string::npos,"malformed build digest admitted");
+    value=raw;value["build"].erase("plugin");require(reject(value),"incomplete build identity admitted");
+    value=raw;value["build"]["extra"]="x";require(reject(value),"unknown build field admitted");
+    const nlohmann::json legacy={{"revision",3},{"lobby",100},{"session",1000},{"host",55},{"mod","0.1.0-beta.34"},{"game","x"},{"slots",slots}};
+    require(reject(legacy)&&error==std::string(build_mismatch_prefix)+"Different builds: you have Multiplayer 0.1.0-beta.33; the host has Multiplayer 0.1.0-beta.34.",
+        "revision 3 Host with another release not named");
+    auto same_label=legacy;same_label["mod"]="0.1.0-beta.33";
+    require(reject(same_label)&&error==std::string(build_mismatch_prefix)+"Your Multiplayer files differ from the host's. Reinstall the same release.",
+        "revision 3 Host with the same release label not refused");
+    value=raw;value["revision"]=1;require(reject(value)&&error=="Steam binding protocol differs","old fixed-membership protocol admitted");
+    value=raw;value["revision"]=4.0;require(reject(value),"floating-point protocol revision admitted");
+    require(build_difference(build,build,true).empty()&&build_mismatch(build,build,false).empty(),"equal builds reported a difference");
+    auto client=build;client.game_sha256=std::string(64,'e');
+    require(build_difference(build,client,false)=="Your game version differs from the other player's.","Client side text does not name the other player");
+    require(complete(build)&&!complete(Build{}),"build completeness check wrong");
     value=raw;value["slots"][0]=1;require(reject(value),"reserved slot admitted");
     value=raw;value["slots"][2]=55;require(reject(value),"duplicate physical sender admitted");
     value=raw;value["host"]=22;require(reject(value),"metadata Host differs from physical Host slot");
     value=raw;value["extra"]=1;require(reject(value),"unknown binding field admitted");
-    require(!decode(std::string(2049,'x'),"beta","game",decoded,error),"oversized metadata admitted");
+    require(!decode(std::string(2049,'x'),build,decoded,error),"oversized metadata admitted");
     std::cout<<checks<<" actual membership/epoch codec cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}

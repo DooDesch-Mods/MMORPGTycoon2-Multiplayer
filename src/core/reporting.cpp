@@ -36,7 +36,9 @@ struct State {
     double frame_total=0,frame_max=0;
     uint64_t frames=0;
 };
-State state;
+// Never destroyed: a static State would run ~thread() on a still-joinable worker during the
+// plugin's CRT detach when shutdown() was skipped, and std::terminate ends the game process.
+State& state=*new State;
 #ifdef MT2MP_REPORTING_TEST
 json(*test_upload)(const json&)=nullptr;
 #endif

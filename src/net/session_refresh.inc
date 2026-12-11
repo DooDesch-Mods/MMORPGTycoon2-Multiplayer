@@ -1,11 +1,8 @@
 bool membership_pending(){
-    return local()?local_membership_pending():bound&&!ended&&(restart_pending||observed_slots!=ids);
+    return local()?local_membership_pending():bound&&!ended&&latched_pending;
 }
 uint8_t membership_retirement_mask(){
-    if(local())return local_membership_retirement_mask();
-    uint8_t result=0;
-    for(size_t i=1;i<ids.size();++i)if(ids[i]&&std::find(observed_slots.begin()+1,observed_slots.end(),ids[i])!=observed_slots.end())result|=uint8_t(1u<<(i-1));
-    return result;
+    return local()?local_membership_retirement_mask():latched_retirement;
 }
 bool retire_world(std::string& error){
     if(!actions_suspended){error="wire world retirement requires suspended actions";return false;}
@@ -29,7 +26,7 @@ bool refresh_membership(std::string& error){
         if(!pending_session){
             pending_session=nonce();
             if(pending_session==current_session)return fail("Steam membership nonce repeated; no publication attempted",error);
-            const auto text=membership::encode({lobby,pending_session,slots},MOD_VERSION,executable_sha).dump();
+            const auto text=membership::encode({lobby,pending_session,slots},own_build).dump();
             std::string cause;if(!mm.publish_lobby_data("mt2mp_session",text,cause))return fail(cause,error);
         }
         if(!binding(error,false))return false;

@@ -1,6 +1,7 @@
 #pragma once
 #include "original_go_scope.h"
 #include "mt2mp/core/game_update_pair.h"
+#include "mt2mp/core/plugin_stop.h"
 #include "native_steps_draft.h"
 #include <algorithm>
 #include <limits>
@@ -63,6 +64,8 @@ inline Outcome framework_step(const MT2FW_MT2_StepServiceDraftV1& service,
     };
     const auto advance=[&](std::string& cause){
         if(attempted){cause="Framework borrowed continuation was already attempted; no replay";return Outcome::Unknown;}
+        // After the game quit request the Framework retires its Step owner; a continuation would only fail.
+        if(plugin_stop::active()){cause="Multiplayer is stopping for game quit; Framework step continuation not attempted";return Outcome::RejectedNoEffect;}
         attempted=true;
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
         // This is continuation wall time, including the provider's original Step and worker drain.

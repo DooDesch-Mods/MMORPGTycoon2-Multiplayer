@@ -1,5 +1,6 @@
 #pragma once
 #include "mt2mp/net/sidecar_client.h"
+#include "mt2mp/net/session_binding.h"
 #include <array>
 #include <string>
 
@@ -34,4 +35,13 @@ bool membership_pending();
 uint8_t membership_retirement_mask();
 bool retire_world(std::string&);
 bool refresh_membership(std::string&);
+}
+
+namespace mt2mp::net::session_wire {
+// Build identity of this process. The Steam binding and every handshake message carry it,
+// and a peer whose build differs is refused before any world is shared.
+void set_local_build(const session_binding::Build&);
+const session_binding::Build& local_build();
+// Joins the heartbeat thread, closes every Steam P2P session and unregisters the P2P callbacks; used when the game quits.
+void close_transport();
 }

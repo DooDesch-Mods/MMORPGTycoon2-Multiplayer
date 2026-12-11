@@ -80,10 +80,13 @@ private:
 // through the regular membership path.
 class BoundaryChange {
 public:
-    void boundary(const Registry& live){seen_=live.changed();}
-    void reset(){seen_=false;}
+    void boundary(const Registry& live){seen_=live.changed();retirement_=live.retirement_mask();}
+    void reset(){seen_=false;retirement_=0;}
     bool changed(const Registry& live)const{return seen_&&live.changed();}
+    // The retirement mask as the last tick boundary (or game-thread commit) saw it.
+    uint8_t retirement_mask()const{return retirement_;}
 private:
     bool seen_=false;
+    uint8_t retirement_=0;
 };
 }

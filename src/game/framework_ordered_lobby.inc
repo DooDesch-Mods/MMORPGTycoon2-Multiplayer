@@ -1,7 +1,15 @@
+bool ordered_render(const OrderedView& view,const MT2FW_MT2_StepReceipt* receipt,std::string& error);
 bool ordered_tick(const OrderedView& view,const MT2FW_MT2_StepReceipt& receipt,std::string& error){
     if(!image||thread!=GetCurrentThreadId()||!ordered_service_receipt(receipt,thread)){
         error="Ordered lobby UI requires its actual bound Step service callback";return false;
     }
+    return ordered_render(view,&receipt,error);
+}
+bool ordered_tick_unbound(const OrderedView& view,std::string& error){
+    if(!image||thread!=GetCurrentThreadId()){error="Ordered lobby UI before binding requires its game thread";return false;}
+    return ordered_render(view,nullptr,error);
+}
+bool ordered_render(const OrderedView& view,const MT2FW_MT2_StepReceipt* receipt,std::string& error){
     framework_ordered_selected=true;
     auto& steam=net::SteamMatchmaking::instance();
     const bool steam_member=!Config::instance().local_test&&steam.in_lobby();
@@ -9,7 +17,7 @@ bool ordered_tick(const OrderedView& view,const MT2FW_MT2_StepReceipt& receipt,s
     const auto member_count=steam_member?steam.get_lobby_members().size():size_t{};
     const bool free_slot=member_count>=1&&member_count<4;
     const bool ready=view.admission_ready&&view.started&&!view.leaving&&view.failure.empty()&&view.admission_error.empty()&&
-        receipt.phase==MT2FW_MT2_STEP_HELD&&free_slot;
+        receipt&&receipt->phase==MT2FW_MT2_STEP_HELD&&free_slot;
     if(steam_member&&steam.is_host()&&!publication_failed){
         const std::string next=!view.failure.empty()||!view.admission_error.empty()?"unavailable":view.leaving?"leaving":view.admission_ready?"playing":"preparing";
         std::string detail;
@@ -38,8 +46,9 @@ bool ordered_tick(const OrderedView& view,const MT2FW_MT2_StepReceipt& receipt,s
     framework_browser=false;choosing=false;
     const auto heading=publication_failed?std::string("Lobby unavailable"):
         !view.admission_error.empty()?std::string("Unable to add player"):ordered_heading(view);
-    const auto detail=publication_failed?publication_error:
-        !view.admission_error.empty()?view.admission_error:
+    // Raw publication and admission causes stay in the log; the player reads the state.
+    const auto detail=publication_failed?std::string("Steam lobby data could not be published."):
+        !view.admission_error.empty()?std::string("The new player could not be added to the shared world."):
         last_command=="MT2MPInvite"&&!cause.empty()?cause:ordered_detail(view);
     if(framework_ordered_heading!=heading){
         framework_ordered_heading=heading;
@@ -50,7 +59,7 @@ bool ordered_tick(const OrderedView& view,const MT2FW_MT2_StepReceipt& receipt,s
     if(!label("load_status",heading)||!label("load_detail",detail)||!label("world",selected_world.empty()?"Shared world":selected_world)||
        !label("build_version","v"+std::string(MOD_VERSION))||!label("session_id",lobby_id?"Lobby ID: "+std::to_string(lobby_id):std::string{})||
        !set_pane_visible("leave",true)||!button_label("leave","Leave game")||
-       !disable("leave",!view.started||view.leaving||(!view.failure.empty()&&!view.terminal_exit_ready))){error=cause;return false;}
+       !disable("leave",view.leaving||(!view.failure.empty()&&!view.terminal_exit_ready))){error=cause;return false;}
     for(const char* id:{"host","host_public","search","join","pick","new_world","start","list_refresh","list_previous","list_next"})
         if(!disable(id,true)){error=cause;return false;}
     for(const char* id:{"pick","start"})if(!set_pane_visible(id,false)){error=cause;return false;}
@@ -59,8 +68,9 @@ bool ordered_tick(const OrderedView& view,const MT2FW_MT2_StepReceipt& receipt,s
     for(size_t i=0;i<rows.size();++i)if(!label(("player"+std::to_string(i)).c_str(),rows[i])){error=cause;return false;}
     unsigned count=0;const auto mask=net::session_wire::peer_mask();for(unsigned i=0;i<4;++i)count+=(mask>>i)&1u;
     if(!label("players_heading","Player "+std::to_string(count)+"/4")){error=cause;return false;}
-    const bool terminal=receipt.phase==MT2FW_MT2_STEP_FAILED;
+    // Before binding there is no service receipt; a recorded failure is then already final.
+    const bool terminal=receipt?receipt->phase==MT2FW_MT2_STEP_FAILED:!view.failure.empty();
     if((!terminal&&!process_panel_toggle(true,error))||!render_chat(error))return false;
-    if(view.leaving||(!terminal&&!view.failure.empty())){error.clear();return true;}
+    if(view.leaving||(!terminal&&!view.failure.empty()&&!view.terminal_exit_ready)){error.clear();return true;}
     return framework_process_action(error);
 }
