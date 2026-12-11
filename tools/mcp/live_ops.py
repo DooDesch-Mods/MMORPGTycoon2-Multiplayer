@@ -1,7 +1,7 @@
 """Bounded live state admission and retained actual receipt operations."""
 from runtime import RuntimeErrorDetail
-SCHEMAS={name:{'type':'object','properties':{},'required':[],'additionalProperties':False} for name in ('enable_live_host_state','read_live_host_state')}
-DESCRIPTIONS={'enable_live_host_state':'Arm actual native Client economic fences and Host Clock/Ledger replication in the existing action session once. Retain Unknown; never replay activation.', 'read_live_host_state':'Read attempted, confirmed and Unknown live native state stores from the actual bound Mainthread runtime.'}
+SCHEMAS={name:{'type':'object','properties':{},'required':[],'additionalProperties':False} for name in ('read_live_host_state',)}
+DESCRIPTIONS={'read_live_host_state':'Read attempted, confirmed and Unknown live native state stores from the actual bound Mainthread runtime.'}
 def validate(op,args):
     if op not in SCHEMAS or not isinstance(args,dict) or args:raise RuntimeErrorDetail('invalid_args','Live state operation requires exact empty arguments')
 def receipt(status):

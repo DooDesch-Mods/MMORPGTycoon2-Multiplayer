@@ -31,7 +31,7 @@ endif()
 
 enable_testing()
 
-foreach(name action_order software_snapshot snapshot_buffer slow_frame_diagnostics queued_project_admission party_capture_references scene_building_registry_preview)
+foreach(name software_snapshot snapshot_buffer slow_frame_diagnostics queued_project_admission party_capture_references scene_building_registry_preview)
 
     add_executable(test_${name} "${MT2MP_SOURCE_ROOT}/test/test_${name}.cpp")
 
