@@ -29,6 +29,7 @@
 #include "../game/lobby_operations.h"
 #include "../game/prepare_flow.h"
 #include "../game/session_reload/production.h"
+#include "../game/ordered_failure_notice.h"
 #include "../game/native_lobby.h"
 #include "../game/loan_diagnostics/loan_gate.h"
 #include "../game/initial_release/release_fixture.h"
@@ -3269,6 +3270,7 @@ bool initialize(HMODULE module) {
             net::initialize_software_sync();
             { std::string chat_error; if (!net::chat::Runtime::instance().initialize(chat_error)) throw std::runtime_error("Chat-Kanal: " + chat_error); }
             {std::string reload_error;if(!game::session_reload::initialize(reload_error))throw std::runtime_error("World reload channel: "+reload_error);}
+            {std::string notice_error;if(!game::ordered_failure_notice::initialize(notice_error))throw std::runtime_error("Ordered failure notice channel: "+notice_error);}
             net::initialize_diagnostic_placement();
             if(Config::instance().local_test&&!net::start_local_session()) throw std::runtime_error("local transport initialization failed");
         }
