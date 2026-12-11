@@ -1,0 +1,30 @@
+{
+  "name": "create-world",
+  "description": "Lobby chain, then create a Tiny Combat world through the New Game wizard with synthetic clicks and wait until both peers run. Window pixels of a 1280x720 client area. Needs --set world_name=... --set save_source=... for the lobby part.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "click", "peer": "host", "x": 433, "y": 487},
+    {"block": "pause", "seconds": 2},
+    {"block": "click", "peer": "host", "x": 181, "y": 290},
+    {"block": "click", "peer": "host", "x": 241, "y": 499},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "host", "x": 200, "y": 183},
+    {"block": "click", "peer": "host", "x": 241, "y": 499},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "host", "x": 207, "y": 233},
+    {"block": "click", "peer": "host", "x": 207, "y": 233},
+    {"block": "click", "peer": "host", "x": 207, "y": 233},
+    {"block": "click", "peer": "host", "x": 207, "y": 233},
+    {"block": "click", "peer": "host", "x": 241, "y": 499},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "host", "x": 149, "y": 221},
+    {"block": "click", "peer": "host", "x": 241, "y": 499},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "host", "x": 241, "y": 499},
+    {"block": "pause", "seconds": 1},
+    {"block": "screenshot", "peer": "host", "path": "create-summary.png"},
+    {"block": "click", "peer": "host", "x": 566, "y": 499},
+    {"block": "wait_for_phase", "peer": "all", "phase": "running", "timeout": 300, "since": "chain"},
+    {"block": "session_identity"}
+  ]
+}

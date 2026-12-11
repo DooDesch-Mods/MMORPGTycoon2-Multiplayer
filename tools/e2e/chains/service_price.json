@@ -1,0 +1,11 @@
+{
+  "name": "service-price",
+  "description": "In a running session the host selects a service row and raises its price once; both peers must keep identical command evidence. Needs --set building=<id> --set ordinal=<row>.",
+  "steps": [
+    {"block": "session_identity"},
+    {"block": "select_service", "peer": "host", "building": "${building}", "ordinal": "${ordinal}"},
+    {"block": "set_service_price", "peer": "host", "building": "${building}", "ordinal": "${ordinal}", "command": "Increment"},
+    {"block": "select_service", "peer": "client-1", "building": "${building}", "ordinal": "${ordinal}"},
+    {"block": "set_service_price", "peer": "client-1", "building": "${building}", "ordinal": "${ordinal}", "command": "Decrement"}
+  ]
+}
