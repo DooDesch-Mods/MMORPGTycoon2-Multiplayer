@@ -89,7 +89,10 @@ Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,
 one event every two frames, at window pixels of the 1280x720 lab window.
 `screenshot` captures a window without focus, so coordinates can be read from
-the image.
+the image. Each input block starts one MCP job (about 10 s); `sequence` runs up
+to 200 gestures and `{"action": "wait", "frames": N}` steps under one job, for
+surveys such as `tool_survey`. Escape with no window or tool open brings up the
+game menu, which swallows the next click: send one Escape per open window.
 
 To add a block, write a function in `tools/e2e/lab_blocks.py` and register it
 with `@block(name, description, **parameters)`; `REQUIRED` marks a mandatory

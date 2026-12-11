@@ -444,20 +444,20 @@ def release_planner(ctx, name, peer, command, expected_type, expected_funds):
                                expected_funds=expected_funds))}
 
 
-def pointer(ctx, name, peer, arguments, settle):
-    """Queue one synthetic gesture, wait for its receipt, then let the game react for settle seconds."""
+def pointer(ctx, name, peer, arguments, settle, bound=15):
+    """Queue one synthetic gesture, wait up to bound seconds for its receipt, then let the game react for settle seconds."""
     token = str(uuid.uuid4())
     queued = mcp(ctx, name, peer, 'game_native_pointer', dict(arguments, token=token))
     # A window change completes inside the request; every other gesture queues at least one event.
     if queued.get('error') or (queued.get('total', 0) < 1 and not queued.get('done')):
         fail(name, 'action', f'{peer} pointer gesture not queued: {queued}')
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + bound
     while True:
         receipt = mcp(ctx, name, peer, 'game_read_pointer', {'token': token})
         if receipt.get('done'):
             break
         if time.monotonic() >= deadline:
-            fail(name, 'postcondition', f'{peer} pointer gesture not finished within 15s: {receipt}')
+            fail(name, 'postcondition', f'{peer} pointer gesture not finished within {bound}s: {receipt}')
         time.sleep(0.2)
     if receipt.get('error') or receipt.get('sent') != receipt.get('total'):
         fail(name, 'postcondition', f'{peer} pointer gesture failed: {receipt}')
@@ -494,6 +494,16 @@ def key(ctx, name, peer, scancode, settle):
     return pointer(ctx, name, peer, {'action': 'key', 'scancode': scancode}, settle)
 
 
+@block('sequence', 'Run up to 200 gestures and waits in a peer window under one receipt, for example a slot survey. '
+       'Steps are native_pointer gestures (click, double_click, down, up, move, drag, wheel, key) or '
+       '{"action": "wait", "frames": N}; one MCP job instead of one per gesture.', peer=REQUIRED, steps=REQUIRED, settle=1)
+def sequence(ctx, name, peer, steps, settle):
+    # Two frames per event plus every wait, at a pessimistic 20 frames per second, plus the job start.
+    events = sum({'wait': 0, 'key': 2, 'double_click': 5, 'drag': 35}.get(step.get('action'), 3) for step in steps)
+    frames = sum(step.get('frames', 0) for step in steps)
+    return pointer(ctx, name, peer, {'action': 'sequence', 'steps': steps}, settle, bound=15 + (2 * events + frames) / 20)
+
+
 @block('window', 'Set the client size of a peer window through SDL (captures at 1920x1080 borderless). '
        'Coordinate blocks assume 1280x720; set it back before clicking.', peer=REQUIRED, width=1280, height=720,
        bordered=True, settle=2)
@@ -502,6 +512,36 @@ def window(ctx, name, peer, width, height, bordered, settle):
 
 
 # Evidence
+
+@block('zone_ids_match', 'Check that the monster zones placed so far got the same zone ID and the same shared '
+       'random state on every peer (diagnostic status of ui_monster_zone). count is the number of zones expected.',
+       count=REQUIRED, timeout=30)
+def zone_ids_match(ctx, name, count, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        rows = {}
+        for peer in ('host', 'client-1'):
+            path = ctx.runner.root / peer / 'profile/diagnostics/multiplayer/status.json'
+            try:
+                status = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                status = {}
+            operations = status.get('typed_actions', {}).get('ui_monster_zone', {}).get('operations', {})
+            rows[peer] = {key: (op.get('local_zone_uid'), op.get('global_before'), op.get('confirmed'))
+                          for key, op in operations.items()}
+        ready = all(len(value) >= count and all(row[2] for row in value.values()) for value in rows.values())
+        if ready:
+            break
+        if time.monotonic() >= deadline:
+            fail(name, 'postcondition', f'{count} confirmed zones not reached on every peer within {timeout}s: '
+                 f'{ {peer: len(value) for peer, value in rows.items()} }')
+        time.sleep(1)
+    differing = {key: {peer: rows[peer].get(key, (None, None))[:1] for peer in rows}
+                 for key in rows['host'] if rows['host'][key][:2] != rows['client-1'].get(key, (None, None, None))[:2]}
+    if differing:
+        fail(name, 'postcondition', f'zone ID or shared random state differs between peers: {differing}')
+    return {'zones': {key[:8]: rows['host'][key][0] for key in rows['host']}}
+
 
 @block('screenshot', 'Capture the client area of a peer window without focus (PrintWindow).',
        peer=REQUIRED, path=REQUIRED)

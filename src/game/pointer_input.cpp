@@ -25,14 +25,15 @@ constexpr Pin pins[]={{send_wheel,432,"6ec762d7f147d9471a01893a356d5a268e27d68a0
     {send_button,48,"e0badd4f1fdab1c8fb86b117501f6e83ab1eca23f9f533dfe598276b8fd0e838"},
     {send_motion,160,"f94929f1b72de1515aca6cfcf97be679db9052fa7c9fdf164a38859d8139ff2a"}};
 constexpr uint64_t frame_spacing=2;
-constexpr size_t max_jobs=256,max_drag_steps=32;
+constexpr size_t max_jobs=256,max_drag_steps=32,max_sequence_steps=200;
+constexpr int64_t max_wait_frames=600;
 
-enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp};
+enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp,Wait};
 const char* kind_name(Kind kind){
     switch(kind){case Kind::Motion:return "motion";case Kind::Down:return "down";case Kind::Up:return "up";
-        case Kind::Wheel:return "wheel";case Kind::KeyDown:return "key_down";default:return "key_up";}
+        case Kind::Wheel:return "wheel";case Kind::KeyDown:return "key_down";case Kind::KeyUp:return "key_up";default:return "wait";}
 }
-struct Event {Kind kind;float x=0,y=0;uint8_t button=SDL_BUTTON_LEFT;float wheel=0;int scancode=0;};
+struct Event {Kind kind;float x=0,y=0;uint8_t button=SDL_BUTTON_LEFT;float wheel=0;int scancode=0;uint64_t frames=0;};
 struct Job {std::string token,action;std::deque<Event> pending;size_t total=0,sent=0;bool done=false;std::string error;json sent_events=json::array();};
 
 uint32_t game_thread=0;
@@ -93,6 +94,44 @@ void finish(Job& job,const std::string& error){
     if(error.empty())LOG_INFO("[PointerInput] {} token={} completed events={}",job.action,job.token,job.sent);
     else LOG_ERROR("[PointerInput] {} token={} failed after {} of {} events: {}",job.action,job.token,job.sent,job.total,error);
 }
+void append(const json& args,const std::string& action,Job& job,int width,int height){
+    uint8_t button=SDL_BUTTON_LEFT;
+    if(args.contains("button")){
+        const auto name=args.at("button").is_string()?args.at("button").get<std::string>():std::string{};
+        if(name=="left")button=SDL_BUTTON_LEFT;else if(name=="right")button=SDL_BUTTON_RIGHT;else if(name=="middle")button=SDL_BUTTON_MIDDLE;
+        else throw std::runtime_error("native_pointer button requires left, right or middle");
+    }
+    auto at=[&](Kind kind,float x,float y){Event event{kind,x,y,button};job.pending.push_back(event);};
+    if(action=="wait"){
+        if(!args.contains("frames")||!args.at("frames").is_number_integer())throw std::runtime_error("native_pointer wait requires integer frames");
+        const auto frames=args.at("frames").get<int64_t>();
+        if(frames<1||frames>max_wait_frames)throw std::runtime_error("native_pointer wait requires 1 through 600 frames");
+        Event event{Kind::Wait};event.frames=uint64_t(frames);job.pending.push_back(event);
+    }else if(action=="key"){
+        if(!args.contains("scancode")||!args.at("scancode").is_number_integer())throw std::runtime_error("native_pointer key requires integer scancode");
+        const auto scancode=args.at("scancode").get<int>();
+        if(scancode<=SDL_SCANCODE_UNKNOWN||scancode>=SDL_SCANCODE_COUNT)throw std::runtime_error("native_pointer scancode lies outside SDL scancodes");
+        job.pending.push_back({Kind::KeyDown,0,0,0,0,scancode});job.pending.push_back({Kind::KeyUp,0,0,0,0,scancode});
+    }else{
+        const auto x=coordinate(args,"x",width),y=coordinate(args,"y",height);
+        if(action=="move")at(Kind::Motion,x,y);
+        else if(action=="down"){at(Kind::Motion,x,y);at(Kind::Down,x,y);}
+        else if(action=="up"){at(Kind::Motion,x,y);at(Kind::Up,x,y);}
+        else if(action=="click"){at(Kind::Motion,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);}
+        else if(action=="double_click"){at(Kind::Motion,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);}
+        else if(action=="drag"){
+            const auto x2=coordinate(args,"x2",width),y2=coordinate(args,"y2",height);
+            at(Kind::Motion,x,y);at(Kind::Down,x,y);
+            for(size_t step=1;step<=max_drag_steps;++step){const float t=float(step)/max_drag_steps;at(Kind::Motion,x+(x2-x)*t,y+(y2-y)*t);}
+            at(Kind::Up,x2,y2);
+        }else if(action=="wheel"){
+            if(!args.contains("wheel")||!args.at("wheel").is_number())throw std::runtime_error("native_pointer wheel requires numeric wheel");
+            const auto amount=args.at("wheel").get<double>();
+            if(!std::isfinite(amount)||amount==0||std::abs(amount)>32)throw std::runtime_error("native_pointer wheel requires a nonzero step up to 32");
+            at(Kind::Motion,x,y);Event event{Kind::Wheel,x,y,button,float(amount)};job.pending.push_back(event);
+        }else throw std::runtime_error("native_pointer step action requires click, double_click, down, up, move, drag, wheel, key or wait");
+    }
+}
 }
 
 bool queue(const json& args,json& result,std::string& error){
@@ -125,38 +164,16 @@ bool queue(const json& args,json& result,std::string& error){
         result=describe(jobs.emplace(token,std::move(job)).first->second);
         error.clear();return true;
     }
-    uint8_t button=SDL_BUTTON_LEFT;
-    if(args.contains("button")){
-        const auto name=args.at("button").is_string()?args.at("button").get<std::string>():std::string{};
-        if(name=="left")button=SDL_BUTTON_LEFT;else if(name=="right")button=SDL_BUTTON_RIGHT;else if(name=="middle")button=SDL_BUTTON_MIDDLE;
-        else throw std::runtime_error("native_pointer button requires left, right or middle");
-    }
     Job job{token,action};
-    auto at=[&](Kind kind,float x,float y){Event event{kind,x,y,button};job.pending.push_back(event);};
-    if(action=="key"){
-        if(!args.contains("scancode")||!args.at("scancode").is_number_integer())throw std::runtime_error("native_pointer key requires integer scancode");
-        const auto scancode=args.at("scancode").get<int>();
-        if(scancode<=SDL_SCANCODE_UNKNOWN||scancode>=SDL_SCANCODE_COUNT)throw std::runtime_error("native_pointer scancode lies outside SDL scancodes");
-        job.pending.push_back({Kind::KeyDown,0,0,0,0,scancode});job.pending.push_back({Kind::KeyUp,0,0,0,0,scancode});
-    }else{
-        const auto x=coordinate(args,"x",width),y=coordinate(args,"y",height);
-        if(action=="move")at(Kind::Motion,x,y);
-        else if(action=="down"){at(Kind::Motion,x,y);at(Kind::Down,x,y);}
-        else if(action=="up"){at(Kind::Motion,x,y);at(Kind::Up,x,y);}
-        else if(action=="click"){at(Kind::Motion,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);}
-        else if(action=="double_click"){at(Kind::Motion,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);at(Kind::Down,x,y);at(Kind::Up,x,y);}
-        else if(action=="drag"){
-            const auto x2=coordinate(args,"x2",width),y2=coordinate(args,"y2",height);
-            at(Kind::Motion,x,y);at(Kind::Down,x,y);
-            for(size_t step=1;step<=max_drag_steps;++step){const float t=float(step)/max_drag_steps;at(Kind::Motion,x+(x2-x)*t,y+(y2-y)*t);}
-            at(Kind::Up,x2,y2);
-        }else if(action=="wheel"){
-            if(!args.contains("wheel")||!args.at("wheel").is_number())throw std::runtime_error("native_pointer wheel requires numeric wheel");
-            const auto amount=args.at("wheel").get<double>();
-            if(!std::isfinite(amount)||amount==0||std::abs(amount)>32)throw std::runtime_error("native_pointer wheel requires a nonzero step up to 32");
-            at(Kind::Motion,x,y);Event event{Kind::Wheel,x,y,button,float(amount)};job.pending.push_back(event);
-        }else throw std::runtime_error("native_pointer action requires click, double_click, down, up, move, drag, wheel, key or window");
-    }
+    if(action=="sequence"){
+        if(!args.contains("steps")||!args.at("steps").is_array())throw std::runtime_error("native_pointer sequence requires steps");
+        const auto& steps=args.at("steps");
+        if(steps.empty()||steps.size()>max_sequence_steps)throw std::runtime_error("native_pointer sequence requires 1 through 200 steps");
+        for(const auto& step:steps){
+            if(!step.is_object()||!step.contains("action")||!step.at("action").is_string())throw std::runtime_error("native_pointer sequence step requires action");
+            append(step,step.at("action").get<std::string>(),job,width,height);
+        }
+    }else append(args,action,job,width,height);
     job.total=job.pending.size();
     active=token;next_frame=frame+1;
     LOG_INFO("[PointerInput] {} token={} queued events={} window={}x{}",action,token,job.total,width,height);
@@ -179,6 +196,12 @@ void tick(){
     SDL_Window* window=nullptr;int width=0,height=0;std::string error;
     if(!owned_window(window,width,height,error))return finish(job,error);
     const auto event=job.pending.front();job.pending.pop_front();
+    if(event.kind==Kind::Wait){
+        ++job.sent;job.sent_events.push_back({{"kind","wait"},{"frame",frame},{"frames",event.frames}});
+        next_frame=frame+event.frames;
+        if(job.pending.empty())finish(job,{});
+        return;
+    }
     if(event.kind==Kind::KeyDown||event.kind==Kind::KeyUp){
         if(!send_key(window,event,error))return finish(job,error);
     }else if(const auto seh=send_seh(event.kind,window,SDL_GetTicksNS(),event.x,event.y,event.button,event.wheel)){

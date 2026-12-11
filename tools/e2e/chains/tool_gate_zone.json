@@ -1,0 +1,28 @@
+{
+  "name": "tool-gate-zone",
+  "description": "In a running session the host places zone A, tries a tool that has no shared action (Modular: pick and map click), then places zone B. The gate must refuse the tool before it starts, so both zones get the same ID and shared random state on every peer. Needs a loaded world at the starting camera; zones already placed in the run count as well.",
+  "steps": [
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "click", "peer": "host", "x": 390, "y": 633, "note": "NPCs tab"},
+    {"block": "click", "peer": "host", "x": 333, "y": 682, "note": "Zone Monster"},
+    {"block": "click", "peer": "host", "x": 80, "y": 380, "note": "first zone type"},
+    {"block": "click", "peer": "host", "x": 600, "y": 360, "note": "zone A"},
+    {"block": "click", "peer": "host", "x": 600, "y": 360, "settle": 3},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "zone_ids_match", "count": 1},
+    {"block": "click", "peer": "host", "x": 250, "y": 633, "note": "Buildings tab"},
+    {"block": "click", "peer": "host", "x": 530, "y": 682, "note": "Modular slot"},
+    {"block": "click", "peer": "host", "x": 80, "y": 380, "note": "first Modular item"},
+    {"block": "click", "peer": "host", "x": 700, "y": 420, "note": "map click with the Modular tool"},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[ToolGate\\] Tool refused in co-op type=33mmoCursorBehaviourModularBuilding verdict=gated", "timeout": 10, "since": "chain"},
+    {"block": "key", "peer": "host", "scancode": 41, "note": "one Escape closes the palette; a second one would open the game menu"},
+    {"block": "click", "peer": "host", "x": 390, "y": 633, "note": "NPCs tab"},
+    {"block": "click", "peer": "host", "x": 333, "y": 682, "note": "Zone Monster"},
+    {"block": "click", "peer": "host", "x": 80, "y": 380, "note": "first zone type"},
+    {"block": "click", "peer": "host", "x": 560, "y": 420, "note": "zone B"},
+    {"block": "click", "peer": "host", "x": 560, "y": 420, "settle": 3},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "zone_ids_match", "count": 2},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5}
+  ]
+}
