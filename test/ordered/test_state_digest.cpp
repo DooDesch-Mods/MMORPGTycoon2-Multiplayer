@@ -36,7 +36,7 @@ void compare(){
     need(sd::difference(a,b).empty(),"equal digests differ");
     b.values[sd::RegionRng]++;b.values[sd::Cash]++;
     need(sd::difference(a,b)=="region_rng,cash","differing components are not named: "+sd::difference(a,b));
-    b.present^=uint8_t(1u<<sd::Cash);
+    b.present^=uint16_t(1u<<sd::Cash);
     need(sd::difference(a,b)=="region_rng"&&sd::difference(b,a)=="region_rng","a component one peer could not read was compared");
     need(sd::difference(sd::Digest{},full()).empty(),"an empty digest was compared");
     need(sd::json(b).at("cash").is_null()&&sd::json(b).at("clock")=="0000000000000068","digest JSON differs");
@@ -56,6 +56,29 @@ void first_divergent_tick(){
     const auto status=tc::digest_status(p.host.state());
     need(status.at("tick")==3&&status.at("agreed_tick")==1&&has(status.at("mismatch"),"tick=2")&&status.at("components").size()==sd::component_count,"diagnostic status differs");
 }
+// A difference in the next object ID is recorded and play continues. The other parts still end it.
+void report_only_component(){
+    Peers p;p.client_world.values[sd::ObjectIds]+=3;
+    const auto first=p.client_tick();p.host_tick(1);
+    need(p.host.acknowledge(2,first,p.error)&&!p.host.state().locked,"a report-only difference locked the Host: "+p.error);
+    need(has(p.host.state().digest_report,"tick=1 peer=2 components=object_ids"),"report lacks tick or component: "+p.host.state().digest_report);
+    need(p.host.state().digest_agreed_tick==1&&p.host.state().digest_mismatch.empty(),"report-only difference changed the session state");
+    const auto second=p.client_tick();p.host_tick(2);
+    need(p.host.acknowledge(2,second,p.error)&&has(p.host.state().digest_report,"tick=1"),"a later tick replaced the first report");
+    p.client_world.values[sd::Buildings]++;
+    const auto third=p.client_tick();p.host_tick(3);
+    need(!p.host.acknowledge(2,third,p.error)&&has(p.error,"components=buildings ")&&!has(p.error,"object_ids"),"session mismatch differs: "+p.error);
+    need(has(tc::digest_status(p.host.state()).at("report"),"object_ids"),"diagnostic status lacks the report");
+}
+// Once previews have their own ID space, a differing next object ID is a real divergence.
+void redirect_makes_object_ids_fatal(){
+    sd::mark_preview_id_redirect_installed();
+    Peers p;p.client_world.values[sd::ObjectIds]++;
+    const auto first=p.client_tick();p.host_tick(1);
+    need(!p.host.acknowledge(2,first,p.error)&&p.host.state().locked&&has(p.error,"components=object_ids "),"installed redirect left object_ids report-only: "+p.error);
+    need(p.host.state().digest_report.empty(),"a fatal difference was also reported as harmless");
+    sd::preview_id_redirect.store(false);
+}
 void client_before_host(){
     Peers p;p.client_world.values[sd::Clock]++;
     const auto early=p.client_tick();
@@ -74,7 +97,7 @@ void wire_round_trip(){
     need(tc::wire::encode({3,receipt},bytes,error),error);
     need(tc::wire::decode(bytes.data(),bytes.size(),out,error)&&std::get<tc::Receipt>(out.value)==receipt,"receipt digest did not survive the wire: "+error);
     need(!tc::wire::decode(bytes.data(),bytes.size()-1,out,error),"truncated digest accepted");
-    auto invalid=receipt;invalid.digest.present=0x80;
+    auto invalid=receipt;invalid.digest.present=uint16_t(1u<<sd::component_count);
     need(!tc::wire::encode({3,invalid},bytes,error),"unknown component bit encoded");
     tc::wire::SnapshotControl control{77,5,8,world,nonce_id,tc::wire::SnapshotPhase::Prepared,2};
     control.witness.fill(7);control.sections[3]=42;
@@ -105,6 +128,6 @@ void witness_sections(){
     }
 }
 int main(){try{
-    compare();first_divergent_tick();client_before_host();without_observer();wire_round_trip();witness_sections();
+    compare();first_divergent_tick();report_only_component();redirect_makes_object_ids_fatal();client_before_host();without_observer();wire_round_trip();witness_sections();
     std::cout<<"state digest checks="<<checks<<"\n";return 0;
 }catch(const std::exception& e){std::cerr<<"state digest failure after checks="<<checks<<": "<<e.what()<<"\n";return 1;}}

@@ -121,7 +121,7 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
             w.number(receipt.tick,8);w.number(receipt.last_order,8);w.number(receipt.completed_commands,2);w.number(uint8_t(receipt.outcome),1);
             w.number(uint8_t(receipt.tick_attempted)|(uint8_t(receipt.tick_completed)<<1),1);w.number(receipt.cause.size(),2);w.text(receipt.cause);
             if(extended||hashed){w.number(receipt.command_evidence.size(),1);for(const auto& value:receipt.command_evidence){w.number(value.order,8);w.text(value.sha256);}}
-            if(hashed){w.number(receipt.digest.present,1);for(const auto value:receipt.digest.values)w.number(value,8);}
+            if(hashed){w.number(receipt.digest.present,2);for(const auto value:receipt.digest.values)w.number(value,8);}
         }else if(const auto* periodic_request=std::get_if<PeriodicRequest>(&p.value)){
             require(periodic_request->peer!=1&&member(p.peer_mask,periodic_request->peer)&&periodic_request->tick&&periodic_request->invocation,"Periodic request identity invalid");
             w.number(periodic_request->peer,1);w.number(periodic_request->tick,8);w.number(periodic_request->invocation,8);
@@ -158,7 +158,7 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
             const auto flags=r.number(1),length=r.number(2);require(flags<=3&&length<=cause_limit,"Tick receipt flags or cause length invalid");receipt.tick_attempted=(flags&1)!=0;receipt.tick_completed=(flags&2)!=0;receipt.cause=r.text(size_t(length));
             if(revision==2||revision==4){const auto count=r.number(1);require((count||revision==4)&&count<=Queue::batch_limit,"Tick evidence count outside1..64");
                 for(size_t i=0;i<count;++i)receipt.command_evidence.push_back({r.number(8),r.text(64)});}
-            if(revision==4){receipt.digest.present=uint8_t(r.number(1));require(receipt.digest.present!=0,"Tick version4 receipt lacks a state digest");
+            if(revision==4){receipt.digest.present=uint16_t(r.number(2));require(receipt.digest.present!=0,"Tick version4 receipt lacks a state digest");
                 for(auto& value:receipt.digest.values)value=r.number(8);}
             receipt_shape(receipt);p.value=std::move(receipt);
         }else if(kind==4){

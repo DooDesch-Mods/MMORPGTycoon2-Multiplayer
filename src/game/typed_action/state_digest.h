@@ -1,6 +1,7 @@
 #pragma once
 #include "vendor/nlohmann/json.hpp"
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -22,23 +23,36 @@ struct Hash {
     }
 };
 // Per-tick world digest.
-enum Component : size_t {GlobalRng,RegionRng,IdCounters,Cash,Clock,ObjectCounts,component_count};
+enum Component : size_t {GlobalRng,RegionRng,IdCounters,Cash,Clock,ObjectCounts,Buildings,Paths,Scenery,ObjectIds,component_count};
 inline constexpr std::array<const char*,component_count> component_names{
-    "global_rng","region_rng","id_counters","cash","clock","object_counts"};
-inline constexpr uint8_t all_components=uint8_t((1u<<component_count)-1);
+    "global_rng","region_rng","id_counters","cash","clock","object_counts","buildings","paths","scenery","object_ids"};
+inline constexpr uint16_t all_components=uint16_t((1u<<component_count)-1);
+// object_ids is the next native object ID. Tool previews take IDs on one peer only and a save
+// does not restore the counter, so a difference is only reported until previews have their own
+// ID space.
+inline std::atomic<bool> preview_id_redirect{false};
+// The redirect to that local ID space calls this once its hook is installed. From then on a
+// difference ends the session, so it must also align the shared counter at session start.
+inline void mark_preview_id_redirect_installed(){preview_id_redirect.store(true);}
+inline uint16_t report_only_components(){return preview_id_redirect.load()?uint16_t(0):uint16_t(1u<<ObjectIds);}
+inline uint16_t session_components(){return uint16_t(all_components^report_only_components());}
 struct Digest {
     // Bit per component that this peer could read.
-    uint8_t present=0;
+    uint16_t present=0;
     std::array<uint64_t,component_count> values{};
-    void set(Component component,uint64_t value){values[component]=value;present|=uint8_t(1u<<component);}
+    void set(Component component,uint64_t value){values[component]=value;present|=uint16_t(1u<<component);}
     bool has(size_t component)const{return (present&(1u<<component))!=0;}
     bool operator==(const Digest&)const=default;
 };
 inline void append_name(std::string& list,const char* name){if(!list.empty())list+=',';list+=name;}
-// Names of the components that both peers read and that differ. Empty when none do.
-inline std::string difference(const Digest& left,const Digest& right){
+// A component counts as differing only when both peers read it.
+inline bool differs(const Digest& left,const Digest& right,size_t component){
+    return left.has(component)&&right.has(component)&&left.values[component]!=right.values[component];
+}
+// Names of the selected components that differ. Empty when none do.
+inline std::string difference(const Digest& left,const Digest& right,uint16_t selected=all_components){
     std::string out;
-    for(size_t i=0;i<component_count;++i)if(left.has(i)&&right.has(i)&&left.values[i]!=right.values[i])append_name(out,component_names[i]);
+    for(size_t i=0;i<component_count;++i)if((selected&(1u<<i))&&differs(left,right,i))append_name(out,component_names[i]);
     return out;
 }
 inline std::string hex(uint64_t value){

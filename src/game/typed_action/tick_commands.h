@@ -87,14 +87,15 @@ struct State {
     uint64_t evidence_tick=0,evidence_order=0;
     uint8_t evidence_ack_mask=0;
     std::string cause;
-    // Latest local digest, the last tick every peer agreed on (Host only) and the first mismatch.
+    // Latest local digest, the last tick every peer agreed on (Host only), the first mismatch
+    // that ends the session and the first difference that is only reported.
     uint64_t digest_tick=0,digest_agreed_tick=0;
     state_digest::Digest digest;
-    std::string digest_mismatch;
+    std::string digest_mismatch,digest_report;
 };
 inline nlohmann::json digest_status(const State& state){
     return {{"tick",state.digest_tick},{"components",state_digest::json(state.digest)},
-        {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch}};
+        {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch},{"report",state.digest_report}};
 }
 // This is an owned queue for the existing session controller, not a transport or
 // another native executor. Wire admission and current-world guards remain callers.
