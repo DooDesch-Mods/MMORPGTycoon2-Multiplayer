@@ -2287,6 +2287,8 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
            sha!=initial_release::bytes::exe_sha256||!ordered_force_update::locate(read_pointer,image,flag,cause)){
             if(cause.empty())cause="Ordered force-update executable or Mainthread differs";return action::Outcome::RejectedNoEffect;
         }
+        static bool force_logged=false;
+        if(!force_logged){force_logged=true;LOG_INFO("[Action] Ordered steps simulate every actor as observed (game force-update flag)");}
         ordered_force_update::Scope force(flag);
         const auto result=next(cause);
         if(scope.failed()){cause="Toon camera gate owner failed after original: "+scope.cause();return action::Outcome::Unknown;}
