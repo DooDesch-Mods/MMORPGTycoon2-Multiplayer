@@ -102,14 +102,17 @@ inline bool projection(const Graph& graph,std::string& out,std::string& error){
             if(service.type<0||service.type>16||service.character< -1||(service.character>=0&&size_t(service.character)>=state.characters.size())||
                service.config_key.size()>256||service.destination.size()>512||!budget(service.config_key)||!budget(service.destination)||service.counts[0].history.size()>10||service.counts[1].history.size()>10)return fail(error,"Service graph source service binding or text budget invalid");
             if(service.config&&std::none_of(state.configs.begin(),state.configs.end(),[&](const auto& config){return config.key==service.config_key;}))return fail(error,"Service graph source config binding absent");
-            nlohmann::json counts=nlohmann::json::array();for(const auto& c:service.counts)counts.push_back({c.today,c.total,c.highest,c.history,c.warning});
-            rows.push_back({service.type,service.character,service.index,service.destination,service.config_key,service.price,service.flags,service.prototype,service.config,std::move(counts)});
+            // The DailyCount warning and the row's config binding come from the local service window:
+            // opening it sets both on that peer only, and the price command binds the config itself.
+            // Neither is shared world state, so the price witness leaves them out.
+            nlohmann::json counts=nlohmann::json::array();for(const auto& c:service.counts)counts.push_back({c.today,c.total,c.highest,c.history});
+            rows.push_back({service.type,service.character,service.index,service.destination,service.config_key,service.price,service.flags,service.prototype,std::move(counts)});
         }
         for(size_t i=0;i<state.characters.size();++i){const auto& c=state.characters[i];if(c.id!=int32_t(i)||c.name.size()>4096||!budget(c.name))return fail(error,"Service graph source Character or text budget invalid");characters.push_back({c.id,c.name,c.deleted});}
         for(const auto& c:state.configs){if(c.key.size()>4096||!budget(c.key))return fail(error,"Service graph source config or text budget invalid");configs.push_back({c.key,c.price});}
         sources.push_back({source.key,state.building_definition,state.spawn_type,std::move(rows),std::move(characters),state.config_present,std::move(configs)});
     }
-    try{out=nlohmann::json::array({"mt2mp-service-price-graph-v1",graph.owner,graph.selected,graph.spatial_float_bits,graph.dimensions,std::move(islands),std::move(cells),std::move(sources)}).dump();}
+    try{out=nlohmann::json::array({"mt2mp-service-price-graph-v2",graph.owner,graph.selected,graph.spatial_float_bits,graph.dimensions,std::move(islands),std::move(cells),std::move(sources)}).dump();}
     catch(const std::exception& failure){error=std::string("Service graph canonical serialization failed: ")+failure.what();return false;}return true;
 }
 }
