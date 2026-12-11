@@ -1,7 +1,6 @@
 #include "ui_build_runtime.h"
 #include "dungeon_build_cursor.h"
 #include "ordered_tool_gate.h"
-#include "coop_cursor/production.h"
 #include "dungeon_build_local_ui.h"
 #include "object_identity/remove_runtime/copy/selection_witness.h"
 #include "dungeon_build_cursor_guard.h"
@@ -127,7 +126,6 @@ bool tool_refused(Runtime& runtime,uintptr_t caller,void* value){
         type,ordered_tool_gate::name(verdict),caller-runtime.image,ordered_tool_gate::notice,runtime.tools_refused);
     else LOG_ERROR("[ToolGate] Tool refused in co-op: type unreadable caller_rva={:#x} cause={} refused={}",
         caller-runtime.image,error,runtime.tools_refused);
-    coop_cursor::production::notice(ordered_tool_gate::notice);
     return true;
 }
 void cursor_route(bool selected,uintptr_t caller,void* receiver,void* value){
