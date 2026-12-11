@@ -1,5 +1,6 @@
 #pragma once
 #include "typed_action/state_digest.h"
+#include "preview_id_space.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/game/native_engine.h"
 #include <windows.h>
@@ -44,9 +45,12 @@ inline bool path_counts(uintptr_t region,std::array<int32_t,17>& out){
         uintptr_t data=0;int32_t count=0;
         if(!at(manager,0x28+type*0x30,data)||!at(manager,0x30+type*0x30,count)||count<0||count>1000000)return false;
         for(int32_t index=0;index<count;++index){
-            uintptr_t path=0;uint8_t preview=0;
-            if(!at(data,size_t(index)*8,path)||!at(path,0x46e,preview))return false;
-            if(!preview)++out[type];
+            uintptr_t path=0;uint8_t preview=0;uint64_t id=0;
+            if(!at(data,size_t(index)*8,path)||!at(path,0x46e,preview)||!at(path,0x18,id))return false;
+            if(preview)continue;
+            // A Path that is part of the world must not carry a preview ID.
+            preview_ids::space().require_shared(id,"a Path in the world");
+            ++out[type];
         }
     }
     for(size_t type=0;type<6;++type)
@@ -100,20 +104,21 @@ inline std::string active_tool(uintptr_t image){
     const char* start=text.data();while(*start>='0'&&*start<='9')++start;
     return start;
 }
-// Names the tool that takes object IDs between ordered ticks on this peer, which the other
-// peers do not take. One line per tool class, so a long session does not flood the log.
-// An unreadable counter is logged by read() as a missing object_ids component.
+// Without the preview ID redirect, names the tool that takes object IDs between ordered ticks
+// on this peer, which the other peers do not take. One line per tool class, so a long session
+// does not flood the log. An unreadable counter is logged by read() as a missing component.
 class ObjectIdWatch {
 public:
     void before_tick(uint64_t tick){
         uintptr_t image=0;uint64_t next=0;std::string error;
-        if(!after_||!pinned_image(image,error)||!next_object_id(image,next)||next<=after_)return;
+        if(digest::preview_id_redirect.load()||!after_||!pinned_image(image,error)||!next_object_id(image,next)||next<=after_)return;
         const auto tool=active_tool(image);
         if(logged_.insert(tool).second)
             LOG_WARN("[StateDigest] {} object IDs taken outside the ordered tick, tick={} tool={}",next-after_,tick,tool);
     }
     void after_tick(){
         uintptr_t image=0;std::string error;
+        if(digest::preview_id_redirect.load())return;
         if(!pinned_image(image,error)||!next_object_id(image,after_))after_=0;
     }
     // The first difference between peers that does not end the session.
@@ -158,9 +163,12 @@ inline digest::Digest read(){
         if(walked&&world.scenery_read)out.set(digest::Scenery,world.scenery);
         else missing+=" scenery";
 
-        // The raw value is sent, so a report shows how far the peers are apart.
+        // With the redirect the game counter only moves inside ordered ticks, so the part is the
+        // number of IDs those ticks took. The counter's absolute value differs between processes.
+        // Without it the raw counter is sent, and a report shows how far the peers are apart.
         uint64_t next_object=0;
-        if(next_object_id(image,next_object))out.set(digest::ObjectIds,next_object);
+        if(digest::preview_id_redirect.load())out.set(digest::ObjectIds,preview_ids::space().shared_taken());
+        else if(next_object_id(image,next_object))out.set(digest::ObjectIds,next_object);
         else missing+=" object_ids";
 
         uintptr_t subscribers=0,lounge=0,business=0;
