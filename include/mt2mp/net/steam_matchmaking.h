@@ -66,8 +66,6 @@ public:
     // Poll Steam callbacks (call each frame)
     void poll();
 
-    // Process queued lobby chat messages (call from main thread)
-    void process_pending_chats();
 
 private:
     SteamMatchmaking() = default;

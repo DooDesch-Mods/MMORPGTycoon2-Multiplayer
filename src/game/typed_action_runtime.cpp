@@ -48,7 +48,6 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "live_host_state/day_rollover/native_day.h"
 #include "live_host_state/day_rollover/economy/native_monetary.h"
 #include "mt2mp/net/snapshot_sync.h"
-#include "mt2mp/net/software_sync.h"
 #include "typed_action/action_session.h"
 #include "typed_action/sidecar_adapter.h"
 #include "typed_action/steam_action_adapter.h"
@@ -3237,7 +3236,6 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
     if(r&&r->ordered_steps&&!r->ordered_steps->unbind(e))return false;
     if(!live_host_state::retire_lobby_fence(e))return false;
     if(!native::retire_software_replica(e))return false;
-    net::retire_software_sync();
     // Retain callback storage until the native World and its bound Time owner have ended.
     if(leave_lobby){
         net::SteamMatchmaking::instance().leave_lobby();
