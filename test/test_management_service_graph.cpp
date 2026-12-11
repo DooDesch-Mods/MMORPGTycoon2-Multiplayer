@@ -40,7 +40,11 @@ int main(){
     other=graph;other.source_buildings[0].services.rows.push_back({});assert(projection(other,changed,error)&&original!=changed);
     other.source_buildings[0].services.rows[0].counts[0].today=1;std::string count_changed;assert(projection(other,count_changed,error)&&changed!=count_changed);
     other.source_buildings[0].services.config_present=true;other.source_buildings[0].services.configs.push_back({"key",{0,0}});other.source_buildings[0].services.rows[0].config_key="key";assert(projection(other,count_changed,error));
-    other.source_buildings[0].services.rows[0].config=true;std::string binding_changed;assert(projection(other,binding_changed,error)&&count_changed!=binding_changed);
+    // Opening the native service window binds the row config and sets the DailyCount warning on that
+    // peer only; both are local window state and must not change the price witness.
+    other.source_buildings[0].services.rows[0].config=true;std::string binding_changed;assert(projection(other,binding_changed,error)&&count_changed==binding_changed);
+    other.source_buildings[0].services.rows[0].counts[0].warning=true;std::string warned;assert(projection(other,warned,error)&&count_changed==warned);
+    other.source_buildings[0].services.rows[0].price={0,1};std::string priced;assert(projection(other,priced,error)&&count_changed!=priced);
     other=graph;other.source_buildings.clear();assert(!projection(other,changed,error));
     other=graph;other.cells[0]={1,0};assert(projection(other,changed,error)&&original!=changed);
     other=graph;other.islands[0].links[0].destinations[0].island=0;assert(projection(other,changed,error)&&original!=changed);
