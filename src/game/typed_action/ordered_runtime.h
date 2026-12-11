@@ -266,6 +266,9 @@ public:
     uint64_t lease()const{return lease_;}
 private:
     std::string held_membership_cause_;
+#ifdef MT2MP_FRAMEWORK_PLUGIN
+    bool digest_report_logged_=false;
+#endif
     Session& session_;Engine& engine_;Controller& controller_;Now now_,monotonic_us_;RunOriginalGo run_;Maintain maintain_;
     Controller::OrderedCaptureAdmission capture_;Maintain interruption_;
     std::thread::id thread_;Context context_{};MT2FW_MT2_StepServiceDraftV1 service_{};
@@ -383,6 +386,11 @@ private:
             return reject("Ordered borrowed boundary receipt differs",error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         auto state=controller_.ordered_state();
         if(state.locked||state.consuming||state.next_tick!=frame->tick)return reject("Ordered queue boundary differs: "+state.cause,error),MT2FW_MT2_STEP_STOP_UNKNOWN;
+#ifdef MT2MP_FRAMEWORK_PLUGIN
+        if(!digest_report_logged_&&!state.digest_report.empty()){
+            digest_report_logged_=true;LOG_WARN("[StateDigest] Reported only, the session continues: {}",state.digest_report);
+        }
+#endif
         if(!engine_.current(controller_.bound_binding(),context_.snapshot_uuid,error))
             return reject("Ordered boundary native Binding differs: "+error,error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         Context actual;
