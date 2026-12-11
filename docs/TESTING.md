@@ -84,6 +84,9 @@ them counts. `"since": "chain"` reads from the start of the chain, and
 New worlds start in the tutorial, which locks most tools. To test tools, load
 an existing save, and start the instances with `--metagame-fixture` pointing at
 a receipt for a `metagame.vrt` under `_MPTest` with `finishedTutorial "true"`.
+With that profile, `new_world_finished_tutorial` creates a world together and
+`bootstrap_rng_match` compares the Default RNG step count of both bootstrap
+certificates. Its divergence depends on frame timing; run it under CPU load.
 
 Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,
