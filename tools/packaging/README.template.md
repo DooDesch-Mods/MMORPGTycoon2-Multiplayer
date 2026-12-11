@@ -1,41 +1,61 @@
 # MMORPG Tycoon 2 Multiplayer {{MULTIPLAYER_VERSION}}
 
+Build one MMO world together over Steam. Early beta.
+
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
-Build together in one Host world. This is an early beta in active development. Expect bugs, desyncs and unfinished features. Start with a small world and keep backups of saves you care about.
+What works in co-op, what needs testing and what is not shared yet: https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op
 
-Both players need Multiplayer {{MULTIPLAYER_VERSION}}, MT2 Mod Framework Runtime {{FRAMEWORK_MIN_VERSION}} or newer, and the supported Windows x64 Steam game build 26719430. The Framework runtime is a separate download.
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime {{FRAMEWORK_MIN_VERSION}} or newer. Both players need Multiplayer {{MULTIPLAYER_VERSION}} and the same Runtime version.
 
-## Install with Vortex (recommended)
+## Install with Vortex
 
-Install the MMORPG Tycoon 2 Vortex extension and MT2 Mod Framework Runtime first.
+1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
+2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
+3. Install this Multiplayer ZIP, enable it and deploy.
+4. Start the game through Steam.
 
-1. Close the game and import this ZIP into Vortex for MMORPG Tycoon 2.
-2. Enable Multiplayer and deploy.
-3. Start the game normally through Steam.
-4. Double-click Multiplayer on the game desktop, or choose Mods... > Multiplayer > Open while in a world.
-5. Host a lobby and create or load a small world, or join your friend's lobby.
+If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folder to the game's drive and set Deployment Method to Hardlink Deployment. Details: https://github.com/DooDesch-Mods/MMORPGTycoon2-Vortex#symbolic-links-are-not-allowed
 
-Vortex selects the profile and manages the files. Use Vortex to update, disable or remove this plugin with the game closed. Keep your saves and profile data.
+## Play
+
+1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
+2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
+3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
+4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
+5. Choose **Leave game** to end the session.
+
+## Limits
+
+- Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
+- Four players are untested.
+- A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
+- Saves from 2023 versions of the game do not load.
+- The host sometimes stalls after **Create**. Restarting the game helps.
+- Start with a small world and keep backups of your saves.
+
+## Report a problem
+
+Report in game first: open **Report a problem** in the Multiplayer window, add a short description and choose **Send report privately**. Keep the report number and include it when you contact support. Open a GitHub issue (https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/issues) only when the game does not start or the report cannot be sent.
+
+## Update or remove
+
+Close the game, then update, disable or remove Multiplayer in Vortex and deploy. Your saves and profile data stay. Remove an older standalone Multiplayer loader or Steam proxy before you switch to this plugin. Do not overwrite an unknown WSOCK32.dll or Steam DLL.
 
 ## Manual installation
 
 This ZIP is a Framework mod folder. Extracting it beside MT2.exe does not install or enable Multiplayer.
 
-1. Close the game and install the separate Framework runtime using its manual installation instructions.
+1. Close the game and install the separate Framework Runtime using its manual installation instructions.
 2. Read `mt2fw.json` beside MT2.exe. It must enable the Framework and select an absolute profile path. If this file is missing, complete Framework setup first; the loader otherwise starts the original game without mods.
 3. Create the `mods/doodesch.multiplayer` folder inside that profile and extract this entire ZIP there.
 4. Confirm that `<profile>/mods/doodesch.multiplayer/mod.json` and `MT2MultiplayerPlugin.dll` are beside each other, with the assets folder beside them.
 5. Start the game through Steam and open Multiplayer.
 
-The Framework configuration has an `enabled` boolean and an absolute `profile` path. Preserve an existing configuration and profile; do not overwrite another installation's settings. Do not mix Vortex deployment with manual updates to the same mod folder.
+Preserve an existing Framework configuration and profile. Do not mix Vortex deployment with manual updates to the same mod folder.
 
-The Framework stores game data, including saves, in `<profile>/game-data`. This profile is separate from the original Steam game data, so existing Steam saves may not appear there. The originals remain untouched. Keep the profile and its game-data folder when updating the mod.
+The Framework stores game data, including saves, in `<profile>/game-data`. This profile is separate from the original Steam game data, so existing Steam saves may not appear there. The originals stay untouched. Keep the profile and its game-data folder when you update the mod.
 
-## Troubleshooting
+## Package contents
 
-Check that both players use the version shown at the top of this README. If Multiplayer does not appear, check Framework setup and the mod folder location before replacing files. Open Report a problem in the Multiplayer window to send technical details privately.
-
-Remove an older standalone Multiplayer loader or Steam proxy before installing this plugin. Do not overwrite an unknown WSOCK32.dll or Steam DLL. Shared edits and other gameplay systems remain in development; package integrity checks do not prove a complete online game session.
-
-The archive contains no game files, Steam DLL, Framework runtime, Profiler, sidecar, Python or legacy UI files. The Multiplayer license and third-party notices are included. MT2 Mod Framework and MMORPG Tycoon 2 retain their respective licenses and rights.
+The archive contains no game files, Steam DLL, Framework Runtime, Profiler, sidecar, Python or legacy UI files. The Multiplayer license and third-party notices are included. MT2 Mod Framework and MMORPG Tycoon 2 keep their respective licenses and rights.
