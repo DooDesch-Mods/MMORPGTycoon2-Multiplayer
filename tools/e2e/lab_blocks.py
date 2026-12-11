@@ -571,6 +571,60 @@ def zone_ids_match(ctx, name, count, timeout):
     return {'zones': {key[:8]: rows['host'][key][0] for key in rows['host']}}
 
 
+def default_rng_steps(seeded, current, limit=1_000_000):
+    """xoshiro256 transitions from the seeded Default RNG words to the current words; None beyond limit."""
+    mask = (1 << 64) - 1
+    state, target = tuple(seeded), tuple(current)
+    for steps in range(limit + 1):
+        if state == target:
+            return steps
+        s0, s1, s2, s3 = state
+        t = (s1 << 17) & mask
+        s2 ^= s0
+        s3 ^= s1
+        s1 ^= s2
+        s0 ^= s3
+        s2 ^= t
+        s3 = ((s3 << 45) | (s3 >> 19)) & mask
+        state = (s0, s1, s2, s3)
+    return None
+
+
+def bootstrap_certificate(ctx, peer):
+    """Newest step bootstrap certificate of a peer, or None while none is written."""
+    files = sorted((ctx.runner.root / peer / 'profile/diagnostics').glob('step-bootstrap-certificate-*.json'),
+                   key=lambda item: item.stat().st_mtime)
+    if not files:
+        print(f'info: {peer} has no step bootstrap certificate yet')
+        return None
+    try:
+        return json.loads(files[-1].read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        print(f'info: {peer} bootstrap certificate not readable yet: {error}')
+        return None
+
+
+@block('bootstrap_rng_match', 'Check that the newest step bootstrap certificates of host and client carry the same '
+       'canonical hash and the same number of Default RNG draws between the agreed seed and the held world.',
+       timeout=60)
+def bootstrap_rng_match(ctx, name, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        certificates = {peer: bootstrap_certificate(ctx, peer) for peer in ('host', 'client-1')}
+        if all(certificates.values()):
+            break
+        if time.monotonic() >= deadline:
+            fail(name, 'precondition', f'bootstrap certificate missing within {timeout}s: '
+                 f'{ {peer: bool(value) for peer, value in certificates.items()} }')
+        time.sleep(1)
+    steps = {peer: default_rng_steps(value['canonical']['seeded_words'], value['canonical']['default_rng'])
+             for peer, value in certificates.items()}
+    hashes = {peer: value['canonical_sha256'][:16] for peer, value in certificates.items()}
+    if len(set(steps.values())) != 1 or len(set(hashes.values())) != 1:
+        fail(name, 'postcondition', f'bootstrap differs between peers: Default RNG steps {steps}, canonical {hashes}')
+    return {'default_rng_steps': steps['host'], 'canonical_sha256': hashes['host']}
+
+
 @block('screenshot', 'Capture the client area of a peer window without focus (PrintWindow).',
        peer=REQUIRED, path=REQUIRED)
 def screenshot(ctx, name, peer, path):
