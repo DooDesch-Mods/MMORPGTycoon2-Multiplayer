@@ -1,4 +1,5 @@
 #include "zone_edit_runtime.h"
+#include "monster_level_selection.h"
 #include "world_zone_edit.h"
 #include "zone_edit_read.h"
 #include "zone_edit_stored.h"

@@ -289,10 +289,15 @@ void release_entry(void* receiver,void* cursor,const float* point)try{
        !selection(m,state.image,uintptr_t(current.world.origin.mode),tool,options,e)){reject(e);return;}
     intent.character_slot=tool.character_id[0];intent.character_type=tool.character_id[1];intent.rank=tool.rank;intent.loose=tool.loose;intent.level=tool.level;
     json actual_region,tutorial;LevelState levels;bool clear=false;
-    if(!a::valid_monster_intent(intent)||!pose(m,tool,intent,current.region.region,e)||
-       !region_state(m,state.image,current.world,current.region,tool,actual_region,e)||actual_region.at("ready")!=true||
-       !level_state(m,state.image,current.world,current.region,tool,levels,e)||levels.output.at("ready")!=true||
-       !tutorial_clear(m,state.image,current.world,tutorial,clear,e)||!clear){reject(e.empty()?"Monster Release selection/level/tutorial guard differs":e);return;}
+    if(!a::valid_monster_intent(intent)){reject("Monster Release intent is invalid");return;}
+    if(!pose(m,tool,intent,current.region.region,e)){reject(e.empty()?"Monster Release pose differs":e);return;}
+    if(!region_state(m,state.image,current.world,current.region,tool,actual_region,e)||actual_region.at("ready")!=true){
+        reject(e.empty()?"Monster Release Region view is not ready":e);return;}
+    if(!level_state(m,state.image,current.world,current.region,tool,levels,e)||levels.output.at("ready")!=true){
+        reject(e.empty()?"Monster Release level selection is not ready selection="+levels.output.value("selection",json()).dump()+
+            " widget="+levels.output.value("widget_selection",json()).dump()+" range="+levels.output.value("region_range",json()).dump():e);return;}
+    if(!tutorial_clear(m,state.image,current.world,tutorial,clear,e)||!clear){
+        reject(e.empty()?"Monster Release blocked by an open tutorial message":e);return;}
     d::Sample before,after;a::MonsterState value,check;
     if(!effect(m,current,before,value,e)||before.undo.active_graph||!effect(m,current,after,check,e)||value!=check||d::sample_json(before)!=d::sample_json(after)){
         reject(e.empty()?"Monster capture current census/RNG/ledger/Undo changed":e);return;}
