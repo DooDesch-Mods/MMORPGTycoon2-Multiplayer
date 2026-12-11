@@ -1,13 +1,11 @@
 {
   "name": "rejoin-load",
-  "description": "After a Leave in the same processes: host the lobby again, join, load saved world row 0 and read the new session identity.",
+  "description": "After a Leave in the same processes: host the lobby again, join, then let the host reload its kept world for the joined peer (or pick saved world row 0), and read the new session identity.",
   "steps": [
     {"block": "host_lobby"},
     {"block": "join_lobby"},
-    {"block": "open_app", "peer": "host"},
-    {"block": "refresh_worlds"},
-    {"block": "select_saved_world", "row": 0},
-    {"block": "wait_for_phase", "phase": "running", "timeout": 300},
+    {"block": "load_after_join"},
+    {"block": "wait_for_phase", "phase": "running", "timeout": 300, "since": "chain"},
     {"block": "session_identity"}
   ]
 }

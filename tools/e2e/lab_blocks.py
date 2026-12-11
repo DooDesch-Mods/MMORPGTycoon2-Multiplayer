@@ -263,6 +263,21 @@ def select_saved_world(ctx, name, peer, row):
             for peer_name in ctx.peers}
 
 
+@block('load_after_join', 'After a join in processes that already played together: a host that kept its shared '
+       'world reloads it for the joined peer by itself; otherwise pick row N of the saved-world list.',
+       peer='host', row=0, grace=15)
+def load_after_join(ctx, name, peer, row, grace):
+    selected = r'\[OrderedStartup\] phase=selected'
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if re.search(selected, ctx.log_text(peer, 'chain')):
+            return {'reload': 'started by the join'}
+        time.sleep(0.5)
+    open_app(ctx, name, peer)
+    refresh_worlds(ctx, name, peer)
+    return {'reload': 'picked from the list', 'selected': select_saved_world(ctx, name, peer, row)}
+
+
 @block('wait_for_phase', 'Wait until ordered startup reaches a phase on one peer or on all peers.',
        phase=REQUIRED, peer='all', timeout=180, since='previous', forbid=r'\[OrderedStartup\] phase=failed')
 def wait_for_phase(ctx, name, phase, peer, timeout, since, forbid):
