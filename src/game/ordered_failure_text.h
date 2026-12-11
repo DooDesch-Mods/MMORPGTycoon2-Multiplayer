@@ -15,9 +15,9 @@ inline std::string ordered_failure_text(std::string_view cause,std::string_view 
     const auto at=cause.find(prefix);
     if(at!=std::string_view::npos)return std::string(cause.substr(at+prefix.size()));
     const auto has=[&](std::string_view part){return cause.find(part)!=std::string_view::npos;};
-    if(has("Host ended")||has("Host or lobby lost")||has("Host connection lost"))return "The host left the session.";
+    if(has("Host ended")||has("Host or lobby lost")||has("Host connection lost"))return "The host left the session."+std::string(report_hint);
     if(has("connection to the host lost")||has("Ordered session disconnected")||has("handshake timed out")||has("lobby disconnected"))
-        return "Connection to the host was lost.";
+        return "Connection to the host was lost."+std::string(report_hint);
     if(failed_phase=="waiting_for_matching_worlds")return "The shared worlds did not match."+std::string(report_hint);
     if(loading_phase(failed_phase))return "Loading the shared world failed."+std::string(report_hint);
     return "The session stopped because of an error."+std::string(report_hint);

@@ -37,7 +37,7 @@ void adopt(const membership::Binding& value,uint64_t physical_local){
     const auto mine=std::find(value.slots.begin()+1,value.slots.end(),physical_local);
     if(mine==value.slots.end())throw std::runtime_error("physical local Steam account absent from confirmed lobby");
     ids=value.slots;lobby=value.lobby;current_session=value.session;own=uint64_t(mine-value.slots.begin());mask=membership::mask(ids);
-    hello_ack=0;hello_sent=false;hello_started={};remote_instances={};heartbeat.reset();
+    hello_ack=0;hello_sent=false;hello_started={};remote_instances={};
     if(pending_session==value.session)last_refresh_session=value.session;
     refresh_allowed=restart_pending=false;pending_session=0;observed_slots=ids;
     auto& cfg=Config::instance();cfg.session_id=current_session;cfg.peer_id=own;cfg.is_host=own==1;

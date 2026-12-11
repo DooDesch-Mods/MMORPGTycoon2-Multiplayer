@@ -1,5 +1,6 @@
 #include "mt2mp/net/local_session.h"
 #include "mt2mp/net/local_membership.h"
+#include "mt2mp/net/peer_heartbeat.h"
 #include "mt2mp/net/sidecar_client.h"
 #include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/snapshot_sync.h"
@@ -160,8 +161,9 @@ void maintain() {
     }
     for (auto peer = peers.begin(); peer != peers.end();) {
         const auto age = std::chrono::duration_cast<std::chrono::milliseconds>(now - peer->second).count();
-        if (age > 10000) {
-            LOG_NET_WARN("[LOCAL] Peer heartbeat timeout peer={} age_ms={} required<=10000; transport worker active", peer->first, age);
+        const auto limit = std::chrono::duration_cast<std::chrono::milliseconds>(peer_heartbeat::timeout).count();
+        if (age > limit) {
+            LOG_NET_WARN("[LOCAL] Peer heartbeat timeout peer={} age_ms={} required<={}; transport worker active", peer->first, age, limit);
             if (!is_host && peer->first == 1) { end_session("Sitzung beendet: Host nicht erreichbar"); return; }
             membership.departed(peer->first);peer = peers.erase(peer);
         } else ++peer;

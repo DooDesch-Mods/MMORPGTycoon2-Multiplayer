@@ -9,7 +9,7 @@ int main()try{
     require(topology({55},55,slots,error)&&slots[1]==55&&mask(slots)==1,"solo Host topology rejected");
     require(topology({77,22,55},55,slots,error)&&slots==Slots{0,55,22,77,0},"physical slot mapping not canonical");
     const Binding current{100,1000,slots};
-    const Build build{"1.2.0-beta.34","0.6.2",std::string(64,'a'),std::string(64,'b'),std::string(64,'c')};
+    const Build build{"0.1.0-beta.33","0.6.3",std::string(64,'a'),std::string(64,'b'),std::string(64,'c')};
     auto raw=encode(current,build);Binding decoded;
     require(decode(raw.dump(),build,decoded,error)&&decoded==current,"binding roundtrip changed physical identity");
     require(compare(current,100,slots)==Change::Same,"unchanged lobby restarted");
@@ -30,9 +30,9 @@ int main()try{
         auto value=raw;value["build"][field]=actual;
         return reject(value)&&error==std::string(build_mismatch_prefix)+expected;
     };
-    require(mixed("multiplayer","1.2.0-beta.33","Different builds: you have Multiplayer 1.2.0-beta.34, Framework 0.6.2; the host has Multiplayer 1.2.0-beta.33, Framework 0.6.2."),
+    require(mixed("multiplayer","0.1.0-beta.34","Different builds: you have Multiplayer 0.1.0-beta.33, Framework 0.6.3; the host has Multiplayer 0.1.0-beta.34, Framework 0.6.3."),
         "mixed Multiplayer version admitted or not named");
-    require(mixed("framework","0.6.1","Different builds: you have Multiplayer 1.2.0-beta.34, Framework 0.6.2; the host has Multiplayer 1.2.0-beta.34, Framework 0.6.1."),
+    require(mixed("framework","0.6.2","Different builds: you have Multiplayer 0.1.0-beta.33, Framework 0.6.3; the host has Multiplayer 0.1.0-beta.33, Framework 0.6.2."),
         "mixed Framework version admitted or not named");
     require(mixed("game",std::string(64,'d'),"Your game version differs from the host's."),"mixed executable admitted or not named");
     require(mixed("plugin",std::string(64,'d'),"Your Multiplayer files differ from the host's. Reinstall the same release."),"mixed plugin bytes admitted");
@@ -40,10 +40,10 @@ int main()try{
     auto value=raw;value["build"]["game"]="ABC";require(reject(value)&&error.find("format")!=std::string::npos,"malformed build digest admitted");
     value=raw;value["build"].erase("plugin");require(reject(value),"incomplete build identity admitted");
     value=raw;value["build"]["extra"]="x";require(reject(value),"unknown build field admitted");
-    const nlohmann::json legacy={{"revision",3},{"lobby",100},{"session",1000},{"host",55},{"mod","1.2.0-beta.33"},{"game","x"},{"slots",slots}};
-    require(reject(legacy)&&error==std::string(build_mismatch_prefix)+"Different builds: you have Multiplayer 1.2.0-beta.34; the host has Multiplayer 1.2.0-beta.33.",
+    const nlohmann::json legacy={{"revision",3},{"lobby",100},{"session",1000},{"host",55},{"mod","0.1.0-beta.34"},{"game","x"},{"slots",slots}};
+    require(reject(legacy)&&error==std::string(build_mismatch_prefix)+"Different builds: you have Multiplayer 0.1.0-beta.33; the host has Multiplayer 0.1.0-beta.34.",
         "revision 3 Host with another release not named");
-    auto same_label=legacy;same_label["mod"]="1.2.0-beta.34";
+    auto same_label=legacy;same_label["mod"]="0.1.0-beta.33";
     require(reject(same_label)&&error==std::string(build_mismatch_prefix)+"Your Multiplayer files differ from the host's. Reinstall the same release.",
         "revision 3 Host with the same release label not refused");
     value=raw;value["revision"]=1;require(reject(value)&&error=="Steam binding protocol differs","old fixed-membership protocol admitted");
@@ -56,6 +56,6 @@ int main()try{
     value=raw;value["slots"][2]=55;require(reject(value),"duplicate physical sender admitted");
     value=raw;value["host"]=22;require(reject(value),"metadata Host differs from physical Host slot");
     value=raw;value["extra"]=1;require(reject(value),"unknown binding field admitted");
-    require(!decode(std::string(2049,'x'),"beta","game",decoded,error),"oversized metadata admitted");
+    require(!decode(std::string(2049,'x'),build,decoded,error),"oversized metadata admitted");
     std::cout<<checks<<" actual membership/epoch codec cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}

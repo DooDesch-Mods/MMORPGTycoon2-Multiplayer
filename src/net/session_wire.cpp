@@ -13,13 +13,16 @@
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
+#include "mt2mp/core/plugin_stop.h"
 #include "vendor/nlohmann/json.hpp"
 #include <windows.h>
 #include <algorithm>
+#include <condition_variable>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <chrono>
+#include <thread>
 #include <vector>
 
 namespace mt2mp::net::session_wire {
@@ -46,8 +49,7 @@ uint64_t repeats=0,retiring_packets=0;
 std::vector<std::string> retired_local_snapshots;
 Clock::time_point hello_started{};
 session_binding::Build own_build;
-bool local_build_set=false,local_loading=false;
-peer_heartbeat::Monitor heartbeat;
+bool local_build_set=false;
 // Members whose P2P session failed or who went silent; they count as departed until the next lobby.
 std::vector<uint64_t> lost_members;
 uint64_t foreign_packets_logged=0;
@@ -137,7 +139,7 @@ bool emit(uint8_t channel,const uint8_t* bytes,uint32_t size,uint64_t target,std
 }
 std::string control_text(const char* type,uint64_t for_instance){
     return json{{"type",type},{"session",current_session},{"lobby",lobby},{"instance",local_instance},
-        {"for_instance",for_instance},{"build",session_binding::encode_build(own_build)},{"loading",local_loading}}.dump();
+        {"for_instance",for_instance},{"build",session_binding::encode_build(own_build)}}.dump();
 }
 bool send_control(const char* type,uint64_t for_instance,uint64_t target,std::string& error){
     const auto bytes=control_text(type,for_instance);
@@ -146,7 +148,6 @@ bool send_control(const char* type,uint64_t for_instance,uint64_t target,std::st
 // A lost Host ends a Client's session. A lost Client counts as departed on the Host, which then
 // runs the regular membership change; Clients do not judge each other.
 bool lose(uint64_t slot,const std::string& cause,std::string& error){
-    heartbeat.forget(slot);
     if(own!=1){
         if(slot==1)return fail("Steam connection to the host lost: "+cause,error);
         return true;
@@ -174,6 +175,102 @@ bool service_p2p(std::string& error){
         if(!lose(uint64_t(found-ids.begin()),"P2P session error="+std::to_string(code),error))return false;
     }
     error.clear();return true;
+}
+// Steam heartbeat. It runs on its own thread and P2P channel, so a long save, world load or hitch
+// on either game thread does not stop the beat; only a dead process or a lost network stays silent
+// past peer_heartbeat::timeout. Steamworks networking calls are thread-safe, and only this thread
+// reads channel 2. The game thread publishes whom to watch and handles the silent slots.
+constexpr int heartbeat_channel=2,heartbeat_send_unreliable=0;
+constexpr uint32_t heartbeat_revision=1;
+struct Beat {char magic[4];uint32_t revision;uint64_t lobby;};
+static_assert(sizeof(Beat)==16);
+std::mutex beat_mutex;
+std::condition_variable beat_wake;
+// Heap-held and never destroyed: a joinable std::thread destructor at CRT detach terminates the game.
+// Only the game thread creates, joins and reads this pointer.
+std::thread* beat_thread=nullptr;
+bool beat_stop=false;
+uint64_t beat_lobby=0;
+std::array<uint64_t,5> beat_ids{};
+peer_heartbeat::Monitor heartbeat;
+uint8_t beat_lost=0;
+std::array<uint64_t,5> beat_silence_ms{};
+std::string beat_failure;
+void heartbeat_loop(){
+    uint64_t ignored=0,ignored_logged=0;
+    std::unique_lock lock(beat_mutex);
+    LOG_NET_INFO("[SessionWire] Steam heartbeat thread started interval_ms={} timeout_ms={}",
+        std::chrono::milliseconds(peer_heartbeat::interval).count(),std::chrono::milliseconds(peer_heartbeat::timeout).count());
+    try{
+        while(!beat_stop){
+            const auto lobby_id=beat_lobby;const auto peers=beat_ids;const auto watched=heartbeat.watched();
+            const bool ping=watched&&heartbeat.ping_due(Clock::now());
+            lock.unlock();
+            std::vector<uint64_t> heard;
+            for(unsigned count=0;count<64;++count){
+                uint32_t size=0;if(!raw_available(api,&size,heartbeat_channel))break;
+                // A larger packet is truncated into the buffer and still leaves the queue.
+                std::array<uint8_t,64> buffer{};uint32_t actual=0;uint64_t sender=0;
+                if(!raw_read(api,buffer.data(),uint32_t(buffer.size()),&actual,&sender,heartbeat_channel)){
+                    LOG_NET_WARN("[SessionWire] Steam heartbeat read failed bytes={}",size);break;
+                }
+                Beat beat{};if(actual==sizeof(Beat))std::memcpy(&beat,buffer.data(),sizeof(beat));
+                if(actual==sizeof(Beat)&&!std::memcmp(beat.magic,"MT2H",4)&&beat.revision==heartbeat_revision&&lobby_id&&beat.lobby==lobby_id)
+                    heard.push_back(sender);
+                else if(++ignored>=ignored_logged*2+1){
+                    ignored_logged=ignored;
+                    LOG_NET_WARN("[SessionWire] Ignored heartbeat packet outside the current lobby bytes={} total={}",size,ignored);
+                }
+            }
+            if(ping){
+                const Beat beat{{'M','T','2','H'},heartbeat_revision,lobby_id};
+                for(uint64_t slot=1;slot<peers.size();++slot)
+                    if((watched&(1u<<(slot-1)))&&peers[slot]&&!raw_send(api,peers[slot],&beat,uint32_t(sizeof(beat)),heartbeat_send_unreliable,heartbeat_channel))
+                        LOG_NET_WARN("[SessionWire] Steam heartbeat send rejected slot={}",slot);
+            }
+            lock.lock();
+            // A binding change while the lock was free makes this round's observations stale.
+            if(beat_lobby==lobby_id&&beat_ids==peers){
+                const auto now=Clock::now();
+                for(const auto sender:heard){
+                    const auto found=std::find(peers.begin()+1,peers.end(),sender);
+                    if(found!=peers.end())heartbeat.heard(uint64_t(found-peers.begin()),now);
+                }
+                const auto lost=heartbeat.expire(now);
+                for(uint64_t slot=1;slot<=4;++slot)if(lost&(1u<<(slot-1)))beat_silence_ms[slot]=heartbeat.silence_ms(slot,now);
+                beat_lost|=lost;
+            }
+            beat_wake.wait_for(lock,std::chrono::milliseconds(250),[]{return beat_stop;});
+        }
+    }catch(const std::exception& e){
+        if(!lock.owns_lock())lock.lock();
+        beat_failure=std::string("Steam heartbeat thread failed: ")+e.what();
+        LOG_NET_ERROR("[SessionWire] {}",beat_failure);
+    }
+    LOG_NET_INFO("[SessionWire] Steam heartbeat thread stopped");
+}
+// Publishes the binding and the slots to beat with, and returns the slots found silent since the last call.
+bool exchange_heartbeat(uint8_t watched,uint8_t& lost,std::array<uint64_t,5>& silence,std::string& error){
+    std::lock_guard lock(beat_mutex);
+    if(!beat_failure.empty()){error=beat_failure;return false;}
+    const auto now=Clock::now();
+    uint8_t changed=beat_lobby!=lobby?uint8_t(0x0f):uint8_t(0);
+    for(uint64_t slot=1;slot<=4;++slot)if(beat_ids[slot]!=ids[slot])changed|=uint8_t(1u<<(slot-1));
+    beat_lobby=lobby;beat_ids=ids;
+    lost=std::exchange(beat_lost,uint8_t(0));silence=beat_silence_ms;
+    heartbeat.watch(uint8_t(watched&~lost),now);
+    heartbeat.restart(changed,now);
+    if(!beat_thread&&watched&&!plugin_stop::active()){beat_stop=false;beat_thread=new std::thread(heartbeat_loop);}
+    error.clear();return true;
+}
+// Called on the game thread only; the heartbeat thread never joins itself.
+void stop_heartbeat(){
+    std::thread* worker=nullptr;
+    {std::lock_guard lock(beat_mutex);worker=std::exchange(beat_thread,nullptr);beat_stop=true;}
+    beat_wake.notify_all();
+    if(worker){worker->join();delete worker;}
+    std::lock_guard lock(beat_mutex);
+    heartbeat.reset();beat_lobby=0;beat_ids={};beat_lost=0;beat_silence_ms={};beat_failure.clear();beat_stop=false;
 }
 #include "session_control.inc"
 
@@ -226,7 +323,6 @@ bool tick(std::string& error) {
             if(std::memcmp(header.magic,"MT2W",4)||header.revision!=2||header.lobby!=lobby)return fail("Steam wire packet protocol/lobby differs",error);
             if(header.session!=current_session){if(++discarded_epoch_packets==1)LOG_NET_WARN("[SessionWire] Ignored packet from retired session epoch; repeats counted");continue;}
             const auto peer=uint64_t(found-ids.begin());const auto* data=packet.data()+sizeof(header);const auto length=actual-uint32_t(sizeof(header));
-            heartbeat.heard(peer,Clock::now());
             if(channel==3){if(!control(peer,data,length,error))return false;}
             else {
                 if(!connected())return fail("Steam application packet arrived before physical handshake ACK",error);
@@ -236,16 +332,19 @@ bool tick(std::string& error) {
         }
         }
         if(hello_sent&&hello_ack!=mask&&Clock::now()-hello_started>std::chrono::seconds(20))return fail("Steam handshake timed out ACK mask="+std::to_string(hello_ack)+" required="+std::to_string(mask),error);
-        if(connected()){
-            const auto now=Clock::now();
-            if(heartbeat.ping_due(now)&&!send_control("ping",0,0,error))return false;
-            uint8_t watched=own==1?mask:uint8_t(mask&1u);
-            for(size_t slot=1;slot<ids.size();++slot)
-                if(ids[slot]&&std::find(lost_members.begin(),lost_members.end(),ids[slot])!=lost_members.end())watched&=uint8_t(~(1u<<(slot-1)));
-            if(const auto slot=heartbeat.silent(watched,own,now)){
-                const auto silence=heartbeat.silence_ms(slot,now);
-                if(!lose(slot,"no packet for "+std::to_string(silence)+" ms",error))return false;
+        if(connected()||beat_thread){
+            // The Host watches every Client; a Client watches only the Host. Both beat to whom they watch.
+            uint8_t watched=0;
+            if(connected()){
+                watched=own==1?mask:uint8_t(mask&1u);
+                watched&=uint8_t(~(1u<<(own-1)));
+                for(size_t slot=1;slot<ids.size();++slot)
+                    if(ids[slot]&&std::find(lost_members.begin(),lost_members.end(),ids[slot])!=lost_members.end())watched&=uint8_t(~(1u<<(slot-1)));
             }
+            uint8_t lost=0;std::array<uint64_t,5> silence{};
+            if(!exchange_heartbeat(watched,lost,silence,error))return fail(error,error);
+            for(uint64_t slot=1;slot<=4;++slot)
+                if((lost&(1u<<(slot-1)))&&!lose(slot,"no heartbeat for "+std::to_string(silence[slot])+" ms",error))return false;
         }
         latch_membership();
         if(last_logged.starts_with("info:")){LOG_NET_INFO("[SessionWire] Recovered wait={} repeats={}",last_logged,repeats);last_logged.clear();repeats=0;}
@@ -319,13 +418,9 @@ void set_local_build(const session_binding::Build& build){
         build.multiplayer,build.framework,build.plugin_sha256,build.framework_sha256,build.game_sha256);
 }
 const session_binding::Build& local_build(){return own_build;}
-void set_local_loading(bool loading){
-    if(local()||loading==local_loading)return;
-    local_loading=loading;heartbeat.force_ping();
-    LOG_NET_INFO("[SessionWire] Local world load state announced loading={}",loading);
-}
 void close_transport(){
     if(local()||!api)return;
+    stop_heartbeat();
     unsigned closed=0;
     for(size_t slot=1;slot<ids.size();++slot)if(ids[slot]&&slot!=own&&raw_close(api,ids[slot]))++closed;
     if(p2p_callbacks){raw_unregister(&p2p_request_callback);raw_unregister(&p2p_fail_callback);p2p_callbacks=false;}
@@ -340,7 +435,7 @@ bool retire_lobby(std::string& error){
     if(SteamMatchmaking::instance().in_lobby()){error="wire retirement requires confirmed lobby absence";return false;}
     if(api)for(size_t slot=1;slot<ids.size();++slot)if(ids[slot]&&slot!=own&&!raw_close(api,ids[slot]))
         LOG_NET_INFO("[SessionWire] Steam P2P close at lobby retirement returned false slot={}",slot);
-    heartbeat.reset();lost_members.clear();foreign_packets_logged=0;latched_pending=false;latched_retirement=0;local_loading=false;
+    stop_heartbeat();lost_members.clear();foreign_packets_logged=0;latched_pending=false;latched_retirement=0;
     handlers.erase(9);ids={};lobby=own=current_session=pending_session=last_refresh_session=0;mask=hello_ack=0;bound=hello_sent=ended=actions_suspended=false;
     refresh_allowed=restart_pending=false;remote_instances={};observed_slots={};discarded_epoch_packets=discarded_unknown_packets=0;
     failure.clear();last_logged.clear();repeats=retiring_packets=0;hello_started={};error.clear();return true;

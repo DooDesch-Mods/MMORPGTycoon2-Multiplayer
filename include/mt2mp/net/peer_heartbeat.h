@@ -6,47 +6,43 @@
 namespace mt2mp::net::peer_heartbeat {
 using Clock=std::chrono::steady_clock;
 inline constexpr auto interval=std::chrono::seconds(2);
-// A peer that runs its game loop answers within this time.
-inline constexpr auto timeout=std::chrono::seconds(10);
-// A peer that announced a world load blocks its game thread; its native load has its own 900 s limit.
-inline constexpr auto loading_timeout=std::chrono::seconds(900);
-// Longer local frame gaps mean this process could not read packets, so silence is not judged on them.
-inline constexpr auto local_stall=std::chrono::seconds(1);
+// The beat runs on its own thread on both sides, so a save or world load on the game thread does
+// not stop it; only a dead process or a lost network stays silent this long.
+inline constexpr auto timeout=std::chrono::seconds(20);
 
-// Tracks when each bound slot (1..4) was last heard from. Pure state, driven by the wire tick.
+// Tracks when each watched slot (1..4, bit slot-1) was last heard from. Pure state; the caller
+// owns the thread and the lock.
 class Monitor {
 public:
     void reset(){*this=Monitor{};}
-    // Any current-epoch packet from a bound member proves the peer is alive.
-    void heard(uint64_t slot,Clock::time_point now){if(valid(slot))peers_[slot].last=now;}
-    void announced(uint64_t slot,bool loading,Clock::time_point now){if(valid(slot)){peers_[slot].loading=loading;peers_[slot].last=now;}}
+    // Sets the slots to judge. A newly watched slot gets a full timeout from now.
+    void watch(uint8_t mask,Clock::time_point now){
+        mask&=0x0f;
+        for(uint64_t slot=1;slot<=4;++slot)if((mask&bit(slot))&&!(watched_&bit(slot)))last_[slot]=now;
+        watched_=mask;
+    }
+    // Gives the slots in mask a full timeout from now, for example after another account took the slot.
+    void restart(uint8_t mask,Clock::time_point now){for(uint64_t slot=1;slot<=4;++slot)if(mask&bit(slot))last_[slot]=now;}
+    uint8_t watched()const{return watched_;}
+    void heard(uint64_t slot,Clock::time_point now){if(slot>=1&&slot<=4&&(watched_&bit(slot)))last_[slot]=now;}
     bool ping_due(Clock::time_point now){
         if(last_ping_!=Clock::time_point{}&&now-last_ping_<interval)return false;
         last_ping_=now;return true;
     }
-    void force_ping(){last_ping_={};}
-    // Returns the first slot in mask (bit slot-1) whose silence exceeds its limit, or 0.
-    uint64_t silent(uint8_t mask,uint64_t own,Clock::time_point now){
-        const bool stalled=last_tick_!=Clock::time_point{}&&now-last_tick_>local_stall;
-        last_tick_=now;
-        for(uint64_t slot=1;slot<peers_.size();++slot){
-            if(slot==own||!(mask&(1u<<(slot-1))))continue;
-            auto& peer=peers_[slot];
-            if(peer.last==Clock::time_point{}||stalled){peer.last=now;continue;}
-            if(now-peer.last>(peer.loading?loading_timeout:timeout))return slot;
-        }
-        return 0;
+    // Returns the watched slots silent longer than the timeout and stops watching them.
+    uint8_t expire(Clock::time_point now){
+        uint8_t lost=0;
+        for(uint64_t slot=1;slot<=4;++slot)if((watched_&bit(slot))&&now-last_[slot]>timeout)lost|=bit(slot);
+        watched_&=uint8_t(~lost);return lost;
     }
     uint64_t silence_ms(uint64_t slot,Clock::time_point now)const{
-        if(!valid(slot)||peers_[slot].last==Clock::time_point{})return 0;
-        return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(now-peers_[slot].last).count());
+        if(slot<1||slot>4||last_[slot]==Clock::time_point{})return 0;
+        return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(now-last_[slot]).count());
     }
-    // Restarts the clock for one slot after its silence was handled.
-    void forget(uint64_t slot){if(valid(slot))peers_[slot]={};}
 private:
-    struct Peer {Clock::time_point last{};bool loading=false;};
-    static bool valid(uint64_t slot){return slot>=1&&slot<=4;}
-    std::array<Peer,5> peers_{};
-    Clock::time_point last_ping_{},last_tick_{};
+    static uint8_t bit(uint64_t slot){return uint8_t(1u<<(slot-1));}
+    std::array<Clock::time_point,5> last_{};
+    uint8_t watched_=0;
+    Clock::time_point last_ping_{};
 };
 }

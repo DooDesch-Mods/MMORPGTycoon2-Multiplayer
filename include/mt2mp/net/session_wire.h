@@ -42,8 +42,6 @@ namespace mt2mp::net::session_wire {
 // and a peer whose build differs is refused before any world is shared.
 void set_local_build(const session_binding::Build&);
 const session_binding::Build& local_build();
-// Tells peers that this game thread may block in a world load, so they wait longer before counting it lost.
-void set_local_loading(bool loading);
-// Closes every Steam P2P session and unregisters the P2P callbacks; used when the game quits.
+// Joins the heartbeat thread, closes every Steam P2P session and unregisters the P2P callbacks; used when the game quits.
 void close_transport();
 }

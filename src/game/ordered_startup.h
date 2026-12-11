@@ -325,8 +325,6 @@ inline bool maintain_session(std::string& error){
     state.started=true;phase("running");error.clear();return true;
 }
 inline bool maintain(std::string& error){
-    // Peers wait longer for a game thread that may block in a world load.
-    net::session_wire::set_local_loading(state.phase!="running"||session_reload::busy());
     MT2FW_MT2_StepReceipt retained{};retained.size=sizeof(retained);
     if(state.selected&&state.bound&&state.thread==GetCurrentThreadId()&&
        typed_action_runtime::read_ordered_steps(retained,error)&&retained.phase==MT2FW_MT2_STEP_FAILED){
@@ -390,7 +388,6 @@ inline bool tick_unbound(std::string& error){
 // Runs each frame between world selection and the Step service binding: Leave, the startup
 // steps and the lobby UI, so the player sees the state and can leave while the world arrives.
 inline bool tick_selected_unbound(std::string& error){
-    net::session_wire::set_local_loading(true);
     const bool result=state.leave_queued&&!state.retiring?service_prestart_leave(error):tick_unbound(error);
     if(state.bound||state.retiring||!state.selected)return result;
     native_lobby::OrderedView view{false,leaving(),state.phase,state.failure,true};
