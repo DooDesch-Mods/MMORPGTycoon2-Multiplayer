@@ -1,8 +1,12 @@
 {
   "name": "tool-gate-zone",
-  "description": "In a running session the host places zone A, tries a tool that has no shared action (Modular: pick and map click), then places zone B. The gate must refuse the tool before it starts, so both zones get the same ID and shared random state on every peer. Needs a loaded world at the starting camera; zones already placed in the run count as well.",
+  "description": "In a running session the host places zone A, tries a tool that has no shared action (Modular: pick and map click), then places zone B. The gate must refuse the tool before it starts, so both zones get the same ID and shared random state on every peer. Starts from a freshly loaded world at the starting camera (no window open).",
   "steps": [
-    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "click", "peer": "host", "x": 41, "y": 633, "note": "Interact tab"},
+    {"block": "click", "peer": "host", "x": 37, "y": 682, "note": "select tool"},
+    {"block": "click", "peer": "host", "x": 660, "y": 340, "note": "a region at the starting camera"},
+    {"block": "click", "peer": "host", "x": 963, "y": 577, "settle": 3, "note": "Focus in the region Info window"},
+    {"block": "click", "peer": "host", "x": 1248, "y": 93, "note": "close the Info window"},
     {"block": "click", "peer": "host", "x": 390, "y": 633, "note": "NPCs tab"},
     {"block": "click", "peer": "host", "x": 333, "y": 682, "note": "Zone Monster"},
     {"block": "click", "peer": "host", "x": 80, "y": 380, "note": "first zone type"},
