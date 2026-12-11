@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.0-beta.33
+
+### Fixed
+
+- A new co-op world no longer fails with "Ordered peer covered world witness differs from local Host witness" when a player has finished the tutorial. This needs Framework Runtime 0.6.3.
+- Changing a service price no longer ends the co-op session.
+- Placing an elite monster works in co-op. Placed monsters no longer make the two worlds drift apart.
+- A client that leaves no longer freezes the host's session.
+- When the host's session fails, every client sees "Session failed" with the cause instead of waiting without a message.
+- After a session fails, Leave game is available at once.
+- Clicking a tool that co-op does not share yet no longer blocks Leave game and world reload for that player.
+- The co-op cursor markers are no longer blocked by a missing Framework permission. Seeing the other player's cursor in game was not checked for this release.
+
+### Changed
+
+- Requires MT2 Mod Framework Runtime 0.6.3. Update the Runtime before this release; older Runtimes do not load it.
+
+### Known issues
+
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 33 and MT2 Mod Framework Runtime 0.6.3 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was checked with two local game instances on one PC: lobby, creating a new world (also with a finished-tutorial profile), loading a saved world together, rejoining, leaving, placing a monster and changing a service price. Separate-account online play was not retested for this release.
+
 ## 0.1.0-beta.32
 
 ### Changed

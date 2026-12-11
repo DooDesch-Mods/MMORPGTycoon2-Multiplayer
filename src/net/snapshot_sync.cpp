@@ -5,7 +5,6 @@
 #include "mt2mp/net/snapshot_world_path.h"
 #include "mt2mp/net/snapshot_buffer.h"
 #include "mt2mp/net/software_snapshot.h"
-#include "mt2mp/net/software_sync.h"
 #include "mt2mp/net/sidecar_client.h"
 #include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/local_session.h"
@@ -430,7 +429,6 @@ bool distribute_snapshot(const std::string& id,const std::string& digest,const s
         game::native::SoftwareState software;
         if(!ordered_snapshot){
             if(!game::native::read_software_state(software,error)) throw std::runtime_error("host software state unavailable: "+error);
-            begin_software_sync(software_epoch(id),{software.rating,software.fun});
         }
         snapshot_failed=false; discarded_after_failure=0; snapshot_failure.clear();
         outbound_id=id; incoming_hash=digest; outbound_expected_peers=peers; outbound_peers.clear(); outbound_active=true; outbound_progress=snapshot_now();
@@ -522,7 +520,6 @@ void tick_snapshot_sync() {
             game::native::SoftwareCacheReceipt applied;
             game::native::SoftwareCache expected{software.initial_rating,software.initial_fun};
             if(!game::native::apply_software_cache(incoming_epoch,1,expected,incoming_software,applied,error)) throw std::runtime_error("host software cache application failed: "+error);
-            begin_software_sync(incoming_epoch,incoming_software);
             LOG_NET_INFO("[SNAPSHOT] SOFTWARE_CACHE_APPLIED id={} epoch={} revision={} written={} before={}/{} after={}/{}",incoming_id,incoming_epoch,applied.revision,applied.written,applied.before.rating,applied.before.fun,applied.after.rating,applied.after.fun);
             load_pending=false; last_loaded=incoming_id; status="Snapshot-Welt aktiv";
             network_meta::Disposition disposition;

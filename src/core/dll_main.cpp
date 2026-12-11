@@ -52,8 +52,6 @@
 #include "../game/ordered_startup.h"
 #include "mt2mp/net/snapshot_world_path.h"
 #include "mt2mp/net/snapshot_buffer.h"
-#include "mt2mp/net/software_sync.h"
-#include "mt2mp/net/diagnostic_placement.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/game/native_network.h"
 #include "../game/time_diagnostics.h"
@@ -265,7 +263,6 @@ static json deferred_response;
 static std::string diagnostic_failure;
 static size_t diagnostic_failure_count=0;
 static json pending_snapshot;
-static json pending_placement;
 static json pending_load;
 static bool owned_native_profile=false;
 static bool native_lobby_attempted=false,native_lobby_initialized=false;
@@ -275,7 +272,7 @@ static std::chrono::steady_clock::time_point camera_started;
 static bool diagnostic_executor_idle() {
     return deferred_response.is_null()&&pending_frame.is_null()&&pending_world.is_null()&&
         pending_crash_dismiss.is_null()&&pending_snapshot.is_null()&&
-        pending_placement.is_null()&&pending_load.is_null()&&pending_camera.is_null();
+        pending_load.is_null()&&pending_camera.is_null();
 }
 static net::SnapshotLoadWatch load_watch;
 static std::filesystem::path snapshot_path;
@@ -333,7 +330,7 @@ static bool time_input_context(void*,game::native_time_input::Context& out,std::
     out.time_active=runtime.phase==game::time_runtime::Phase::Active&&runtime.hook_mask==3&&
         runtime.controller.started&&!runtime.controller.write_locked&&state.present&&!state.uncertain&&!runtime.presentation_uncertain;
     out.no_pending_operation=pending_frame.is_null()&&pending_world.is_null()&&
-        pending_crash_dismiss.is_null()&&pending_snapshot.is_null()&&pending_placement.is_null()&&pending_load.is_null()&&
+        pending_crash_dismiss.is_null()&&pending_snapshot.is_null()&&pending_load.is_null()&&
         pending_camera.is_null()&&net::pending_snapshot_load_id().empty()&&world.saves_in_progress<=0;
     return true;
 }
@@ -1038,7 +1035,7 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
         else {std::string wire_error;if(!net::session_wire::tick(wire_error)&&!wire_error.empty()&&!wire_error.starts_with("info:"))native_lobby_error=wire_error;}
         if(game::ordered_startup::selected()){frame.live.close();return;}
         net::chat::Runtime::instance().tick();
-        net::tick_snapshot_sync(); net::tick_diagnostic_placement(); net::tick_software_sync();
+        net::tick_snapshot_sync();
         game::coop_cursor::production::tick();
         }
         // Drain queued action messages before evaluating their phase deadlines.
@@ -1222,10 +1219,8 @@ static json status(bool inspect_native_economy) {
         {"session_status",net::local_session_status()},{"write_dir",write_dir},
         {"snapshot_status",net::snapshot_sync_status()},
         {"snapshot_progress",net::snapshot_progress()},
-        {"software_sync",net::software_sync_status()},
-        {"placement_status",net::diagnostic_placement_status()},
         {"world_ready",false},{"blocker","Engine-Replikation noch nicht bewiesen"},
-        {"capabilities",{{"status",true},{"inspect_engine",true},{"capture_snapshot",capabilities.snapshot_request},{"set_time_scale",capabilities.clock},{"load_snapshot",capabilities.load_request},{"execute_action",capabilities.action_replay},{"probe_building_placement",capabilities.clock},{"place_test_building",capabilities.clock&&net::session_wire::connected()&&net::current_world_epoch()!=0},{"capture_frame",render_thread!=0},{"create_test_world",world_status_valid&&world.active_mode_index==2&&!world.title_transition_pending},{"dismiss_crash_report",world_status_valid&&world.crash_report_active&&!world.crash_report_dismiss_pending},{"resync_world",net::session_wire::connected()&&!game::session_reload::busy()}}}};
+        {"capabilities",{{"status",true},{"inspect_engine",true},{"capture_snapshot",capabilities.snapshot_request},{"set_time_scale",capabilities.clock},{"load_snapshot",capabilities.load_request},{"execute_action",capabilities.action_replay},{"probe_building_placement",capabilities.clock},{"capture_frame",render_thread!=0},{"create_test_world",world_status_valid&&world.active_mode_index==2&&!world.title_transition_pending},{"dismiss_crash_report",world_status_valid&&world.crash_report_active&&!world.crash_report_dismiss_pending},{"resync_world",net::session_wire::connected()&&!game::session_reload::busy()}}}};
     result["runtime_kind"]="framework-plugin";
     result["capabilities"]["select_ordered_world"]=capabilities.load_request&&net::session_wire::connected()&&!game::ordered_startup::selected();
     result["capabilities"]["read_ordered_world"]=true;
@@ -1317,10 +1312,7 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["native_region_styles_ui"]=game::ui_region_runtime::enabled();
     result["capabilities"]["native_region_preset_ui"]=game::ui_region_runtime::enabled();
     result["capabilities"]["native_region_property_ui"]=game::ui_region_runtime::enabled();
-    std::string live_admission;
-    result["capabilities"]["enable_live_host_state"]=game::typed_action_runtime::live_state_available(live_admission);
     result["capabilities"]["read_live_host_state"]=result["typed_actions"].value("initialized",false);
-    result["live_state_admission"]=live_admission;
     result["capabilities"]["request_building_move"]=game::ui_move_runtime::enabled();
     result["capabilities"]["native_move_ui"]=game::ui_move_runtime::enabled();
     result["capabilities"]["read_move_ui"]=true;
@@ -1721,17 +1713,6 @@ static void diagnostics_tick() {
             return;
         }
 #ifdef MT2MP_DIAGNOSTICS
-        if(!pending_placement.is_null()) {
-            bool complete=false; json result; std::string error;
-            bool success=net::poll_diagnostic_placement(pending_placement.at("id"),complete,result,error);
-            if(!success||complete) {
-                json response={{"schema_version",1},{"id",pending_placement.at("id")},{"run_id",run_id},{"ok",success}};
-                if(success) response["result"]={{"state",Config::instance().is_host?"host_executed":"host_result_applied"},{"placement",result},{"engine",status()}};
-                else response["error"]={{"code","PLACEMENT_FAILED"},{"message",error}};
-                pending_placement=nullptr; respond(dir,response);
-            }
-            return;
-        }
         if(!pending_crash_dismiss.is_null()) {
             game::native::WorldStatus world; std::string error;
             bool valid=game::native::read_world_status(world,error);
@@ -2226,11 +2207,9 @@ static void diagnostics_tick() {
             response["ok"]=game::remove_diagnostics::bindings(result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","REMOVE_BINDINGS_REJECTED"},{"message",error}};
         }
-        else if(operation=="enable_live_host_state"||operation=="read_live_host_state") {
+        else if(operation=="read_live_host_state") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("live state requires exact empty arguments");
-            std::string error;response["ok"]=operation=="read_live_host_state"||game::typed_action_runtime::enable_live_state(error);
-            response["result"]=game::typed_action_runtime::status();
-            if(!response["ok"].get<bool>())response["error"]={{"code","LIVE_HOST_STATE_REJECTED"},{"message",error}};
+            response["ok"]=true;response["result"]=game::typed_action_runtime::status();
         }
         else if(operation=="start_typed_actions") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("typed action start requires empty arguments");
@@ -2867,12 +2846,6 @@ static void diagnostics_tick() {
             if(response["ok"].get<bool>()) { pending_camera={{"id",id},{"x",args.at("x")},{"y",args.at("y")},{"z",args.at("z")},{"distance",args.at("distance")}}; camera_started=now; last_request=id; return; }
             response["error"]={{"code","CAMERA_REJECTED"},{"message",error}};
         }
-        else if(operation=="place_test_building") {
-            std::string error;
-            response["ok"]=net::begin_diagnostic_placement(id,request.at("args"),error);
-            if(response["ok"].get<bool>()) { pending_placement={{"id",id}}; last_request=id; return; }
-            response["error"]={{"code","PLACEMENT_REJECTED"},{"message",error}};
-        }
         else if(operation=="set_time_scale") {
             float scale=request.at("args").at("scale").get<float>(); std::string error;
             response["ok"]=game::native::set_clock(scale==0,scale,error);
@@ -3148,7 +3121,7 @@ static void diagnostics_tick() {
         }
         ++diagnostic_failure_count;
         if(!deferred_response.is_null()) return;
-        json* pending=!pending_snapshot.is_null()?&pending_snapshot:!pending_world.is_null()?&pending_world:!pending_crash_dismiss.is_null()?&pending_crash_dismiss:!pending_placement.is_null()?&pending_placement:!pending_load.is_null()?&pending_load:!pending_camera.is_null()?&pending_camera:nullptr;
+        json* pending=!pending_snapshot.is_null()?&pending_snapshot:!pending_world.is_null()?&pending_world:!pending_crash_dismiss.is_null()?&pending_crash_dismiss:!pending_load.is_null()?&pending_load:!pending_camera.is_null()?&pending_camera:nullptr;
         if(pending||!request_in_progress.empty()) {
             json failure={{"schema_version",1},{"id",pending?pending->at("id"):json(request_in_progress)},{"run_id",run_id},{"ok",false},{"error",{{"code","DIAGNOSTIC_FAILED"},{"message",diagnostic_failure}}}};
             if(pending==&pending_load) {
@@ -3267,11 +3240,9 @@ bool initialize(HMODULE module) {
         }
         if(owned_native_profile) {
             net::initialize_snapshot_sync();
-            net::initialize_software_sync();
             { std::string chat_error; if (!net::chat::Runtime::instance().initialize(chat_error)) throw std::runtime_error("Chat-Kanal: " + chat_error); }
             {std::string reload_error;if(!game::session_reload::initialize(reload_error))throw std::runtime_error("World reload channel: "+reload_error);}
             {std::string notice_error;if(!game::ordered_failure_notice::initialize(notice_error))throw std::runtime_error("Ordered failure notice channel: "+notice_error);}
-            net::initialize_diagnostic_placement();
             if(Config::instance().local_test&&!net::start_local_session()) throw std::runtime_error("local transport initialization failed");
         }
         initialized=true;

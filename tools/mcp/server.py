@@ -470,7 +470,6 @@ OP_SCHEMAS = {
     "exit_game": EMPTY,
     "dismiss_crash_report": EMPTY,
     "probe_building_placement": PLACEMENT,
-    "place_test_building": PLACEMENT,
     "purchase_test_region": REGION,
     "focus_test_camera": CAMERA,
     "set_time_scale": object_schema({"scale": {"type": "number", "minimum": 0}}, ("scale",)),
@@ -572,7 +571,6 @@ OP_DESCRIPTIONS = {
     "exit_game": "Request graceful native shutdown of the bound owned test instance.",
     "dismiss_crash_report": "Dismiss the active crash report through native CrashReport::Command Cancel (Don't Upload).",
     "probe_building_placement": "Probe native MPTest diagnostic building placement without purchasing or editing.",
-    "place_test_building": "Send a scoped MPTest diagnostic placement request to the host and wait for host result and local replica.",
     "purchase_test_region": "Purchase the first region of the owned MPTest world through native affordability, cash subtraction and ownership services, then read back the result. Diagnostic preparation only.",
     "focus_test_camera": "Focus the owned MPTest diagnostic camera through native Camera.FocusOn and wait for actual camera readback. The native target interpolates.",
     "read_subscriber_weapon": "Read one current joined Subscriber's chosen weapon and actual local Actor/Skeleton/attachment/matrix on the game thread. Does not equip, refresh, or run simulation.",
@@ -1054,7 +1052,7 @@ def dispatch(runtime: Runtime, name: str, arguments: dict) -> dict:
                     raise RuntimeErrorDetail("invalid_args", f"{op} {key} must be a finite float32-range number")
             if op == "focus_test_camera" and struct.unpack("f", struct.pack("f", arguments["distance"]))[0] <= 0:
                 raise RuntimeErrorDetail("invalid_args", "Camera distance must remain positive in native float32 representation")
-        if op in {"probe_building_placement", "place_test_building"}:
+        if op == "probe_building_placement":
             if not isinstance(arguments, dict) or set(arguments) != {"type", "variant", "x", "z"}:
                 raise RuntimeErrorDetail("invalid_args", "Placement requires exactly type, variant, x and z")
             for key in ("type", "variant"):

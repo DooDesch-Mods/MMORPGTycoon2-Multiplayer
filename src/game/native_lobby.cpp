@@ -9,7 +9,6 @@
 #include "mt2mp/hooks/hook_engine.h"
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/steam_networking.h"
-#include "mt2mp/net/net_manager.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/core/reporting.h"

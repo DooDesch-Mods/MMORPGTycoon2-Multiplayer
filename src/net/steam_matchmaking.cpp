@@ -1,7 +1,6 @@
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/steam_module.h"
 #include "mt2mp/net/steam_networking.h"
-#include "mt2mp/net/save_transfer.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/core/config.h"
 
@@ -65,66 +64,12 @@ static bool g_lobby_join_cb_registered = false;
 static std::atomic<uint64_t> g_pending_invite_lobby{0};
 static std::chrono::steady_clock::time_point g_next_invite_init{};
 
-// ── LobbyChatMsg_t Callback (ID 507) ─────────────────────────
-constexpr int k_LobbyChatMsg = 507;
-
-static void __cdecl cb_run_lobby_chat(void* thisptr, void* pvParam);
-static void __cdecl cb_run_lobby_chat_result(void* thisptr, void* pvParam, bool bIOFailure, uint64_t hCall);
-static int  __cdecl cb_get_size_lobby_chat(void* thisptr);
-
-static void* g_lobby_chat_vtable_storage[5] = {
-    nullptr, nullptr,
-    reinterpret_cast<void*>(&cb_run_lobby_chat_result),
-    reinterpret_cast<void*>(&cb_run_lobby_chat),
-    reinterpret_cast<void*>(&cb_get_size_lobby_chat),
-};
-static void** g_lobby_chat_vtable = &g_lobby_chat_vtable_storage[2];
-static LobbyJoinCallbackObj g_lobby_chat_cb;
-static bool g_lobby_chat_cb_registered = false;
-
-// Queue of pending chat messages (lobby_id, chat_id) to process in main thread
-#include <vector>
-#include <mutex>
-static std::mutex g_chat_mutex;
-static std::vector<std::pair<uint64_t, int>> g_pending_chats;
-
-#pragma pack(push, 8)
-struct LobbyChatMsg_t {
-    uint64_t m_ulSteamIDLobby;
-    uint64_t m_ulSteamIDUser;
-    uint8_t m_eChatEntryType;
-    uint32_t m_iChatID;
-};
-#pragma pack(pop)
-
 #pragma pack(push, 8)
 struct GameLobbyJoinRequested_t {
     uint64_t m_steamIDLobby;
     uint64_t m_steamIDFriend;
 };
 #pragma pack(pop)
-
-// ── LobbyChatMsg callback implementations ────────────────────
-static void __cdecl cb_run_lobby_chat(void* thisptr, void* pvParam) {
-    auto* ev = reinterpret_cast<LobbyChatMsg_t*>(pvParam);
-    if (ev) {
-        // Forward to SaveTransfer for chunk processing
-        FILE* f = fopen("mt2mp_chat_debug.log", "a");
-        if (f) { fprintf(f, "LobbyChatMsg! lobby=%llu user=%llu chatID=%u\n",
-            ev->m_ulSteamIDLobby, ev->m_ulSteamIDUser, ev->m_iChatID); fclose(f); }
-
-        // Will be processed by SaveTransfer::on_chat_message via poll
-        // Queue for main thread processing
-        std::lock_guard<std::mutex> lock(g_chat_mutex);
-        g_pending_chats.push_back({ev->m_ulSteamIDLobby, static_cast<int>(ev->m_iChatID)});
-    }
-}
-
-static void __cdecl cb_run_lobby_chat_result(void* thisptr, void* pvParam, bool bIOFailure, uint64_t hCall) {}
-
-static int __cdecl cb_get_size_lobby_chat(void* thisptr) {
-    return sizeof(LobbyChatMsg_t);
-}
 
 // ── GameLobbyJoinRequested callback implementations ──────────
 static void __cdecl cb_run_lobby_join(void* thisptr, void* pvParam) {
@@ -230,9 +175,6 @@ bool SteamMatchmaking::init() {
         return false;
     }
 
-    // Share the MM interface with SteamNetworking for Lobby Data operations
-    SteamNetworking::instance().set_matchmaking_iface(steam_matchmaking_);
-
     // Register GameLobbyJoinRequested_t callback for Steam invite handling
     if (!g_lobby_join_cb_registered) {
         using FnRegisterCb = void(*)(void*, int);
@@ -251,17 +193,6 @@ bool SteamMatchmaking::init() {
             fn_register(&g_lobby_join_cb, k_GameLobbyJoinRequested);
             g_lobby_join_cb_registered = true;
             LOG_STEAM_INFO("Registered GameLobbyJoinRequested_t callback (ID {})", k_GameLobbyJoinRequested);
-        }
-
-        // Register LobbyChatMsg_t callback for save transfer
-        if (fn_register && !g_lobby_chat_cb_registered) {
-            g_lobby_chat_cb.vfptr = g_lobby_chat_vtable;
-            g_lobby_chat_cb.m_nCallbackFlags = 0;
-            memset(g_lobby_chat_cb._pad, 0, sizeof(g_lobby_chat_cb._pad));
-            g_lobby_chat_cb.m_iCallback = k_LobbyChatMsg;
-            fn_register(&g_lobby_chat_cb, k_LobbyChatMsg);
-            g_lobby_chat_cb_registered = true;
-            LOG_STEAM_INFO("Registered LobbyChatMsg_t callback (ID {})", k_LobbyChatMsg);
         }
     }
 
@@ -545,17 +476,6 @@ void SteamMatchmaking::request_lobby_list(LobbyListCallback cb) {
     LOG_STEAM_INFO("Public lobby search requested worldwide version={} handle={}", MOD_VERSION, g_pending_list_call);
     g_pending_list_cb = std::move(cb);
     g_list_started = std::chrono::steady_clock::now();
-}
-
-void SteamMatchmaking::process_pending_chats() {
-    std::vector<std::pair<uint64_t, int>> chats;
-    {
-        std::lock_guard<std::mutex> lock(g_chat_mutex);
-        chats.swap(g_pending_chats);
-    }
-    for (auto& [lobby, chatid] : chats) {
-        SaveTransfer::instance().on_chat_message(lobby, chatid);
-    }
 }
 
 void SteamMatchmaking::set_lobby_data(const char* key, const char* value) {
