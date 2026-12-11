@@ -1,0 +1,11 @@
+{
+  "name": "client-leave-clean",
+  "description": "In a running session the client leaves with the managed save. The host must see the departure at a tick boundary, save and return to the title without a session failure.",
+  "steps": [
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "leave", "peer": "client-1"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "waiting_for_title", "timeout": 120, "forbid": null},
+    {"block": "expect_log", "peer": "host", "pattern": "Membership change reached the tick boundary", "timeout": 60, "since": "chain"},
+    {"block": "wait_for_phase", "peer": "host", "phase": "waiting_for_title", "timeout": 120, "since": "chain"}
+  ]
+}

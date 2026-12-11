@@ -1,0 +1,18 @@
+{
+  "name": "tool-place",
+  "description": "On one peer: open a toolbar tab, pick a tool slot, pick a palette item, click a map point twice (place and confirm), capture the window and press Escape. Window pixels of a 1280x720 client area. Needs --set peer=... --set tab_x=... --set slot_x=... --set item_x=... --set item_y=... --set map_x=... --set map_y=... --set file=....",
+  "steps": [
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "click", "peer": "${peer}", "x": "${tab_x}", "y": 633},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${slot_x}", "y": 682},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${item_x}", "y": "${item_y}"},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "${peer}", "path": "${file}"}
+  ]
+}

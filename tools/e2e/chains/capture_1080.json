@@ -1,0 +1,9 @@
+{
+  "name": "capture-1080",
+  "description": "Capture one peer window at 1920x1080 borderless: resize through SDL, let the frame settle, capture the client area, then restore 1280x720 with border so later coordinate blocks stay valid. Needs --set peer=... --set file=....",
+  "steps": [
+    {"block": "window", "peer": "${peer}", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "screenshot", "peer": "${peer}", "path": "${file}"},
+    {"block": "window", "peer": "${peer}", "width": 1280, "height": 720, "bordered": true, "settle": 2}
+  ]
+}

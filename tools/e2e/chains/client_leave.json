@@ -1,0 +1,10 @@
+{
+  "name": "client-leave",
+  "description": "In a running session the client leaves with the managed save. The session then ends for the host: it returns to the title, or it fails and its Leave must still work.",
+  "steps": [
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "leave", "peer": "client-1"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "waiting_for_title", "timeout": 120, "forbid": null},
+    {"block": "session_end", "peer": "host"}
+  ]
+}

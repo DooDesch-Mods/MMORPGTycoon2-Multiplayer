@@ -1,0 +1,10 @@
+{
+  "name": "service-price-both-selected",
+  "description": "Running session: both peers select the same service row before the host changes its price. Needs --set building=<id> --set ordinal=<row>.",
+  "steps": [
+    {"block": "session_identity"},
+    {"block": "select_service", "peer": "host", "building": "${building}", "ordinal": "${ordinal}"},
+    {"block": "select_service", "peer": "client-1", "building": "${building}", "ordinal": "${ordinal}"},
+    {"block": "set_service_price", "peer": "host", "building": "${building}", "ordinal": "${ordinal}", "command": "Increment"}
+  ]
+}

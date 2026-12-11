@@ -22,7 +22,7 @@ inline bool ordered_action_allowed(std::string_view id){
     return id=="leave"||id=="invite"||id=="chat_send"||id=="report"||id=="report_back"||id=="report_send"||id=="report_auto";
 }
 inline std::string ordered_heading(const OrderedView& view){
-    return !view.failure.empty()?"Session unavailable":view.leaving?"Leaving session":view.started?"Playing together":"Loading shared world";
+    return !view.failure.empty()?"Session failed":view.leaving?"Leaving session":view.started?"Playing together":"Loading shared world";
 }
 inline std::string ordered_detail(const OrderedView& view){
     if(!view.failure.empty())return view.failure;

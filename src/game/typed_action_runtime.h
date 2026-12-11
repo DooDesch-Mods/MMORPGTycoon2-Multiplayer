@@ -48,6 +48,8 @@ bool request_ordered_leave_hold(std::string& error);
 bool hold_ordered_snapshot_for_reload(const std::string& token,std::string& error);
 bool ordered_snapshot_reload_held(const std::string& token,std::string& error);
 bool ordered_leave_ready(bool& ready,std::string&);
+// Records that the ordered session failed for good, so its Leave no longer waits for peers.
+void mark_ordered_terminal();
 bool unbind_ordered_steps(std::string&);
 struct OrderedRetirementState {bool present=false;action_session::Context context;std::string failure;};
 bool read_ordered_retirement(OrderedRetirementState&,std::string&);

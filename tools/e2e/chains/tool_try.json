@@ -1,0 +1,15 @@
+{
+  "name": "tool-try",
+  "description": "On one peer: open a toolbar tab, pick a tool slot, click a map point, capture the window and press Escape. Window pixels of a 1280x720 client area. Needs --set peer=... --set tab_x=... --set slot_x=... --set map_x=... --set map_y=... --set file=....",
+  "steps": [
+    {"block": "click", "peer": "${peer}", "x": "${tab_x}", "y": 633},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${slot_x}", "y": 682},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "${peer}", "path": "${file}"},
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "key", "peer": "${peer}", "scancode": 41}
+  ]
+}
