@@ -15,17 +15,17 @@ bool native_remove_ui(const json& args,json& result,std::string& e)try{
        !remove_local_binding(local.manager,local.object,remove_local,e)||remove_local.uid!=local.uid)return false;
     local=remove_local;
     if(before.undo.active_graph)return fail(e,"Monster Remove UI requires idle Undo");
-    a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(m,state.image,exe_sha,api,e))return false;
-    api.command=reinterpret_cast<a::ui_diagnostic::UiCommand>(state.image+0x750a60);api.destroy_label="Destroy";
-    a::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_diagnostic::Family::Building};
-    a::ui_diagnostic::Receipt receipt;
+    a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(m,state.image,exe_sha,api,e))return false;
+    api.command=reinterpret_cast<a::ui_native_call::UiCommand>(state.image+0x750a60);api.destroy_label="Destroy";
+    a::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_native_call::Family::Building};
+    a::ui_native_call::Receipt receipt;
     auto& job=state.ui_jobs.emplace(token,json{{"operation","remove"},{"family","monster"},{"token",token},{"target_action_uuid",birth},
         {"canonical_record_key",local.canonical_record_key},{"attempted",false},{"returned",false},{"captured",false},{"submitted",false},{"unknown",false}}).first->second;
     const auto unknown=[&](const std::string& cause){e=cause.empty()?"Monster Remove UI failed without cause":cause;job["cause"]=e;job["unknown"]=true;result=job;return false;};
     job["attempted"]=true;json tool;
     if(!info_default_tool(m,tool,e)){job["tool_probe"]=tool;return unknown(e);}job["tool_probe"]=tool;
-    auto& calls=a::ui_diagnostic::process_calls();if(!calls.select(api,context,receipt,e))return unknown(e);
-    a::ui_diagnostic::Window window;json window_receipt;
+    auto& calls=a::ui_native_call::process_calls();if(!calls.select(api,context,receipt,e))return unknown(e);
+    a::ui_native_call::Window window;json window_receipt;
     if(!info_window(m,local,window,window_receipt,e)){job["window_probe"]=window_receipt;return unknown(e);}job["window_probe"]=window_receipt;
     d::Sample prepared;a::MonsterState actual;
     if(!effect(m,p,prepared,actual,e,local.uid)||actual.actor!=value.actor||!no_gameplay_change(before,prepared))

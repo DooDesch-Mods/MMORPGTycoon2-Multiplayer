@@ -41,8 +41,8 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(!building_history_slice::graph_for(request.action,request.target_action_uuid,source_graph,e)||
        !current(*r,binding,expected,before,source_graph,current_before,checked,e))return action::Outcome::RejectedNoEffect;
     std::vector<bool> buildings;buildings.reserve(before.size());
-    for(size_t i=0;i<before.size();++i){remove_diagnostics::LocalTarget target;
-        if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,intent.rows[i].key,target,e)||target.uid!=before[i].local_uid||target.object!=before[i].target){
+    for(size_t i=0;i<before.size();++i){world_targets::LocalTarget target;
+        if(!world_targets::resolve_record_target(request.snapshot_uuid,intent.rows[i].key,target,e)||target.uid!=before[i].local_uid||target.object!=before[i].target){
             if(e.empty())e="Selection history exact target identity differs";return action::Outcome::RejectedNoEffect;}
         buildings.push_back(target.normal_building);
     }

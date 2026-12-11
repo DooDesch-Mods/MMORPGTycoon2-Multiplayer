@@ -1,7 +1,7 @@
 #pragma once
 #include "world_state.h"
 #include "mt2mp/game/native_engine.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 
 namespace mt2mp::world_state {
 inline Building building_state(const game::native::BuildingState& value){
@@ -12,7 +12,7 @@ inline Building building_state(const game::native::BuildingState& value){
 }
 // Resolve the Root target and read native BuildingState immediately before this projection.
 inline bool bind_root_readback(const Origin& origin,const std::string& shared_id,
-    const game::remove_diagnostics::LocalTarget& target,const game::native::BuildingState& readback,
+    const game::world_targets::LocalTarget& target,const game::native::BuildingState& readback,
     LocalBinding& result,std::string& error){
     result={};
     if(!valid_object_key(shared_id)||target.snapshot_id!=origin.snapshot_uuid||target.record_key!=shared_id||

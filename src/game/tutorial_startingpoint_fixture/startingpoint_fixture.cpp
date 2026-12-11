@@ -19,7 +19,7 @@
 #include "typed_action_runtime.h"
 #include "session_provider.h"
 #include "hud_time_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/hash.h"
 #include "mt2mp/game/native_engine.h"
@@ -42,7 +42,7 @@ using json=nlohmann::json;
 using World=building_mixed_identity::opened_file::CurrentWorld;
 thread_local void* update_game=nullptr;
 thread_local unsigned update_depth=0;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 struct Progress {bool shown=false,completed=false,committed=false,locked=false,begun=false;std::string cause;};
 std::map<std::string,Progress> worlds;
 std::map<std::string,json> receipts;
@@ -73,7 +73,7 @@ bool pin(const Request& request,Pin& p,std::string& e,bool client=false,const st
     if(!native::read_resolver_receipt(p.image,thread,sha,e))return false;
     if(sha!=exact_sha||p.image!=uintptr_t(GetModuleHandleW(nullptr))||thread!=GetCurrentThreadId()||update_depth!=1||!update_game)
         return fail(e,"startingpoint fixture requires exact EXE/owned GameUpdate/Mainthread");
-    if(!Config::instance().local_test||Config::instance().is_host==client)return fail(e,client?"startingpoint fixture requires isolated local-test Client":"startingpoint fixture requires isolated local-test Host");
+    if(!mt2mp::lab::unlocked()||Config::instance().is_host==client)return fail(e,client?"startingpoint fixture requires isolated local-test Client":"startingpoint fixture requires isolated local-test Host");
     const auto controller=typed_action_runtime::status();
     if(controller.value("initialized",false)&&pending_id.empty()){
         action_session::Context context;action_session::Binding binding;

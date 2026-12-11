@@ -5,7 +5,7 @@
 
 namespace mt2mp::game::scenario_vip_authority::client_alert {
 class Reader {
-    placement_ui_probe::Memory& memory_;
+    native_memory::Memory& memory_;
     template<class T>bool at(uintptr_t p,size_t off,T& out,std::string& e){return toon_weapon_visual::visual_read(memory_,p,off,out,e);}
     bool text(uintptr_t p,size_t off,std::string& out,std::string& e){
         uintptr_t data=0;uint64_t size=0;
@@ -32,7 +32,7 @@ class Reader {
         return true;
     }
 public:
-    explicit Reader(placement_ui_probe::Memory& m):memory_(m){}
+    explicit Reader(native_memory::Memory& m):memory_(m){}
     bool graph(const Owner& o,alert_probe::Graph& out,std::string& e){
         int32_t pe=0;uint32_t size=0;
         if(!at(o.image,0x3c,pe,e))return false;

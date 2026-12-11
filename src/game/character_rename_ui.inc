@@ -102,12 +102,12 @@ bool execute_ui(UiJob& job,const std::string& token,std::string& error){
     job.result=json::object();if(job.arguments.value("open",false))job.result["open_proof"]=job.open_proof;
     if(!code(memory,error)||!inspect_ui(memory,job.binding,job.arguments,view,intent,before,job.result,error)||intent.before==intent.name)
         return fail(error,error.empty()?"Character rename diagnostic needs an actual changed name":error);
-    a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="BeginRename";
-    a::ui_diagnostic::Window control;control.window=view.view;a::ui_diagnostic::Receipt receipt;
+    a::ui_native_call::Window control;control.window=view.view;a::ui_native_call::Receipt receipt;
     const auto before_captures=captures;
     job.attempted=true;
-    if(!a::ui_diagnostic::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed)
+    if(!a::ui_native_call::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed)
         return fail(error,error.empty()?"Character original BeginRename lacks a complete native receipt":error);
     Sample opened;
     if(!sample(memory,job.binding,job.context.snapshot_uuid,intent,opened,error)||!same_local(before,opened)||before.value!=opened.value||
@@ -182,7 +182,7 @@ bool native_ui(const json& args,json& result,std::string& error)try{
        (read_only&&!name.empty())||(args.value("open",false)&&(kind<0||id<0))||ui_jobs.contains(token)||ui_jobs.size()>=64)
         return fail(error,"Character Rename UI token/target/name invalid or already attempted; no replay");
     const auto controller=typed_action_runtime::controller_status();
-    if(!Config::instance().local_test||!ready||fault||GetCurrentThreadId()!=state.thread||!net::session_wire::connected()||!ordered_mode()||pending_ui()||
+    if(!mt2mp::lab::unlocked()||!ready||fault||GetCurrentThreadId()!=state.thread||!net::session_wire::connected()||!ordered_mode()||pending_ui()||
        !controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true))return fail(error,"Character Rename UI requires idle owned ordered Mainthread");
     UiJob job;job.arguments=args;
     if(!a::selected_session().current(job.context,error)||job.context.snapshot_uuid!=net::current_snapshot_id()||

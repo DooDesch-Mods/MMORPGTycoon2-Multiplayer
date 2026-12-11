@@ -35,7 +35,7 @@ bool no_gameplay_change(const d::Sample& x,const d::Sample& y){return x.content=
 bool effect(Memory&,const Pin&,d::Sample& sample,a::MonsterState& value,std::string& e,uint64_t uid){
  ++effects;if(dead&&uid)return fail(e,"Monster created full UID is absent/direct Zone differs");value=actor;if(commands&&mode==16)sample.content=2;return true;}
 bool info_default_tool(Memory&,json&,std::string&){return true;}
-namespace mt2mp::action_session::ui_diagnostic{
+namespace mt2mp::action_session::ui_native_call{
 enum class Family{Building};using UiCommand=void(*)();
 struct Api{UiCommand command=nullptr;const char* destroy_label=nullptr;};
 struct Context{uintptr_t image,manager,object;uint64_t uid,epoch,generation;std::string sha;Family family;};
@@ -59,7 +59,7 @@ struct Calls{
  }
 };Calls& process_calls(){static Calls calls;return calls;}
 }
-bool info_window(Memory&,const ur::LocalBinding&,a::ui_diagnostic::Window&,json&,std::string&){return true;}
+bool info_window(Memory&,const ur::LocalBinding&,a::ui_native_call::Window&,json&,std::string&){return true;}
 bool remove_observe(const a::Binding&,const a::Request&,a::Evidence&,std::string& e){++observations;return mode!=11||fail(e,"exact absence/Undo readback failure");}
 #include "monster_remove_ui.inc"
 void reset(unsigned selected,bool host){mode=selected;state={};Config::instance().is_host=host;removals.clear();remove_ui_token.clear();effects=observations=commands=captured=0;dead=false;actor=born(empty());}

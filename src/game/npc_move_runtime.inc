@@ -413,9 +413,9 @@ bool native_move_ui(const json& args,json& result,std::string& error) {
     if(!read_effect(memory,state.image,region,local.uid,before,money,undo_before,census,error,
                     row.type==0,row.type==0?&before_tasks:nullptr)||
        undo_before.active_graph)return fail(error,error.empty()?"NPC Move UI requires idle Undo":error);
-    action::ui_diagnostic::Api api;
-    if(!action::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
-    for(const auto& guard:move_ui_probe::code::guards){
+    action::ui_native_call::Api api;
+    if(!action::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    for(const auto& guard:move_ui_code::guards){
         std::vector<unsigned char> bytes(guard.size);
         if(!memory.copy(state.image+guard.rva,bytes.data(),bytes.size(),error))return false;
         if(std::memcmp(bytes.data(),guard.bytes,guard.size))
@@ -426,12 +426,12 @@ bool native_move_ui(const json& args,json& result,std::string& error) {
     if(!field(memory,state.image+0x170e0c0,0x168,command,error)||
        command!=state.image+0x761550)
         return fail(error,"NPC Move InfoWindow exact UICommand slot differs");
-    api.command=reinterpret_cast<action::ui_diagnostic::UiCommand>(state.image+0x761550);
+    api.command=reinterpret_cast<action::ui_native_call::UiCommand>(state.image+0x761550);
     api.destroy_label="Move";
-    action::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,
+    action::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,
         binding.native_epoch,binding.native_generation,exe_sha,
-        action::ui_diagnostic::Family::Building};
-    action::ui_diagnostic::Receipt receipt;
+        action::ui_native_call::Family::Building};
+    action::ui_native_call::Receipt receipt;
     state.ui_jobs.emplace(token,result);auto& job=state.ui_jobs.at(token);
     job["attempted"]=true;result=job;state.move_ui_token=token;
     const auto unknown=[&](const std::string& cause){
@@ -441,9 +441,9 @@ bool native_move_ui(const json& args,json& result,std::string& error) {
     if(!prepare_info_selection(memory,state.image,tool_probe,error)){
         job["tool_probe"]=tool_probe;return unknown(error);}
     job["tool_probe"]=tool_probe;
-    auto& calls=action::ui_diagnostic::process_calls();
+    auto& calls=action::ui_native_call::process_calls();
     if(!calls.select(api,context,receipt,error))return unknown(error);
-    action::ui_diagnostic::Window window;json window_probe;
+    action::ui_native_call::Window window;json window_probe;
     if(!live_npc_window(memory,state.image,local,window,window_probe,error)){
         job["window_probe"]=window_probe;return unknown(error);}
     job["window_probe"]=window_probe;

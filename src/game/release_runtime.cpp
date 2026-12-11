@@ -15,7 +15,7 @@
 #include "hud_time_runtime.h"
 #include "initial_release/release_entry.h"
 #include "initial_release/release_bytes.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "npc_probe.h"
 #include "monster_target_key.h"
 #include "direct_monster_identity.h"
@@ -29,7 +29,7 @@
 #include "live_host_state/native_port.h"
 #include "live_host_state/apply_timing.h"
 #include "live_host_state/memory_query_timing.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/minhook_backend.h"
 #include "mt2mp/core/hash.h"
@@ -49,7 +49,7 @@ struct Pending {a::Context context;a::Binding binding;p::Intent intent;std::stri
 struct Operation {a::Context context;a::Binding binding;a::Request request;a::Evidence evidence;std::optional<p::Local> ordered_local;std::optional<p::State> ordered_after;bool attempted=false,returned=false,confirmed=false,retired=false,ui_attempted=false,ui_returned=false,ordered=false;uint32_t calls=0,default_steps=0;std::string cause;};
 struct Route {uintptr_t rva;size_t bytes,stolen;const char* sha;uintptr_t ap;UI original=nullptr;release_ui_owner::Owner owner;};
 struct Runtime {DWORD thread=GetCurrentThreadId();uintptr_t image=0,presentation_window=0;size_t image_bytes=0;
-    release_ui_owner::Owner postresolve_owner;release_graph_native::PostResolve postresolve=nullptr;bool install_attempted=false,ready=false,unknown=false;placement_ui_probe::ProcessMemory memory;
+    release_ui_owner::Owner postresolve_owner;release_graph_native::PostResolve postresolve=nullptr;bool install_attempted=false,ready=false,unknown=false;native_memory::ProcessMemory memory;
     std::optional<Pending> pending;std::map<std::string,Pending> presentations;std::map<std::string,Operation> operations;std::map<std::string,nlohmann::json> ui_proofs;bool ui_proof_locked=false;std::string ui_proof_cause;uint64_t captures=0,submitted=0,rejected=0;std::string cause;
     std::array<Route,3> routes{{{0x7a3ca0,1840,6,"295d3b0444b8bbfa345a7193b71ca57f63e66818bb384546d2031aeabccbf0b7",0x1726220},{0x7a5ab0,784,11,"43a0cc98a7d2db9e3ad27741e4ef324888570eda70235fa06c0600615da07484",0x1739c40},{0x6a6210,528,8,"7b6c1d74db2f718affb9c7b8cee91df872fb9e1a176fbce54bca55b8860a25eb",0x17280c0}}};
 };
@@ -237,7 +237,7 @@ bool read_ordered_state(Runtime& r,nlohmann::json& out,std::string& e){
 bool ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
     out={{"admission_only",true},{"execution_ack",false},{"ui_attempted",false},{"captured",false},{"unknown",false}};auto* r=published.load(std::memory_order_acquire);std::string token;bool attempted=false;
     try{
-        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!Config::instance().local_test)return fail(e,"Release UI fixture requires owned ready local-test Mainthread");
+        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!mt2mp::lab::unlocked())return fail(e,"Release UI fixture requires owned ready local-test Mainthread");
         if(args.is_object()&&args.size()==1&&args.contains("command")&&args.at("command").is_string()&&args.at("command")=="Read")return read_ordered_state(*r,out,e);
         if(!args.is_object()||args.size()!=7||!args.contains("command")||!args.contains("token")||!args.contains("snapshot_uuid")||!args.contains("epoch")||!args.contains("generation")||!args.contains("expected_type")||!args.contains("expected_funds")||
            !args.at("command").is_string()||!args.at("token").is_string()||!args.at("snapshot_uuid").is_string()||!args.at("epoch").is_number_unsigned()||!args.at("generation").is_number_unsigned()||!args.at("expected_type").is_number_integer()||!args.at("expected_funds").is_number_integer())return fail(e,"Release UI fixture requires exact seven typed fields");

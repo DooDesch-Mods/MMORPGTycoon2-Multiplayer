@@ -132,7 +132,7 @@ action::Outcome level_perform(Runtime& r,const action::Binding& binding,const ac
     if(!property_receipt_end(r,saved,e))return unknown(e);
     saved.confirmed=true;return action::Outcome::Confirmed;
 }
-uint32_t level_ui_input(uintptr_t image,unsigned step,const placement_ui_probe::Binding& b,const action::RegionPropertyIntent& intent,uintptr_t widget){
+uint32_t level_ui_input(uintptr_t image,unsigned step,const placement_tool::Binding& b,const action::RegionPropertyIntent& intent,uintptr_t widget){
     __try{if(step==0)reinterpret_cast<void(__fastcall*)(void*)>(image+0x587030)(reinterpret_cast<void*>(b.button));
         else if(step==1)reinterpret_cast<void(__fastcall*)(void*,int32_t,int32_t)>(image+0x731220)(reinterpret_cast<void*>(widget),intent.levels[0],intent.levels[1]);
         else reinterpret_cast<CursorProperty>(image+(step==2?0x5de410:0x5deaf0))(reinterpret_cast<void*>(b.behaviour),reinterpret_cast<void*>(b.cursor),intent.hit.data());return 0;
@@ -149,10 +149,10 @@ bool level_ui(Runtime& r,const std::string& token,const action::RegionPropertyIn
        !at(r,r.image,0x13eb8c0,map,e)||!at(r,collision,0x1d8,prior_region,e))return fail(e,e.empty()?"region level UI requires owned Region and native range":e);
     for(float x:intent.hit)if(!std::isfinite(x)||std::abs(x)>1000000)return fail(e,"region level UI hit outside finite bounds");
     const auto hit=property_hit_region(r.image,map,intent.hit.data(),found);if(hit||found!=view.region)return fail(e,"region level UI hit resolves another Region");
-    placement_ui_probe::Context context{r.image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r.thread};
-    placement_ui_probe::Request request;request.token=token;request.family=placement_ui_probe::Family::RegionLevel;
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding tool;
-    if(!placement_ui_probe::read_existing_tool(memory,context,request,tool,e))return false;
+    placement_tool::Context context{r.image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r.thread};
+    placement_tool::Request request;request.token=token;request.family=placement_tool::Family::RegionLevel;
+    native_memory::ProcessMemory memory;placement_tool::Binding tool;
+    if(!placement_tool::read_existing_tool(memory,context,request,tool,e))return false;
     properties.ui_attempts.insert(token);const auto captured=properties.captured;out={{"attempted",0},{"returned",0},{"captured_once",false},{"input_restored",false}};
     auto call=[&](unsigned step){out["attempted"]=out.at("attempted").get<unsigned>()+1;const auto seh=level_ui_input(r.image,step,tool,intent,widget);if(seh)return fail(e,"region level UI callback failed step="+std::to_string(step)+" SEH="+std::to_string(seh));out["returned"]=out.at("returned").get<unsigned>()+1;return true;};
     bool ok=call(0);uintptr_t active=0,actual_window=0;

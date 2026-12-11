@@ -1,6 +1,6 @@
 #include "startup_calendar_normalization.h"
 #include "native_open_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/hash.h"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -19,7 +19,7 @@ uint32_t original_call(uintptr_t entry,uintptr_t receiver) noexcept {
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 struct NativePort {
-    placement_ui_probe::ProcessMemory memory;
+    native_memory::ProcessMemory memory;
     uintptr_t image=0;
     template<class T> bool at(uintptr_t base,size_t offset,T& out,std::string& e) {
         if(!base||base>UINTPTR_MAX-offset)return rejected(e,"startup calendar native address overflows");

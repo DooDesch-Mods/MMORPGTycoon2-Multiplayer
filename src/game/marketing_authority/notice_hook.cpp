@@ -1,5 +1,5 @@
 #include "notice_hook.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/hash.h"
 #include <Windows.h>
 #include "mt2mp/hooks/minhook_backend.h"
@@ -19,7 +19,7 @@ std::atomic<uint32_t> thread=0;std::atomic<bool> wrong_thread=false;
 bool attempted=false,ready=false;std::string installation_error;std::mutex installation;
 std::array<unsigned char,16> installed{};std::array<unsigned char,64> relocated{};
 std::vector<unsigned char> pristine;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& cause){e="Campaign IsActive hook "+cause;return false;}
 bool dispatch(uintptr_t receiver){
     const auto owner_thread=thread.load(std::memory_order_acquire);

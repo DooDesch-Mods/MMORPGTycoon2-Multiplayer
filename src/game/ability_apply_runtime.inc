@@ -41,12 +41,12 @@ struct ApplyCalls {
     }
     bool invoke(std::string& error){
         if(apply_tail.armed||replaying)return fail(error,"Ability Apply presentation/original scope already active");
-        a::ui_diagnostic::Api api;a::ui_diagnostic::Window target;target.window=outer;
-        if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+        a::ui_native_call::Api api;a::ui_native_call::Window target;target.window=outer;
+        if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
         api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Apply";
-        a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;
+        a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;
         apply_tail={true,outer,working.live,0,0,false};
-        const bool returned=a::ui_diagnostic::process_calls().command(api,target,receipt,error);
+        const bool returned=a::ui_native_call::process_calls().command(api,target,receipt,error);
         op.calls=original_calls;op.returned=receipt.ui_command_returned;
         op.presentation_calls=apply_tail.setup;op.apply_event_calls=apply_tail.event;
         const bool tail_failed=apply_tail.failed;apply_tail={};replaying=false;replay_receiver=0;

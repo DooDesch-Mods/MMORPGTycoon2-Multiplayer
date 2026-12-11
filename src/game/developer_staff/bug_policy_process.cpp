@@ -5,7 +5,7 @@
 #include "bug_policy_fingerprints.h"
 #include "developer_staff/probe.h"
 #include "hud_time_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "typed_action_runtime.h"
 #include "session_provider.h"
 #include "mt2mp/core/config.h"
@@ -25,7 +25,7 @@ namespace mt2mp::game::developer_staff::bug_policy {
 namespace {
 using json=nlohmann::json;
 Fixture fixture;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& why){e=why;return false;}
 const auto copy=[](uintptr_t p,void* out,size_t size,std::string& e){return memory.copy(p,out,size,e);};
 bool code(uintptr_t image,std::string& e){
@@ -40,7 +40,7 @@ struct NativePort final:Port {
     bool read(Snapshot& out,std::string& e)override{
         Capture first,after;
         if(!authorize_ui_update(first,e))return false;
-        if(!Config::instance().local_test||!Config::instance().is_host||first.thread!=GetCurrentThreadId()||first.image!=uintptr_t(GetModuleHandleW(nullptr)))
+        if(!mt2mp::lab::unlocked()||!Config::instance().is_host||first.thread!=GetCurrentThreadId()||first.image!=uintptr_t(GetModuleHandleW(nullptr)))
             return fail(e,"Bug-C policy UI requires owned local Host/GameUpdate/Mainthread/process");
         const auto status=typed_action_runtime::controller_status();
         if(!ready_controller(status,typed_action_runtime::live_state_active(),e))return false;

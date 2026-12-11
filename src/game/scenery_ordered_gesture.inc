@@ -102,7 +102,7 @@ bool gesture_select(Runtime& r,OrderedGesture& job,std::string& e){
 bool queue_ordered_gesture(const json& args,json& out,std::string& e){
     auto* r=published.load(std::memory_order_acquire);bool inside=false;
     const std::set<std::string> fields{"token","snapshot_uuid","expected_world_epoch","expected_generation","kind","region_id","points","selection"};
-    if(!r||!r->ready||!installed||!Config::instance().local_test||r->thread!=GetCurrentThreadId()||capture||queued||ordered_gesture_pending)
+    if(!r||!r->ready||!installed||!mt2mp::lab::unlocked()||r->thread!=GetCurrentThreadId()||capture||queued||ordered_gesture_pending)
         return q::fail(e,"Ordered Scenery gesture requires an owned idle capture");
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||

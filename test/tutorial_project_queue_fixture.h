@@ -13,7 +13,7 @@ json status(){return {{"captures",queue_captures}};}
 bool observe_pending_ui(const action_session::Context& context,const action_session::Binding& binding,
     const mt2mp::game::general_project::Intent& intent,uint64_t before,std::string& id,std::string& e){
     id=action;
-    return mt2mp::game::tutorial_startingpoint_fixture::queued_project_admission(queue_captures!=0,before,queue_captures,
+    return mt2mp::game::general_project_admission::queued_project_admission(queue_captures!=0,before,queue_captures,
         action_session::Context{},action_session::Binding{},queued_intent,action,context,binding,intent,e);
 }
 }

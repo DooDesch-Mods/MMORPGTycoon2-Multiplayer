@@ -4,7 +4,7 @@
 #include "typed_action_runtime.h"
 #include "session_provider.h"
 #include "live_host_state/native_port.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/minhook_backend.h"
 #include "mt2mp/core/hash.h"
@@ -25,7 +25,7 @@ struct Operation {a::Binding binding;a::Request request;a::Evidence evidence;log
     uintptr_t software=0,old_logo=0;uint64_t original_calls=0;bool attempted=false,returned=false,confirmed=false,retired=false;std::string cause;};
 struct Runtime {DWORD thread=GetCurrentThreadId();uintptr_t image=0,view=0;Set set=nullptr;UI ui=nullptr;
     bool install_attempted=false,ready=false,replay=false,unknown=false;std::string cause,install_cause;
-    placement_ui_probe::ProcessMemory memory;std::optional<Pending> pending;
+    native_memory::ProcessMemory memory;std::optional<Pending> pending;
     std::map<std::string,logo_native::Owned> source;std::map<std::string,Operation> operations;uint64_t captures=0,submitted=0;};
 std::atomic<Runtime*> published{nullptr};
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}

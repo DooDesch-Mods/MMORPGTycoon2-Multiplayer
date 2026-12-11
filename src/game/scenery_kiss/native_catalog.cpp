@@ -67,8 +67,8 @@ struct ActualRoot final:Root {
         if(shard==world.root){
             if(!reader.saved_root_scenery(reinterpret_cast<void*>(object),uid,saved_id,region,prop,e))return false;
         }else{
-            if(!reader.prop(reinterpret_cast<void*>(object),uid,prop,e))return false;game::remove_diagnostics::scene_scenery::Row member;game::dungeon_scene_identity_runtime::World scene_world;
-            if(!game::remove_diagnostics::scene_scenery::owner(object,uid,member,scene_world,e))return false;
+            if(!reader.prop(reinterpret_cast<void*>(object),uid,prop,e))return false;game::world_targets::scene_scenery::Row member;game::dungeon_scene_identity_runtime::World scene_world;
+            if(!game::world_targets::scene_scenery::owner(object,uid,member,scene_world,e))return false;
             if(member.shard!=shard||member.region!=region||scene_world.world_epoch!=world.origin.world_epoch||scene_world.generation!=world.origin.generation||
                scene_world.world!=world.origin.world||scene_world.map!=world.origin.map){e="scenery_action_prop_current_scene_world_differs";return false;}
         }

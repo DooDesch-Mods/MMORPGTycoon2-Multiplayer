@@ -15,7 +15,7 @@
 #include "owned_ui_entry.h"
 #include "entry_fingerprints.h"
 #include "window.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "live_host_state/native_port.h"
 #include "typed_action_runtime.h"
 #include "session_provider.h"
@@ -41,7 +41,7 @@ struct Runtime {
     uintptr_t image=0;uint32_t thread=GetCurrentThreadId();
     std::atomic<initial_release::UiCommand> original{nullptr};
     std::atomic<bool> ready{false};bool install_attempted=false;
-    UiEntryOwner owner;placement_ui_probe::ProcessMemory memory;
+    UiEntryOwner owner;native_memory::ProcessMemory memory;
     std::optional<Pending> pending;
     std::map<std::string,Operation> operations;
     IntentReceipt intent;uint64_t captured=0,submitted=0,rejected=0,forwarded=0;
@@ -189,7 +189,7 @@ bool verify_entry(uintptr_t target,std::string& e){
     if(r&&r->owner.enabled){if(target!=r->image+0x6cef90)return fail(e,"Developer UI hook target differs");return entry(*r,e);}
     const auto image=uintptr_t(GetModuleHandleW(nullptr));
     if(!image||target!=image+0x6cef90)return fail(e,"Developer UI original target differs");
-    placement_ui_probe::ProcessMemory memory;std::vector<unsigned char> body(2560);
+    native_memory::ProcessMemory memory;std::vector<unsigned char> body(2560);
     if(!memory.copy(target,body.data(),body.size(),e))return false;
     try{return mt2mp::sha256(body)=="63b0c84b87fcb7262ea9793b352282fd8153671426b63d531eae661707a8a634"||fail(e,"Developer UI original full body differs");}
     catch(const std::exception& ex){return fail(e,std::string("Developer UI original body hash: ")+ex.what());}
@@ -300,7 +300,7 @@ bool ui_fixture(const json& args,json& out,std::string& e){
     out={{"admission_only",true},{"execution_ack",false},{"ui_attempted",false},{"ui_returned",false},{"captured",false},{"unknown",false}};
     auto* r=published.load(std::memory_order_acquire);bool attempted=false;std::string token;
     try{
-        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!Config::instance().local_test)return fail(e,"Developer UI fixture requires owned ready local-test Mainthread");
+        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!mt2mp::lab::unlocked())return fail(e,"Developer UI fixture requires owned ready local-test Mainthread");
         Capture update;if(!authorize_ui_update(update,e))return false;
         if(!args.is_object()||args.size()!=6||!args.contains("command")||!args.contains("token")||!args.contains("native_origin_uuid")||!args.contains("epoch")||!args.contains("generation")||!args.contains("expected_count")||
            !args.at("command").is_string()||!args.at("token").is_string()||!args.at("native_origin_uuid").is_string()||!args.at("epoch").is_number_unsigned()||!args.at("generation").is_number_unsigned()||!args.at("expected_count").is_number_integer())

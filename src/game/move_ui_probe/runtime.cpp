@@ -1,9 +1,9 @@
 #include "contract.h"
-#include "native_guards.h"
-#include "ui_remove/diagnostic/ui_diagnostic.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "move_ui/native_guards.h"
+#include "ui_remove/native_call/ui_native_call.h"
+#include "native_memory/process_memory.h"
 #include "native_open_runtime.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "scenery_kiss/native_catalog.h"
 #include "ui_move_runtime.h"
 #include "typed_action_runtime.h"
@@ -26,17 +26,17 @@
 namespace mt2mp::game::move_ui_probe {
 namespace {
 using json=nlohmann::json;
-namespace common=action_session::ui_diagnostic;
+namespace common=action_session::ui_native_call;
 namespace ui=action_session::ui_capture;
 struct Memory final:ui::Memory {
-    placement_ui_probe::ProcessMemory process;
+    native_memory::ProcessMemory process;
     bool copy(uintptr_t p,void* to,size_t n,std::string& e)override{return process.copy(p,to,n,e);}
     bool region(uintptr_t p,ui::Region& out,std::string& e)override{
         MEMORY_BASIC_INFORMATION page{};if(VirtualQuery(reinterpret_cast<const void*>(p),&page,sizeof page)!=sizeof page){e="move_ui_native_region_read_failed Win32="+std::to_string(GetLastError());return false;}
         const auto protect=page.Protect&0xff;out={uintptr_t(page.AllocationBase),page.State==MEM_COMMIT,!(page.Protect&PAGE_GUARD)&&(protect==PAGE_EXECUTE||protect==PAGE_EXECUTE_READ||protect==PAGE_EXECUTE_READWRITE||protect==PAGE_EXECUTE_WRITECOPY),page.Type==MEM_IMAGE,protect==PAGE_READWRITE||protect==PAGE_WRITECOPY||protect==PAGE_EXECUTE_READWRITE||protect==PAGE_EXECUTE_WRITECOPY};return true;
     }
 };
-struct Job {Bound bound;common::Context context;remove_diagnostics::LocalTarget target;uintptr_t cursor{};std::string native_stage="preflight";std::optional<move_kiss::State> ghost_before,ghost_after_mouse_over,ghost_after,final_intent_pose;};
+struct Job {Bound bound;common::Context context;world_targets::LocalTarget target;uintptr_t cursor{};std::string native_stage="preflight";std::optional<move_kiss::State> ghost_before,ghost_after_mouse_over,ghost_after,final_intent_pose;};
 std::map<std::string,Job> jobs;Job* active=nullptr;uint32_t thread=0;Memory memory;
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}
 void unknown(Job& j,const std::string& cause){j.bound.receipt.phase=Phase::Unknown;j.bound.receipt.cause=cause;LOG_ERROR("[MoveUIProbe] token={} action={} stage={} cause={} requested={} observed_ghost={}; no replay",j.bound.input.token,j.bound.receipt.action_uuid,j.native_stage,cause,nlohmann::json(j.bound.input.position).dump(),j.ghost_after?nlohmann::json(std::array<float,3>{j.ghost_after->x,j.ghost_after->y,j.ghost_after->z}).dump():"null");}
@@ -48,8 +48,8 @@ bool context(Job& j,std::string& e){
     building_mixed_identity::opened_file::CurrentWorld w;if(!native_open_runtime::read_current_world(w,e))return false;
     const auto& q=j.bound.input;
     if(!w.state||!w.world||w.world_epoch!=q.epoch||w.generation!=q.generation||net::current_snapshot_id()!=q.snapshot)return fail(e,"move_ui_actual_world_session_snapshot_differs");
-    remove_diagnostics::LocalTarget fresh;native::BuildingState actual;
-    if(!remove_diagnostics::resolve_record_target(q.snapshot,q.key,fresh,e)||!scenery_kiss::read_action_prop(fresh.uid,actual,e))return false;
+    world_targets::LocalTarget fresh;native::BuildingState actual;
+    if(!world_targets::resolve_record_target(q.snapshot,q.key,fresh,e)||!scenery_kiss::read_action_prop(fresh.uid,actual,e))return false;
     if(fresh.snapshot_id!=q.snapshot||fresh.world_epoch!=q.epoch||fresh.world_generation!=q.generation||actual.type!=fresh.type||actual.variant!=fresh.variant||!fresh.object||!fresh.manager)return fail(e,"move_ui_actual_Building_binding_differs");
     if(!fresh.normal_building&&!fresh.normal_scenery)return fail(e,fresh.kind_cause.empty()?"move_ui_target_not_actual_normal_Building":fresh.kind_cause);
     if(j.target.object&&(fresh.object!=j.target.object||fresh.uid!=j.target.uid||fresh.manager!=j.target.manager))return fail(e,"move_ui_target_changed_before_callback");
@@ -92,7 +92,7 @@ bool probe(const json& args,json& out,std::string& e)try{
     if(!context(preflight,e))return false;
     const auto controller=typed_action_runtime::status();if(!ui_move_runtime::enabled()||!net::local_session_connected()||!controller.value("started",false)||controller.value("pending",true)||controller.value("locked",true))return fail(e,"move_ui_actual_capture_or_controller_not_ready");
     common::Api api;if(!common::resolve_api(memory,preflight.context.image,preflight.context.exe_sha256,api,e,preflight.context.family))return false;
-    for(const auto& guard:code::guards){std::vector<unsigned char> actual(guard.size);if(!memory.copy(preflight.context.image+guard.rva,actual.data(),actual.size(),e))return false;if(std::memcmp(actual.data(),guard.bytes,guard.size))return fail(e,"move_ui_full_native_code_guard_differs rva="+std::to_string(guard.rva));}
+    for(const auto& guard:move_ui_code::guards){std::vector<unsigned char> actual(guard.size);if(!memory.copy(preflight.context.image+guard.rva,actual.data(),actual.size(),e))return false;if(std::memcmp(actual.data(),guard.bytes,guard.size))return fail(e,"move_ui_full_native_code_guard_differs rva="+std::to_string(guard.rva));}
     auto& j=jobs.emplace(q.token,std::move(preflight)).first->second;active=&j;auto& r=j.bound.receipt;r.phase=Phase::Attempted;
     j.native_stage="select_show";common::Receipt selected;
     bool ok=common::process_calls().select(api,j.context,selected,e);r.attempted_mask|=selected.selection_attempted?1u:0u;r.returned_mask|=selected.selection_returned?1u:0u;r.exception=selected.native_exception;

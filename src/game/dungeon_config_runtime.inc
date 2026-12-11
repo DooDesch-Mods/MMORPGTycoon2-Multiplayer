@@ -1,7 +1,7 @@
 namespace dungeon_config {
 void tick_ui();
 namespace {
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 Command original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0;bool installed=false,ready=false,fault=false,replaying=false;
 uintptr_t replay_receiver=0;uint32_t original_calls=0;std::string cause,last_action,ui_token;
 std::map<std::string,json> ui_jobs;
@@ -60,7 +60,7 @@ bool code(Memory& memory,std::string& error){
 }
 bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::DungeonConfigIntent& intent,Sample& out,std::string& error){
     out={};host::LookupApi api;host::NativeOrigin origin;if(!host::resolve_lookup(memory.process,state.image,exe_sha,api,error))return false;host::Reader reader(memory.process,origin,state.image,state.thread,api);
-    uintptr_t exterior=0;uint64_t uid=0;if(!reader.current(out.world,true,error)||!action_runtime::bound(out.world,binding,snapshot,error)||!remove_diagnostics::resolve_current_building_identity(snapshot,intent.key,exterior,uid,error))return false;
+    uintptr_t exterior=0;uint64_t uid=0;if(!reader.current(out.world,true,error)||!action_runtime::bound(out.world,binding,snapshot,error)||!world_targets::resolve_current_building_identity(snapshot,intent.key,exterior,uid,error))return false;
     auto at=[&](uintptr_t object,size_t offset,auto& value,std::string& e){return field(memory,object,offset,value,e);};
     if(!dungeon_config_reader::read(at,state.image,out.world.root,exterior,uid,out.value,out.local,error))return false;
     uintptr_t ap=0;uint8_t sandbox=2;if(!field(memory,state.image,0x13eb220,out.business,error)||!field(memory,out.business,0,ap,error)||ap!=state.image+0x16dfb80||!field(memory,out.business,0x108,out.config,error)||!field(memory,out.config,0,ap,error)||ap!=state.image+0x1718ee0||!field(memory,out.config,0x30,out.value.price,error)||out.value.price<0||!field(memory,out.business,0xf0,sandbox,error)||sandbox>1)return fail(error,error.empty()?"Dungeon config current Business/config/price/sandbox differs":error);out.value.sandbox=sandbox!=0;
@@ -89,7 +89,7 @@ uint32_t prepare(uintptr_t outer,uintptr_t owner,int32_t desired)noexcept{__try{
 bool same_local(const Sample& before,const Sample& after){return same_world(before.world,after.world)&&before.local==after.local&&before.business==after.business&&before.config==after.config&&before.undo==after.undo;}
 bool entry(void* receiver,void* record)try{
     if(!original){fault=true;return reject("Dungeon config original unavailable");}if(!net::session_wire::connected())return original(receiver,record);
-    Memory memory;std::string error;a::ui_diagnostic::Api api;bool relevant=false;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
+    Memory memory;std::string error;a::ui_native_call::Api api;bool relevant=false;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
     auto seh=quest_list::label(api.label_equals,record,"Accept",relevant);if(seh){fault=true;return reject("Dungeon config Accept label SEH="+std::to_string(seh));}if(!relevant)return original(receiver,record);
     if(replaying){if(uintptr_t(receiver)!=replay_receiver||original_calls){fault=true;return reject("Dungeon config original-once receiver/count differs");}++original_calls;return original(receiver,record);}
     const auto controller=typed_action_runtime::controller_status();a::Binding binding;const auto snapshot=net::current_snapshot_id();
@@ -98,7 +98,7 @@ bool entry(void* receiver,void* record)try{
     uintptr_t outer=0,owner=0,exterior=0;int32_t desired=0,cost=0;uint64_t uid=0;
     if(!window(memory,outer,owner,desired,cost,error)||outer!=uintptr_t(receiver)||!owner||!field(memory,owner,0x6f8,exterior,error)||!field(memory,exterior,0x18,uid,error))return reject(error.empty()?"Dungeon config captured native owner absent":error);
     uintptr_t spinner=0;if(!input_guard(memory,outer,spinner,error))return reject(error);
-    a::DungeonConfigIntent intent;intent.desired=desired;if(!remove_diagnostics::resolve_current_building_key(snapshot,exterior,uid,intent.key,error))return reject(error);Sample before;
+    a::DungeonConfigIntent intent;intent.desired=desired;if(!world_targets::resolve_current_building_key(snapshot,exterior,uid,intent.key,error))return reject(error);Sample before;
     if(!sample(memory,binding,snapshot,intent,before,error)||before.local.dungeon!=owner)return reject(error.empty()?"Dungeon config captured owner differs":error);intent.before=before.value.desired;
     const int64_t expected=std::max<int64_t>(int64_t(desired)-intent.before,0)*before.value.price;
     if(desired<1||desired>10||expected>INT32_MAX||cost!=expected)return reject("Dungeon config captured UI count/cost differs from original formula");
@@ -158,8 +158,8 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     const auto desired_rng=authority?authority->dungeon_config_before.global_random:before.value.global_random;if(!op.ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon config Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired_rng)return unknown(error.empty()?"Dungeon config Host RNG readback differs":error);
     op.evidence.before=op.before.money;op.evidence.dungeon_config_before=op.before.value;
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window command_window;command_window.window=outer;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Accept";
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_diagnostic::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
+    a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Accept";
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Dungeon config original transaction lacks exact once/cleanup receipt":error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||(!a::dungeon_config_transition(intent,op.before.value,op.after.value)||!a::dungeon_config_effect(request,op.evidence.before,op.after.money,op.before.value)))return unknown(error.empty()?"Dungeon config original effect/owner/census/ledger/Undo differs":error);
     op.evidence.after=op.after.money;op.evidence.dungeon_config_after=op.after.value;if(authority){auto host_expected=*authority;host_expected.retirement_confirmed=false;if(op.evidence!=host_expected)return unknown("Dungeon config Client original result differs from Host");}

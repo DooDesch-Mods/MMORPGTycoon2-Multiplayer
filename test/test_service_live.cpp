@@ -176,7 +176,7 @@ void service_ui_satisfaction(){
     int32_t actual_cache=-1;need(memory(fixture::service,0x140,actual_cache,error)&&actual_cache==100,"sampling changed the original local UI cache");
 }
 void census(){
-    using mt2mp::game::remove_diagnostics::LocalTarget;using nlohmann::json;
+    using mt2mp::game::world_targets::LocalTarget;using nlohmann::json;
     const std::string native="native-origin-distinct-from-session";
     json data={{"world_epoch",3},{"world_generation",9},{"bindings",json::array({{{"snapshot_id",native},{"record_key","saved:key"},{"local_uid",uint64_t{71}},{"revoked",false},{"unknown",false}}})}};
     int calls=0;LocalTarget target;target.object=123;target.uid=71;target.world_epoch=3;target.world_generation=9;target.snapshot_id=native;target.record_key="saved:key";

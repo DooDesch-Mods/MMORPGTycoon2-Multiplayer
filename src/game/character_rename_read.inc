@@ -12,7 +12,7 @@ bool read_native(const json& args,json& result,std::string& error)try{
     result=json::object();
     if(!args.is_object()||args.size()>1||(args.size()==1&&(!args.contains("action_uuid")||!args.at("action_uuid").is_string()||
        !token_valid(args.at("action_uuid").get<std::string>()))))return fail(error,"Character read requires empty args or one exact action_uuid");
-    if(!Config::instance().local_test||!ready||GetCurrentThreadId()!=state.thread)
+    if(!mt2mp::lab::unlocked()||!ready||GetCurrentThreadId()!=state.thread)
         return fail(error,"Character read requires its owned ready Mainthread");
     if(args.contains("action_uuid")){
         const auto id=args.at("action_uuid").get<std::string>();const auto found=operations.find(id);

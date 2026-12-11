@@ -4,11 +4,11 @@
 
 namespace mt2mp::game::scenario_vip_authority::disconnect_read {
 namespace vip=live_host_state::vip;
-template<class T>bool at(placement_ui_probe::Memory& memory,uintptr_t p,size_t offset,T& value,std::string& e){
+template<class T>bool at(native_memory::Memory& memory,uintptr_t p,size_t offset,T& value,std::string& e){
     if(!p||p>UINTPTR_MAX-offset||p+offset>UINTPTR_MAX-sizeof value)return vip::fail(e,"VIP message read extent invalid");
     return memory.copy(p+offset,&value,sizeof value,e);
 }
-inline bool text(placement_ui_probe::Memory& memory,uintptr_t alert,std::string& out,std::string& e){
+inline bool text(native_memory::Memory& memory,uintptr_t alert,std::string& out,std::string& e){
     uintptr_t data=0;uint64_t size=0;
     if(!at(memory,alert,0xb0,data,e)||!at(memory,alert,0xb8,size,e))return false;
     if(!size||size>live_host_state::max_logical_frame_payload||!data||data>UINTPTR_MAX-size_t(size))
@@ -21,7 +21,7 @@ inline bool same_owner(const alert_probe::Graph& a,const alert_probe::Graph& b){
         a.window_ap==b.window_ap&&a.window_name==b.window_name&&a.list==b.list&&a.log==b.log&&a.ancestry==b.ancestry;
 }
 inline unsigned count(const alert_probe::Array& a,uintptr_t p){return unsigned(std::count(a.items.begin(),a.items.end(),p));}
-inline bool inspect(placement_ui_probe::Memory& memory,uintptr_t image,const alert_probe::Graph& g,
+inline bool inspect(native_memory::Memory& memory,uintptr_t image,const alert_probe::Graph& g,
                     uintptr_t alert,int expected_shown,const std::string* expected,uintptr_t& selector,std::string& message,std::string& e,int32_t expected_type=9){
     selector=0;message.clear();uintptr_t ap=0,d0=0;int32_t type=0;uint8_t shown=0;
     if(!g.present)return vip::fail(e,"VIP message current UI owner absent");
@@ -44,7 +44,7 @@ inline bool inspect(placement_ui_probe::Memory& memory,uintptr_t image,const ale
 }
 // Original EndEvent creates its type9 message in the same Scenario Update that
 // changes completed. Ownership difference alone is insufficient evidence.
-inline bool ended(placement_ui_probe::Memory& memory,uintptr_t image,uintptr_t scenario,uint8_t before,
+inline bool ended(native_memory::Memory& memory,uintptr_t image,uintptr_t scenario,uint8_t before,
                   const alert_probe::Graph& old,const alert_probe::Graph& now,std::optional<std::string>& out,std::string& e){
     out.reset();uint8_t completed=0;uintptr_t ap=0;
     if(!at(memory,scenario,0,ap,e)||ap!=image+0x1737230||!at(memory,scenario,0x38,completed,e))

@@ -129,7 +129,7 @@ bool inverse(Memory& m,const Operation& op,const d::Sample& after,std::string& e
 }
 bool ui_binding(Memory& m,uintptr_t display,uintptr_t quest,const action_runtime::ui::LocalBinding& local,
                 uintptr_t& selector,std::string& e){
-    a::ui_diagnostic::Window window;json receipt;
+    a::ui_native_call::Window window;json receipt;
     if(!action_runtime::live_npc_window(m,state.image,local,window,receipt,e))return false;
     uintptr_t list=0,ap=0,npc=0,proxy=0,weak=0,display_actual=0,selected_quest=0,data=0;
     int32_t count=0,capacity=0;uint8_t selected=0,selecting=0;uintptr_t cursor=0,behaviour=0,listener=0;

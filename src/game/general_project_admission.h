@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
-namespace mt2mp::game::tutorial_startingpoint_fixture {
+namespace mt2mp::game::general_project_admission {
 template<class Context,class Binding,class Intent>
 bool queued_project_admission(bool present,uint64_t before,uint64_t captures,const Context& actual_context,
     const Binding& actual_binding,const Intent& actual_intent,const std::string& id,

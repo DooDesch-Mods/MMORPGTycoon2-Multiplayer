@@ -1,6 +1,6 @@
 #pragma once
 #include "developer_staff/job_census.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "region_saved_identity.h"
 #include <cmath>
 #include <set>
@@ -35,8 +35,8 @@ inline bool observe_movement(const Read& read,const Capture& capture,const Censu
             if(!selection){uintptr_t ap=0;
                 if(!at(capture.image,0x13eb630,selection,error)||!at(selection,0,ap,error))return false;
                 if(ap!=capture.image+0x1726970)return fail("Developer movement SelectionManager class differs");}
-            remove_diagnostics::LocalTarget target;
-            if(!remove_diagnostics::resolve_local_target(selection,receiver,target,error))return false;
+            world_targets::LocalTarget target;
+            if(!world_targets::resolve_local_target(selection,receiver,target,error))return false;
             const auto& origin=capture.pin.origin;
             if(target.object!=receiver||target.manager!=selection||!target.uid||
                target.record_key.empty()||target.snapshot_id.empty()||target.world_epoch!=origin.world_epoch||
@@ -46,7 +46,7 @@ inline bool observe_movement(const Read& read,const Capture& capture,const Censu
             if(!target.normal_building){
                 if(target.type!="Scenery"||target.variant!="base")
                     return fail(target.kind_cause.empty()?"Developer movement target is not a supported native Building":target.kind_cause);
-                if(!remove_diagnostics::is_modular_target(target,error)){
+                if(!world_targets::is_modular_target(target,error)){
                     if(error.empty())error="Developer movement strict Modular current binding proof failed";
                     return false;
                 }

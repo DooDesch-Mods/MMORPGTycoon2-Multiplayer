@@ -52,9 +52,9 @@ bool reconcile_history(Memory& memory,const a::Binding& binding,const a::Request
     std::vector<dungeon_scene_identity_runtime::GizmoRestore> restored;
     std::vector<std::pair<std::string,dungeon_gizmo_identity::Member>> retired;
     auto monsters=identity::registry;std::set<uint64_t> restored_zones;
-    std::vector<remove_diagnostics::scene_buildings::Row> scenery_retired;
-    std::vector<remove_diagnostics::scene_buildings::Restore> scenery_restored;
-    const auto scenery_row=[](const Actor& actor,uintptr_t object){return remove_diagnostics::scene_buildings::Row{
+    std::vector<world_targets::scene_buildings::Row> scenery_retired;
+    std::vector<world_targets::scene_buildings::Restore> scenery_restored;
+    const auto scenery_row=[](const Actor& actor,uintptr_t object){return world_targets::scene_buildings::Row{
         actor.key,actor.scene,object,actor.shard,actor.region,actor.manager,actor.uid,true};};
     for(const auto& node:graph.value.nodes){
         if(node.kind==cg::Kind::Paint||node.kind==cg::Kind::Layout||node.kind==cg::Kind::Quests||node.kind==cg::Kind::Cash)continue;
@@ -70,7 +70,7 @@ bool reconcile_history(Memory& memory,const a::Binding& binding,const a::Request
         }
         if(node.kind==cg::Kind::Move){
             if(object!=actor.object)return fail(error,"Scene Move history replaced its original canonical lifetime");
-            if(actor.kind==cg::Kind::Scenery&&!remove_diagnostics::refresh_moved_building(request.snapshot_uuid,actor.key,actor.uid,error))return false;
+            if(actor.kind==cg::Kind::Scenery&&!world_targets::refresh_moved_building(request.snapshot_uuid,actor.key,actor.uid,error))return false;
             continue;
         }
         if(node.kind==cg::Kind::Gizmo||node.kind==cg::Kind::Door){
@@ -94,9 +94,9 @@ bool reconcile_history(Memory& memory,const a::Binding& binding,const a::Request
     dungeon_scene_identity_runtime::Census actual;
     if(!dungeon_scene_identity_runtime::confirm_cell_restoration(binding,request,before.scenes,restored,retired,actual,error)||
        !npc_quest_target_runtime::confirm_dungeon_cell_history(binding,request,zones,original_zones,restored_zones,error))return false;
-    remove_diagnostics::scene_buildings::Preview scenery_preview;
-    if(!remove_diagnostics::scene_buildings::preview(before.scenes.world,{},scenery_retired,scenery_restored,scenery_preview,error)||
-       !remove_diagnostics::scene_buildings::publish(scenery_preview,error))return false;
+    world_targets::scene_buildings::Preview scenery_preview;
+    if(!world_targets::scene_buildings::preview(before.scenes.world,{},scenery_retired,scenery_restored,scenery_preview,error)||
+       !world_targets::scene_buildings::publish(scenery_preview,error))return false;
     std::vector<std::pair<std::string,identity::Entry>> actual_monsters;
     if(!monster_members(memory,actual,actual_monsters,false,error,&monsters))return false;
     // Publish only after the complete current native Monster roster accepts the

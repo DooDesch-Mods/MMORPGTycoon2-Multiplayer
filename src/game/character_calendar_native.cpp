@@ -10,7 +10,7 @@
 #include "live_host_state/memory_query_timing.h"
 #include "session_provider.h"
 #include "native_open_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/core/hash.h"
 #include <Windows.h>
@@ -46,7 +46,7 @@ bool same_bound(const Bound& before,const Bound& after,std::string& error){
     return true;
 }
 struct Memory {
-    placement_ui_probe::ProcessMemory process;
+    native_memory::ProcessMemory process;
     template<class T>bool at(uintptr_t base,size_t offset,T& value,std::string& error){
         if(!base||base>UINTPTR_MAX-offset||base+offset>UINTPTR_MAX-(sizeof value-1))return fail(error,"Character calendar checked native address overflows");
         return process.copy(base+offset,&value,sizeof value,error);

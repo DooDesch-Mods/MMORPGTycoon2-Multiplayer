@@ -12,7 +12,7 @@
 #include <Windows.h>
 #include "live_host_state/scalar_store.h"
 #include "../pointer_store.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include <algorithm>
 #include <set>
 #include <map>
@@ -38,7 +38,7 @@
 #include <cstring>
 namespace mt2mp::game::live_host_state::day::economy {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 uint32_t call_capture_pause(uintptr_t setter,uintptr_t clock,float pause){
     __try{reinterpret_cast<void(*)(uintptr_t,float)>(setter)(clock,pause);return 0;}
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}

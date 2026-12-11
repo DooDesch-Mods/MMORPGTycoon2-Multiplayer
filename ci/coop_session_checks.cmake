@@ -1,5 +1,5 @@
 if(WIN32)
-    foreach(group coop_cursor coop_cursor_native coop_quorum local_membership ordered_failure_notice ordered_failure_text ordered_force_update peer_heartbeat session_binding session_reload snapshot_unsent)
+    foreach(group coop_cursor coop_cursor_native coop_quorum lab_access local_membership ordered_failure_notice ordered_failure_text ordered_force_update peer_heartbeat session_binding session_reload snapshot_unsent)
         set(target test_${group})
         add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
         target_compile_features(${target} PRIVATE cxx_std_20)

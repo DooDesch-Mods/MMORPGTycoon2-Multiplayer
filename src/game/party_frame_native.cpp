@@ -7,7 +7,7 @@
 #include "dungeon_instance_native.h"
 #include "dungeon_instance_runtime.h"
 #include "intervention_census.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "native_open_runtime.h"
 #include "subscriber_lifecycle/runtime_append.h"
 #include "subscriber_lifecycle/payload.h"
@@ -94,12 +94,12 @@ class Native final:public live_host_state::PartyPort {
         if(!current(error))return false;uintptr_t found=0,stamp=0;
         if(row.prop){const auto key=keys_.find(row.object);
             if(key==keys_.end())return fail(error,"Party prop owner lost its canonical key");
-            if(!remove_diagnostics::party_identity_current(context_.snapshot_uuid,key->second,row.uid,row.object,row.stamp,error))return false;}
+            if(!world_targets::party_identity_current(context_.snapshot_uuid,key->second,row.uid,row.object,row.stamp,error))return false;}
         if(row.uid){const auto code=find_uid(image_,row.uid,found);if(code||found!=row.object)return fail(error,"canonical external full UID changed SEH="+std::to_string(code));}
         return at(row.object,0,stamp,error)&&(stamp==row.stamp||fail(error,"canonical external owner header changed"));
     }
     bool prop_pins(std::map<std::string,Owner>& owners,std::map<uintptr_t,std::string>& keys,std::string& error){
-        nlohmann::json props;if(!remove_diagnostics::party_identity_bindings(props,error))return false;
+        nlohmann::json props;if(!world_targets::party_identity_bindings(props,error))return false;
         for(const auto& prop:props){
             if(prop.at("snapshot_id")!=context_.snapshot_uuid)return fail(error,"Party prop alias snapshot differs from current Session");
             const auto key=prop.at("record_key").get<std::string>();

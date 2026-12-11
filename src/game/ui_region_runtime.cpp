@@ -12,12 +12,12 @@
 #include "typed_action_runtime.h"
 #include "typed_action/recovery_read_scope.h"
 #include "live_host_state/memory_query_timing.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
 #include "object_identity/remove_runtime/copy/scenery_witness.h"
 #include "connected_network_reader.h"
 #include "ui_path_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "object_identity/remove_runtime/copy/undo_witness.h"
 #include "region_level_reader.h"
 #include "mt2mp/game/native_engine.h"
@@ -343,7 +343,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     }
     LocalView before;if(!read(*r,request.region.id,0,before,e)||!bound(before,binding,request.snapshot_uuid,e))return action::Outcome::RejectedNoEffect;
     action::Ledger money;if(!ledger(money,e))return action::Outcome::RejectedNoEffect;
-    json known_bindings;if(!remove_diagnostics::bindings(known_bindings,e))return action::Outcome::RejectedNoEffect;
+    json known_bindings;if(!world_targets::bindings(known_bindings,e))return action::Outcome::RejectedNoEffect;
     if(authority&&(authority->before!=money||!action::same_region_content(before.state,authority->region_before))){e="region client content differs from Host before state";return action::Outcome::RejectedNoEffect;}
     std::array<std::string,4> expected;
     const bool styles_action=request.action==action::Action::SetRegionStyles;
@@ -372,7 +372,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!read(*r,request.region.id,before.region,after,e)||!bound(after,binding,request.snapshot_uuid,e)||!ledger(saved.evidence.after,e)){saved.cause=e;return action::Outcome::Unknown;}
     saved.evidence.region_after=after.state;
     std::set_difference(before.scenery_uids.begin(),before.scenery_uids.end(),after.scenery_uids.begin(),after.scenery_uids.end(),std::back_inserter(saved.removed_scenery_uids));
-    if(!remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,saved.removed_scenery_uids,saved.retired_keys,e)||
+    if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,saved.removed_scenery_uids,saved.retired_keys,e)||
        !sha256(json(saved.retired_keys).dump(),saved.evidence.region_retired_sha256,e)){saved.cause=e;return action::Outcome::Unknown;}
     if(saved.evidence.after!=money||after.state.preset!=expected_preset||after.state.styles!=expected||after.state.grid_sha256!=before.state.grid_sha256||
        (authority&&(after.state!=authority->region_after||saved.evidence.region_retired_sha256!=authority->region_retired_sha256))) {

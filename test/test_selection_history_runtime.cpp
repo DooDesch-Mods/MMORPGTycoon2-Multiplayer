@@ -38,7 +38,7 @@ bool native_failure=false,bad_pose=false,bad_ledger=false,fail_refresh=false,fai
 action::Action graph_direction=action::Action::UndoBuilding;
 namespace typed_action_runtime {json controller_status(){return controller;}}
 bool ledger(action::Ledger& out,std::string&){out=fixture_money;return true;}
-namespace remove_diagnostics {struct LocalTarget {uint64_t uid=0;uintptr_t object=0;bool normal_building=true;};
+namespace world_targets {struct LocalTarget {uint64_t uid=0;uintptr_t object=0;bool normal_building=true;};
 bool resolve_record_target(const std::string&,const std::string& key,LocalTarget& out,std::string& e){auto it=actors.find(key);if(it==actors.end()){e="target absent";return false;}out={it->second.uid,uintptr_t(it->second.uid+1000),true};return true;}}
 namespace ui_region_runtime {struct SelectionBuildingSettlement {std::string key;uint64_t uid;action::BuildingState immediate;};
 bool settle_selection_buildings(const action::Binding&,const action::Request&,const std::vector<SelectionBuildingSettlement>& input,

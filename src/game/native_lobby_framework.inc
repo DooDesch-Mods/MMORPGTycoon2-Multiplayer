@@ -372,7 +372,7 @@ namespace {
 bool release_route(void* mode,std::string& error){
     if(!image||GetCurrentThreadId()!=thread||ui_mode!=3||!mode||mode!=ui_owner){error="release fixture actual active native Lobby Mode/thread differs";return false;}
     class Memory final:public initial_release::Memory {
-        placement_ui_probe::ProcessMemory native_;
+        native_memory::ProcessMemory native_;
         bool copy(uintptr_t p,void* out,size_t n,std::string& e)override{return native_.copy(p,out,n,e);}
     } memory;
     if(!framework_host||!framework_command_token||!framework_routes.code_verify){error="release fixture Framework Mode observer is not registered";return false;}

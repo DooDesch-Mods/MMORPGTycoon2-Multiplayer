@@ -31,7 +31,7 @@ bool root_once(Memory& m,const std::string& sha,const std::string& origin,bool h
             return fail(e,"Subscriber append production Session/Client slot differs");
     }else{
         const auto& cfg=Config::instance();
-        if(!cfg.local_test||cfg.is_host||cfg.peer_id<2||cfg.peer_id>4)return fail(e,"Subscriber append requires owned Client2..4");
+        if(!mt2mp::lab::unlocked()||cfg.is_host||cfg.peer_id<2||cfg.peer_id>4)return fail(e,"Subscriber append requires owned Client2..4");
     }
     std::string actual;
     if(!game::native::read_resolver_receipt(out.image,out.thread,actual,e))return false;

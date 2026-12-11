@@ -13,10 +13,10 @@
 #include "live_host_state/memory_query_timing.h"
 #include "developer_staff/action_native.h"
 #include "tutorial_replication/native.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/core/hash.h"
-#include "tutorial_startingpoint_fixture/queued_project_admission.h"
+#include "general_project_admission.h"
 #include "mt2mp/core/logger.h"
 #include <windows.h>
 #include <bcrypt.h>
@@ -36,7 +36,7 @@ struct Operation {a::Context context;a::Binding binding;a::Request request;a::Ev
 struct Replay {std::string id;a::Context context;a::Binding binding;p::Intent intent;uintptr_t source=0,lounge=0,software=0;uint32_t entered=0;std::string cause;const a::Request* ordered_request=nullptr;bool natural=false;};
 struct Runtime {
     DWORD thread=GetCurrentThreadId();uintptr_t image=0;bool ready=false;
-    placement_ui_probe::ProcessMemory memory;std::optional<Pending> pending;std::optional<Replay> replay;
+    native_memory::ProcessMemory memory;std::optional<Pending> pending;std::optional<Replay> replay;
     std::map<std::string,Operation> operations;std::map<std::string,Pending> presentations;uint64_t captures=0,submitted=0,rejected=0,natural_attempted=0,natural_confirmed=0;std::string cause,natural_failure;
 };
 std::atomic<Runtime*> published{nullptr};
@@ -271,7 +271,7 @@ bool observe_pending_ui(const a::Context& c,const a::Binding& b,const p::Intent&
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!r->pending||r->replay)
         return fail(e,"General project queued UI observation requires its ready Mainthread and retained intent");
     const auto& pending=*r->pending;
-    if(!tutorial_startingpoint_fixture::queued_project_admission(true,previous_captures,r->captures,
+    if(!general_project_admission::queued_project_admission(true,previous_captures,r->captures,
         pending.context,pending.binding,pending.intent,pending.id,c,b,intent,e))return false;
     a::Context current;a::Binding binding;
     if(!a::selected_session().current(current,e)||current!=c||

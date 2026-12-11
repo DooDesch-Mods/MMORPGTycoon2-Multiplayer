@@ -1,7 +1,7 @@
 bool rules_feature_events_observe(nlohmann::json& out,std::string& e){
     out={{"read_only",true},{"execution_ack",false},{"event_dispatched",false},{"features_ordered_eligible",false}};
     auto* r=published.load(std::memory_order_acquire);
-    if(!r||!r->ready||!Config::instance().local_test||GetCurrentThreadId()!=r->thread)return fail(e,"Feature event observation requires owned ready local-test Mainthread");
+    if(!r||!r->ready||!mt2mp::lab::unlocked()||GetCurrentThreadId()!=r->thread)return fail(e,"Feature event observation requires owned ready local-test Mainthread");
     bool inside=false;if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"Feature event observation requires actual original Go":e);
     const auto controller=typed_action_runtime::controller_status();
     if(r->replay||r->pending||policy_pending()||rules_pending()||intervention_pending()||control_input::runtime::pending()||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true))return fail(e,"Feature event observation requires idle unlocked owners");

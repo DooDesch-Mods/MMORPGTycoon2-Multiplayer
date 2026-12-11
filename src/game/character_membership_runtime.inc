@@ -6,7 +6,7 @@ Confirm original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0
 bool installed=false,ready=false,fault=false,executing=false;std::string cause,last_action;
 struct Pending {a::Binding binding;std::string snapshot;a::CharacterMembershipIntent intent;uintptr_t view=0;};
 struct Operation {a::Binding binding;a::Request request;Sample before,after;a::Evidence evidence;
-    remove_diagnostics::CharacterBossRetirement bosses;bool attempted=false,returned=false,seed_attempted=false,confirmed=false,retired=false;
+    world_targets::CharacterBossRetirement bosses;bool attempted=false,returned=false,seed_attempted=false,confirmed=false,retired=false;
     character_membership_npc_completion::Receipt npc_completion;
     uint32_t calls=0;int32_t ordinal=-1;uintptr_t initiating_view=0;std::string cause;};
 std::optional<Pending> pending;std::map<std::string,Operation> operations;std::map<std::string,uintptr_t> local_views;
@@ -156,8 +156,8 @@ bool retire_native_users(Memory& memory,const a::Binding& binding,const a::Reque
 }
 }
 bool capture_variant(void* receiver,void* record,bool& handled,std::string& error){
-    handled=false;if(!net::session_wire::connected())return true;Memory memory;a::ui_diagnostic::Api api;bool label=false;
-    if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    handled=false;if(!net::session_wire::connected())return true;Memory memory;a::ui_native_call::Api api;bool label=false;
+    if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     if(!command_token_label::read(memory,record,"SetVariant",label,error))return false;if(!label)return true;
     bool is_new=false;if(!new_token(memory,uintptr_t(record),is_new,error))return false;if(!is_new)return true;
     handled=true;const bool accepted=queue(uintptr_t(receiver),a::CharacterMembershipCommand::CreateVariant,error);if(!accepted)reject(error);return accepted;
@@ -210,12 +210,12 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(selected==op.before.definitions.definitions.end())return unknown("Character membership original selected definition witness absent");
     if(intent.command==a::CharacterMembershipCommand::Destroy){std::vector<std::pair<uintptr_t,uint64_t>> bosses;
         for(const auto& user:op.before.affected)if(user.family==member::Family::Boss)bosses.emplace_back(user.object,user.uid);
-        if(!remove_diagnostics::prepare_character_boss_retirement(binding,request,bosses,op.bosses,error))return unknown(error);}
+        if(!world_targets::prepare_character_boss_retirement(binding,request,bosses,op.bosses,error))return unknown(error);}
     executing=true;op.attempted=true;++op.calls;
     const auto seh=intent.command==a::CharacterMembershipCommand::CreateVariant?create_original(op.before.selected,intent.name,op.ordinal):destroy_original(selected->owning_collection,op.before.selected);
     executing=false;if(seh)return unknown("Character original membership transaction SEH="+std::to_string(seh));op.returned=true;
     if(intent.command==a::CharacterMembershipCommand::Destroy&&(!complete_npcs(memory,op.before,op.npc_completion,error)||!retire_native_users(memory,binding,request,op.before,error)||
-       !remove_diagnostics::confirm_character_boss_retirement(binding,request,op.bosses,error)))return unknown(error);
+       !world_targets::confirm_character_boss_retirement(binding,request,op.bosses,error)))return unknown(error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error,&op.before,&request)||!a::character_membership_transition(intent,op.before.value,op.after.value))
         return unknown(error.empty()?"Character original CreateVariant/Destroy complete readback differs":error);
     if(intent.command==a::CharacterMembershipCommand::CreateVariant){

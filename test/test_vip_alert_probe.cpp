@@ -7,7 +7,7 @@ namespace probe=mt2mp::game::scenario_vip_authority::alert_probe;
 constexpr uintptr_t image=0x140000000,mode=0x10000,fixture_state=0x20000,hud=0x30000,manager=0x40000,
     window=0x50000,list=0x60000,selector=0x70000,alert=0x80000,log_owner=0x90000,
     scenario=0xa0000,subscriber=0xb0000,toon=0xc0000;
-struct Memory:placement_ui_probe::Memory {
+struct Memory:native_memory::Memory {
     std::map<uintptr_t,unsigned char> bytes;uintptr_t unreadable=0,drift=0;unsigned drift_reads=0;
     template<class T>void put(uintptr_t p,size_t offset,T value){const auto* data=reinterpret_cast<const unsigned char*>(&value);
         for(size_t i=0;i<sizeof value;++i)bytes[p+offset+i]=data[i];}

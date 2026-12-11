@@ -1,6 +1,6 @@
 namespace dungeon_sound {
 namespace {
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 Command original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0;bool installed=false,ready=false,fault=false,replaying=false;
 uintptr_t replay_receiver=0;uint32_t original_calls=0;int32_t replay_atmosphere=-1;bool preparing=false;std::string cause,last_action;
 constexpr npc_quest_list_ui_codes::Code ui_code{0x6dc410,215,"e3c5af3a1c3617dc9945d4a323306c4b6290580daa4b0af240e584fdd947ee3b",
@@ -52,8 +52,8 @@ bool replay_record_equals(const void* record,const char*){
 }
 bool entry(void* receiver,void* record)try{
     if(!original){fault=true;return reject("Dungeon sound original unavailable");}if(!net::session_wire::connected())return original(receiver,record);
-    Memory memory;std::string error;a::ui_diagnostic::Api api;bool relevant=false;
-    if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
+    Memory memory;std::string error;a::ui_native_call::Api api;bool relevant=false;
+    if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
     if(!command_token_label::read(memory,record,"SetAtmos",relevant,error)){fault=true;return reject(error);}if(!relevant)return original(receiver,record);
     int32_t atmosphere=-1;if(!record_value(memory,record,atmosphere,error))return reject(error);
     // SelectRow sends a synchronous SetAtmos message. Preparing the local selection consumes that callback before its gameplay effect.
@@ -61,7 +61,7 @@ bool entry(void* receiver,void* record)try{
     const auto controller=typed_action_runtime::controller_status();a::Binding binding;const auto snapshot=net::current_snapshot_id();
     if(!ready||fault||pending||building_status::pending_ui()||dungeon_gizmo::pending_ui()||dungeon_palette::pending_ui()||quest_list::pending_ui()||character_rename::pending_ui()||ability_edit::pending_ui()||costume_edit::pending_ui()||dungeon_config::pending_ui()||dungeon_light::pending_ui()||GetCurrentThreadId()!=state.thread||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||!code(memory,error)||!typed_action_runtime::network_binding(snapshot,binding,error))return reject(error.empty()?"Dungeon sound capture requires idle bound Mainthread Controller":error);
     uintptr_t outer=0,owner=0,grid=0,exterior=0;uint64_t uid=0;a::DungeonSoundIntent intent;intent.atmosphere=atmosphere;
-    if(!window(memory,outer,owner,grid,error)||outer!=uintptr_t(receiver)||!owner||!field(memory,owner,0x6f8,exterior,error)||!field(memory,exterior,0x18,uid,error)||!remove_diagnostics::resolve_current_building_key(snapshot,exterior,uid,intent.key,error))return reject(error.empty()?"Dungeon sound captured actual owner differs":error);
+    if(!window(memory,outer,owner,grid,error)||outer!=uintptr_t(receiver)||!owner||!field(memory,owner,0x6f8,exterior,error)||!field(memory,exterior,0x18,uid,error)||!world_targets::resolve_current_building_key(snapshot,exterior,uid,intent.key,error))return reject(error.empty()?"Dungeon sound captured actual owner differs":error);
     Sample before;if(!sample(memory,binding,snapshot,intent,before,error)||before.dungeon.dungeon.local.dungeon!=owner)return reject(error.empty()?"Dungeon sound captured owner differs":error);
     intent.before=before.value.atmosphere;pending=Pending{binding,snapshot,intent};++captures;return true;
 }catch(const std::exception& exception){fault=true;return reject(std::string("Dungeon sound capture boundary: ")+exception.what());}catch(...){fault=true;return reject("Dungeon sound capture non-standard exception");}
@@ -116,9 +116,9 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     const auto desired_rng=authority?authority->dungeon_sound_before.dungeon.global_random:before.value.dungeon.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon sound Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.dungeon.global_random!=desired_rng)return unknown(error.empty()?"Dungeon sound Host RNG readback differs":error);
     op.evidence.before=op.before.dungeon.dungeon.money;op.evidence.dungeon_sound_before=op.before.value;
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window command_window;command_window.window=outer;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
+    a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
     const auto command_text=std::string("SetAtmos ")+std::to_string(intent.atmosphere);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label=command_text.c_str();api.label_equals=&replay_record_equals;
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;replay_atmosphere=intent.atmosphere;original_calls=0;const bool returned=a::ui_diagnostic::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;replay_atmosphere=-1;
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;replay_atmosphere=intent.atmosphere;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;replay_atmosphere=-1;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed||fault)return unknown(error.empty()?(cause.empty()?"Dungeon sound original transaction lacks exact once/cleanup receipt":cause):error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||(!a::dungeon_sound_transition(intent,op.before.value,op.after.value)||op.before.dungeon.dungeon.money!=op.after.dungeon.dungeon.money))return unknown(error.empty()?"Dungeon sound original effect/owner/census/ledger/Undo differs":error);
     op.evidence.after=op.after.dungeon.dungeon.money;op.evidence.dungeon_sound_after=op.after.value;if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon sound Client original result differs from Host");}

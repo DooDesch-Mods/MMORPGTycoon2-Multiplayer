@@ -123,7 +123,7 @@ bool buildings(Memory& memory,Local& local,std::map<std::string,json>& values,st
             uintptr_t actual=0,object_shard=0,object_region=0;
             if(!at(object,0x18,row.uid,error)||!find(memory,row.uid,actual,error)||!at(object,0x170,object_shard,error)||!at(object,0x178,object_region,error))return false;
             if(actual!=object||object_shard!=shard||object_region!=region)return fail(error,"Dungeon Building contained full UID/reciprocal owner differs");
-            if(!remove_diagnostics::resolve_current_building_key(local.snapshot,object,row.uid,row.key,error)||!building_value(memory,object,row.saved,error))return false;
+            if(!world_targets::resolve_current_building_key(local.snapshot,object,row.uid,row.key,error)||!building_value(memory,object,row.saved,error))return false;
             if(row.saved.uid!=row.uid||row.saved.root!=shard||!names.emplace(row.uid,row.key).second)return fail(error,"Dungeon Building contained canonical/full UID owner repeats or differs");
             local.buildings.push_back(std::move(row));
         }
@@ -159,10 +159,10 @@ bool services(Memory& memory,Local& local,std::map<std::string,std::string>& has
     const auto registered=[&](uint64_t uid,uintptr_t& p,std::string& cause){return find(memory,uid,p,cause);};
     const auto destination=[&](uintptr_t p,std::string& key,std::string& cause){uint64_t uid=0;
         if(!field(memory,p,0x18,uid,cause))return false;
-        return remove_diagnostics::resolve_current_building_key(local.snapshot,p,uid,key,cause);};
+        return world_targets::resolve_current_building_key(local.snapshot,p,uid,key,cause);};
     std::vector<BuildingOwner> owners=local.buildings;std::set<uint64_t> seen;
     for(const auto& row:owners)seen.insert(row.uid);
-    json bindings;if(!remove_diagnostics::bindings(bindings,error))return false;
+    json bindings;if(!world_targets::bindings(bindings,error))return false;
     for(const auto& binding:bindings.at("bindings")){
         if(binding.at("revoked").get<bool>())continue;
         if(binding.at("unknown").get<bool>()||binding.at("snapshot_id")!=local.snapshot)return fail(error,"Dungeon Building complete Service registry unknown or foreign");

@@ -22,7 +22,7 @@ Fence fence;
 mt2mp::game::building_mixed_identity::opened_file::CurrentWorld world;
 float scale=0;unsigned refresh_calls=0;
 }
-namespace placement_ui_probe {
+namespace native_memory {
 bool ProcessMemory::copy(uintptr_t address,void* out,size_t size,std::string&){std::memcpy(out,reinterpret_cast<const void*>(address),size);return true;}
 }
 namespace mt2mp::game::native_open_runtime {bool read_current_world(building_mixed_identity::opened_file::CurrentWorld& out,std::string&){out=fixture::world;return true;}}

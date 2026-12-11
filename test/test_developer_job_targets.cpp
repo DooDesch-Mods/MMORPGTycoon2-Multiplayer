@@ -6,7 +6,7 @@
 using namespace mt2mp::game;
 namespace {
 std::map<uintptr_t, unsigned char> bytes;
-remove_diagnostics::LocalTarget bound;
+world_targets::LocalTarget bound;
 std::string resolver_error;
 bool change_second = false;
 bool reject_cached_read = false, change_weak_second = false;
@@ -38,7 +38,7 @@ void check(bool value, const char* name) {
     if (!value) { ++failures; std::cerr << "FAIL " << name << '\n'; }
 }
 }
-namespace mt2mp::game::remove_diagnostics {
+namespace mt2mp::game::world_targets {
 bool resolve_local_target(uintptr_t, uintptr_t, LocalTarget& out, std::string& error) {
     ++resolves;
     if (!resolver_error.empty()) { error = resolver_error; return false; }

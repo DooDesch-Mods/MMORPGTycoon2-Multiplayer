@@ -21,7 +21,7 @@ mt2mp::game::building_mixed_identity::opened_file::CurrentWorld world;
 float scale=0;bool world_ok=true,clock_ok=true;uintptr_t unreadable=0,singleton=0,method=image+0x4fe550;
 unsigned reads=0,logs=0;
 }
-namespace placement_ui_probe {
+namespace native_memory {
 bool ProcessMemory::copy(uintptr_t address,void* out,size_t size,std::string& error){
     ++fixture::reads;
     if(address==fixture::unreadable){error="actual memory read failed";return false;}
@@ -42,7 +42,7 @@ struct Runtime {
     scenario_vip_authority::Receipt vip_last,vip_failure;uint64_t vip_suppressed=0;
 };
 std::atomic<Runtime*> published_runtime=nullptr;
-placement_ui_probe::ProcessMemory weapon_memory;
+native_memory::ProcessMemory weapon_memory;
 uintptr_t weapon_image=fixture::image;
 bool original_go_admission(bool& inside,std::string& e){inside=false;e.clear();return true;}
 #include "scenario_vip_authority/runtime.inc"

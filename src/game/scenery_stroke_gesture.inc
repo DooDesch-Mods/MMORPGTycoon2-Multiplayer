@@ -23,7 +23,7 @@ bool gesture_uuid(const std::string& value){
     return true;
 }
 bool gesture_current(Runtime& r,GestureJob& job,std::string& e){
-    if(GetCurrentThreadId()!=r.thread||!Config::instance().local_test||!r.ready||!installed||!net::session_wire::connected())return q::fail(e,"Scenery gesture requires owned ready Mainthread session");
+    if(GetCurrentThreadId()!=r.thread||!mt2mp::lab::unlocked()||!r.ready||!installed||!net::session_wire::connected())return q::fail(e,"Scenery gesture requires owned ready Mainthread session");
     action::Binding binding;host::WorldState current;uintptr_t cursor=0,receiver=0,default_receiver=0;
     if(net::current_snapshot_id()!=job.snapshot)return q::fail(e,"Scenery gesture shared Snapshot changed");
     if(!current_capture(job.context,job.snapshot,job.binding,e))return false;
@@ -88,7 +88,7 @@ bool execute_native_gesture(const json& args,json& out,std::string& e){
     out=json::object();GestureJob* retained=nullptr;
     try{
         auto* r=published.load(std::memory_order_acquire);
-        if(!r||!Config::instance().local_test||!r->ready||!installed||GetCurrentThreadId()!=r->thread||capture||queued)
+        if(!r||!mt2mp::lab::unlocked()||!r->ready||!installed||GetCurrentThreadId()!=r->thread||capture||queued)
             return q::fail(e,"Scenery gesture requires owned ready idle Mainthread capture");
         if(!input_admission(e))return false;
         const std::set<std::string> fields{"token","snapshot_uuid","expected_world_epoch","expected_generation","kind","region_id","points"};

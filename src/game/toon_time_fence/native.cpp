@@ -1,6 +1,6 @@
 #include "native.h"
 #include "gate_relocation.h"
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/hash.h"
 #include <Windows.h>
 #include "mt2mp/hooks/minhook_backend.h"
@@ -31,7 +31,7 @@ using Update=void(*)(uintptr_t,float);
 uintptr_t image=0;
 Update original_update=nullptr;
 Callbacks callbacks;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 std::atomic<bool> ready=false;
 std::mutex installation;
 std::array<unsigned char,16> installed{};

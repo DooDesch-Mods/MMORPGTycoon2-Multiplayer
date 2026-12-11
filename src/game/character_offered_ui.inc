@@ -48,10 +48,10 @@ bool edit_open(UiJob& job,std::string& error){
     if(selected==before.selected&&shown==1){job.result["original_character_already_selected"]=true;return true;}
     if(!menu.collection_shown&&!execute_menu(job,before,intent,error))return false;
     if(!offered_card(memory,job.arguments,card,error))return false;
-    a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     api.command=reinterpret_cast<Command>(state.image+0x6882a0);api.destroy_label="clicked";
-    a::ui_diagnostic::Window control;control.window=card.card;a::ui_diagnostic::Receipt receipt;job.attempted=true;
-    if(!a::ui_diagnostic::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed||
+    a::ui_native_call::Window control;control.window=card.card;a::ui_native_call::Receipt receipt;job.attempted=true;
+    if(!a::ui_native_call::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed||
        !window(memory,before.selected,view,editor,outer,error)||
        !sample(memory,job.binding,job.context.snapshot_uuid,intent,after,error)||!same_local(before,after)||before.value!=after.value)
         return fail(error,error.empty()?"Character original card open lacks its complete unchanged gameplay/RNG proof":error);
@@ -150,7 +150,7 @@ bool native_edit_submitted(const std::string& token,const std::string& uuid,std:
     return diagnostic_submitted(token,uuid,error);
 }
 bool native_edit_read(const json& args,json& result,std::string& error)try{
-    if(!args.is_object()||args.size()!=1||!args.contains("token")||!args.at("token").is_string()||!Config::instance().local_test||GetCurrentThreadId()!=state.thread)
+    if(!args.is_object()||args.size()!=1||!args.contains("token")||!args.at("token").is_string()||!mt2mp::lab::unlocked()||GetCurrentThreadId()!=state.thread)
         return fail(error,"Character offered input read requires one retained token on owned Mainthread");
     const auto found=ui_jobs.find(args.at("token").get<std::string>());
     if(found==ui_jobs.end()||!found->second.executor)return fail(error,"Character offered input token is not retained");
@@ -198,7 +198,7 @@ bool native_edit_ui(const json& args,json& result,std::string& error)try{
             return fail(error,"Costume offered category text is invalid");
     }
     const auto controller=typed_action_runtime::controller_status();
-    if(!Config::instance().local_test||!ready||fault||GetCurrentThreadId()!=state.thread||!net::session_wire::connected()||!ordered_mode()||
+    if(!mt2mp::lab::unlocked()||!ready||fault||GetCurrentThreadId()!=state.thread||!net::session_wire::connected()||!ordered_mode()||
        pending_ui()||costume_edit::pending_ui()||ability_edit::pending_ui()||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true))
         return fail(error,"Character offered UI requires idle owned ordered Mainthread");
     UiJob job;job.arguments=args;job.executor=&execute_edit_ui;

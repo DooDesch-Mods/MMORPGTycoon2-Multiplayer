@@ -368,7 +368,7 @@ json status(){
         {"monsters_before",op.evidence.zone_before.monsters},{"monsters_after",op.evidence.zone_after.monsters},
         {"content_before",op.evidence.zone_before.content_sha256},{"content_after",op.evidence.zone_after.content_sha256},{"cause",op.cause}};
     json receipt=nullptr;const Operation* latest=nullptr;
-    if(Config::instance().local_test)for(const auto& [id,op]:state.operations){(void)id;
+    if(mt2mp::lab::unlocked())for(const auto& [id,op]:state.operations){(void)id;
         if(op.ordered&&op.confirmed&&(!latest||op.request.host_revision>latest->request.host_revision))latest=&op;}
     if(latest){receipt=operations.at(latest->request.action_uuid);receipt["action_uuid"]=latest->request.action_uuid;
         receipt["ledger_before"]=a::management_ledger_observation(latest->evidence.before);

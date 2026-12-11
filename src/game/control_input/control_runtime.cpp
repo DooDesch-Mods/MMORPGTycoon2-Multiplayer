@@ -33,7 +33,7 @@ struct Runtime {
     DWORD thread=GetCurrentThreadId();uintptr_t image{};bool install_attempted{},ready{},bound{},suspended{},locked{},presenting{},replay{};
     a::Context context;a::Binding binding;uint64_t epoch{},frame{},local_sequence{},local_jump{},last_input_sent{};
     uintptr_t presented_actor{};Leases leases;ReplicaState last_frame;
-    ::placement_ui_probe::ProcessMemory memory;std::deque<Queued> queue;std::optional<Queued> after_release;std::optional<intervention::Control> sample;
+    ::native_memory::ProcessMemory memory;std::deque<Queued> queue;std::optional<Queued> after_release;std::optional<intervention::Control> sample;
     std::map<std::string,OperationReceipt> receipts;std::string cause;
     std::array<Route,9> routes;
 };

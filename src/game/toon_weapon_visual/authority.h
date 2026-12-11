@@ -5,11 +5,11 @@
 namespace mt2mp::game::toon_weapon_visual {
 struct ToonOwner {int32_t id=-1;uintptr_t subscriber=0,toon=0;};
 inline bool visual_fail(std::string& error,const char* cause){error=cause;return false;}
-template<class T>bool visual_read(placement_ui_probe::Memory& memory,uintptr_t base,size_t offset,T& out,std::string& error){
+template<class T>bool visual_read(native_memory::Memory& memory,uintptr_t base,size_t offset,T& out,std::string& error){
     if(!base||base>UINTPTR_MAX-offset||base+offset>UINTPTR_MAX-sizeof out)return visual_fail(error,"Weapon authority address bounds differ");
     return memory.copy(base+offset,&out,sizeof out,error);
 }
-inline bool toon_census(placement_ui_probe::Memory& memory,uintptr_t image,std::vector<ToonOwner>& out,std::string& error){
+inline bool toon_census(native_memory::Memory& memory,uintptr_t image,std::vector<ToonOwner>& out,std::string& error){
     out.clear();uintptr_t manager=0,ap=0,data=0;int32_t count=0,capacity=0;
     if(!visual_read(memory,image,0x13eb690,manager,error)||!visual_read(memory,manager,0,ap,error)||
        !visual_read(memory,manager,0x40,data,error)||!visual_read(memory,manager,0x48,count,error)||!visual_read(memory,manager,0x4c,capacity,error))return false;
@@ -28,7 +28,7 @@ inline bool toon_census(placement_ui_probe::Memory& memory,uintptr_t image,std::
     }
     return true;
 }
-inline bool authoritative_tuple(placement_ui_probe::Memory& memory,const ToonOwner& owner,
+inline bool authoritative_tuple(native_memory::Memory& memory,const ToonOwner& owner,
     const live_host_state::day::economy::State& state,std::string& error){
     const mt2mp::subscriber_quest_state::Toon* target=nullptr;
     for(const auto& row:state.subscribers)if(row.serialized_id==owner.id){

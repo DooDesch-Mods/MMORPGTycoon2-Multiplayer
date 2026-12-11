@@ -18,8 +18,8 @@ bool read_subscriber_animation(int32_t id,nlohmann::json& out,std::string& error
                !read(actor,0x40,skeleton,cause)||skeleton!=plan.skeleton){if(cause.empty())cause="Animation CharacterActor/Actor/skeleton owner changed";return false;}
             return true;};
         struct Strings:mt2mp::npc_census::Memory {
-            placement_ui_probe::Memory& memory;
-            explicit Strings(placement_ui_probe::Memory& value):memory(value){}
+            native_memory::Memory& memory;
+            explicit Strings(native_memory::Memory& value):memory(value){}
             bool copy(uintptr_t address,void* target,size_t size,std::string& cause)override{return memory.copy(address,target,size,cause);}
         } strings(weapon_memory);
         auto name=[&](uintptr_t definition,std::string& value,std::string& cause){

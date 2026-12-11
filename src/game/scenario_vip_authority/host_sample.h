@@ -1,18 +1,18 @@
 #pragma once
 #include "host_transitions.h"
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "../npc_census.h"
 #include <set>
 
 namespace mt2mp::game::scenario_vip_authority::host_read {
-template<class T>bool at(placement_ui_probe::Memory& memory,uintptr_t p,size_t offset,T& value,std::string& e){
+template<class T>bool at(native_memory::Memory& memory,uintptr_t p,size_t offset,T& value,std::string& e){
     if(!p||p>UINTPTR_MAX-offset||p+offset>UINTPTR_MAX-sizeof value)return wire::fail(e,"VIP Host read extent invalid");
     return memory.copy(p+offset,&value,sizeof value,e);
 }
-inline bool type(placement_ui_probe::Memory& memory,uintptr_t image,uintptr_t p,uintptr_t rva,std::string& e){
+inline bool type(native_memory::Memory& memory,uintptr_t image,uintptr_t p,uintptr_t rva,std::string& e){
     uintptr_t ap=0;return at(memory,p,0,ap,e)&&(ap==image+rva||wire::fail(e,"VIP Host native class differs"));
 }
-inline bool scenarios(placement_ui_probe::Memory& memory,uintptr_t image,uintptr_t state,std::vector<uintptr_t>& out,std::string& e){
+inline bool scenarios(native_memory::Memory& memory,uintptr_t image,uintptr_t state,std::vector<uintptr_t>& out,std::string& e){
     out.clear();uintptr_t log=0,singleton=0,data=0;int32_t count=0,capacity=0;
     if(!at(memory,state,0x1e8,log,e)||!at(memory,image,0x13eb330,singleton,e))return false;
     if(log!=singleton)return wire::fail(e,"VIP Host current ScenarioLog differs");
@@ -29,7 +29,7 @@ inline bool scenarios(placement_ui_probe::Memory& memory,uintptr_t image,uintptr
     }
     return true;
 }
-inline bool sample(placement_ui_probe::Memory& memory,uintptr_t image,uintptr_t receiver,HostSample& out,std::string& e){
+inline bool sample(native_memory::Memory& memory,uintptr_t image,uintptr_t receiver,HostSample& out,std::string& e){
     out={};out.scenario=receiver;uint8_t arrived=0,shown=0;uintptr_t method=0;
     if(!type(memory,image,receiver,0x1737230,e)||!at(memory,image+0x1737230,0xa0,method,e))return false;
     if(method!=image+0x4fe550)return wire::fail(e,"VIP Host virtual Update entry differs");

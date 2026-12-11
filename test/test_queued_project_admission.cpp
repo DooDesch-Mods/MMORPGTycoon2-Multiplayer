@@ -1,10 +1,10 @@
-#include "../src/game/tutorial_startingpoint_fixture/queued_project_admission.h"
+#include "../src/game/general_project_admission.h"
 #include "../src/game/tutorial_startingpoint_fixture/queued_project_expected.h"
 #include <iostream>
 #include <stdexcept>
 int main(){try{
     unsigned checks=0;auto need=[&](bool value,const char* cause){++checks;if(!value)throw std::runtime_error(cause);};
-    using mt2mp::game::tutorial_startingpoint_fixture::queued_project_admission;
+    using mt2mp::game::general_project_admission::queued_project_admission;
     using mt2mp::game::tutorial_startingpoint_fixture::expected_project_intent;
     const std::string id="01234567-89ab-4def-8123-456789abcdef";std::string error;
     auto check=[&](bool present,uint64_t before,uint64_t captures,int context,int binding,int intent,const std::string& uuid){

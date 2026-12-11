@@ -169,7 +169,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(undo){
         if(!building&&!history_graph(*r,op.inverse,false,source,birth.request.duplicate,e))return fail(e);
         for(const auto& [uid,key]:birth.created)
-            if(!remove_diagnostics::retire_undone_building(request.snapshot_uuid,key,uid,e))return fail(e);
+            if(!world_targets::retire_undone_building(request.snapshot_uuid,key,uid,e))return fail(e);
     }
     auto restore_children=[&](Sample& current,std::string& why){
         if(!building||undo)return true;
@@ -208,7 +208,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(!undo&&!history_known(*r,op.after,source,e))return fail(e);
     if(!undo&&!history_graph(*r,op.inverse,true,source,birth.request.duplicate,e))return fail(e);
     if(!undo)for(const auto& [uid,key]:birth.created)
-        if(!remove_diagnostics::restore_redone_building(request.snapshot_uuid,key,uid,e))return fail(e);
+        if(!world_targets::restore_redone_building(request.snapshot_uuid,key,uid,e))return fail(e);
     if(!history_restore(*r,before,selection,filter,camera,source,e,ordered?&request:nullptr)){op.cause=e;return action::Outcome::Unknown;}op.selection_restored=true;
     op.evidence.before=before.money;op.evidence.after=op.after.money;op.evidence.undo_confirmed=true;
     op.evidence.duplicate_before=before.state;op.evidence.duplicate_after=op.after.state;op.evidence.duplicate_cash=cash;

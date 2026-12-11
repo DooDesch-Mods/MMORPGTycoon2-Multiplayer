@@ -41,10 +41,10 @@
 #include "live_host_state/native_port.h"
 #include "live_host_state/economic_fence.h"
 #include "live_host_state/memory_query_timing.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "marketing_authority/readback.h"
-#include "remove_diagnostics.h"
-#include "ui_remove/diagnostic/ui_diagnostic.h"
+#include "world_targets.h"
+#include "ui_remove/native_call/ui_native_call.h"
 #include "region_saved_identity.h"
 #include "dungeon_scene_identity_runtime.h"
 #include "ui_path_runtime.h"
@@ -87,7 +87,7 @@ struct Runtime {
     Ui overview=nullptr,gm_window=nullptr;
     ServicePrice service_price=nullptr;ServiceSync service_sync=nullptr;
     bool service_price_lock_unknown=false;
-    placement_ui_probe::ProcessMemory memory;std::optional<Pending> pending;std::map<std::string,Receipt> operations;
+    native_memory::ProcessMemory memory;std::optional<Pending> pending;std::map<std::string,Receipt> operations;
     uint64_t captures=0,submitted=0,rejected=0;std::string cause,install_cause;
     std::map<std::string,nlohmann::json> gm_ui_proofs,loan_ui_proofs,campaign_ui_proofs,service_ui_proofs;bool gm_ui_locked=false,loan_ui_locked=false,campaign_ui_locked=false,service_ui_locked=false;std::string gm_ui_cause,loan_ui_cause,campaign_ui_cause,service_ui_cause;
     std::array<GmRoute,2> gm_routes{{{0x3b25e0,240,5,"f86ab2a62a2a1d847865c368615aaac3f4dc91e6b9a2d56e5af7e10119474f5e"},{0x3b2020,1344,11,"0397ef2e335dcad72f950a5a5b9701795b1af63e0a37f107a32319bf8a0e6ca8"}}};
@@ -374,7 +374,7 @@ bool gm_fixture_window(Runtime& r,uintptr_t& target,bool visible,std::string& e)
 bool gm_ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
     out={{"read_only",false},{"execution_ack",false},{"ui_attempted",false},{"captured",false},{"unknown",false}};auto* r=published.load(std::memory_order_acquire);std::string token;bool attempted=false;
     try{
-        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!Config::instance().local_test)return fail(e,"GM UI fixture requires owned ready local-test Mainthread");
+        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!mt2mp::lab::unlocked())return fail(e,"GM UI fixture requires owned ready local-test Mainthread");
         bool inside=false;if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"GM UI fixture requires actual original Go scope":e);
         a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||!ordered||Config::instance().is_host!=(c.role==a::Role::Host))return fail(e,e.empty()?"GM UI fixture requires actual ordered role and idle binding":e);
         building_mixed_identity::opened_file::CurrentWorld world;if(!native_open_runtime::read_current_world(world,e)||world.uuid!=c.snapshot_uuid||world.world_epoch!=b.native_epoch||world.generation!=b.native_generation)return fail(e,e.empty()?"GM UI actual Origin/Binding differs":e);

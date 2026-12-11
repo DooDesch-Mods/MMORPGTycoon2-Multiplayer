@@ -87,7 +87,7 @@ bool read_pin(int32_t id, const std::string& origin, Pin& out, std::string& e, i
             return fail(e,"subscriber capture production Session/Host slot differs");
     }else{
         const auto& config = Config::instance();
-        if (!config.local_test || !config.is_host || config.peer_id != 1) return fail(e, "subscriber capture requires actual owned test Host1");
+        if (!mt2mp::lab::unlocked() || !config.is_host || config.peer_id != 1) return fail(e, "subscriber capture requires actual owned test Host1");
     }
     if (!native::read_resolver_receipt(out.image, out.thread, hash, e)) return false;
     if (hash != exe_sha || out.thread != GetCurrentThreadId()) return fail(e, "subscriber capture exact build/mainthread differs");

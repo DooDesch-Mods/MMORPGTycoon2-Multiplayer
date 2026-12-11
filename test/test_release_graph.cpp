@@ -2,7 +2,7 @@
 #include "release_boundary_owner.h"
 #include "release_boundary_frames.h"
 #include "release_reference_reader.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "release_current_owner.h"
 #include "release_demand_owner.h"
 #include <iostream>
@@ -63,7 +63,7 @@ int main(){try{
     }
     {
         namespace references=mt2mp::game::release_references;
-        mt2mp::game::remove_diagnostics::LocalTarget prop;
+        mt2mp::game::world_targets::LocalTarget prop;
         prop.uid=3673;prop.type="Scenery";prop.variant="base";
         prop.snapshot_id="shared-snapshot";prop.world_epoch=2;prop.world_generation=2;
         unsigned modular_calls=0;bool modular_ok=true;const char* family=nullptr;

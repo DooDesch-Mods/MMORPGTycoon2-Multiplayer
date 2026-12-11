@@ -4,7 +4,7 @@
 #include "native_open_runtime.h"
 #include "root_saved_building.h"
 #include "npc_probe.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "npc_quest_target_runtime.h"
 #include "character_actor_party_owners.h"
 #include <Windows.h>
@@ -69,7 +69,7 @@ static bool census_impl(const action_session::Context& context,const action_sess
         return fail(error,"Intervention current Actor native lifetime differs: native_epoch="+std::to_string(world.world_epoch)+" binding_epoch="+std::to_string(binding.native_epoch)+
             " native_generation="+std::to_string(world.generation)+" binding_generation="+std::to_string(binding.native_generation));
     if(include_props){
-    nlohmann::json props;if(!([&]{live_host_state::apply_timing::PageReadScope original_read(live_host_state::apply_timing::PageBoundary::OriginalCall);return remove_diagnostics::identity_bindings(props,error);}()))return false;
+    nlohmann::json props;if(!([&]{live_host_state::apply_timing::PageReadScope original_read(live_host_state::apply_timing::PageBoundary::OriginalCall);return world_targets::identity_bindings(props,error);}()))return false;
     if(props.at("world_epoch").get<uint64_t>()!=binding.native_epoch||props.at("world_generation").get<uint64_t>()!=binding.native_generation||
        world.world_epoch!=binding.native_epoch||world.generation!=binding.native_generation)
         return fail(error,"Intervention current external prop native lifetime differs: session_snapshot="+context.snapshot_uuid+" native_snapshot="+world.uuid+
