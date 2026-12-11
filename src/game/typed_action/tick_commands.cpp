@@ -16,6 +16,15 @@ std::string evidence_difference(const std::vector<CommandEvidence>& expected,con
         " order_required="+std::to_string(expected[i].order)+" sha256_actual="+actual[i].sha256+" sha256_required="+expected[i].sha256;
     return {};
 }
+std::string state_mismatch(uint64_t sender,const Receipt& local,const Receipt& remote){
+    const auto parts=state_digest::difference(local.digest,remote.digest);
+    if(parts.empty())return {};
+    std::string out="State digest differs tick="+std::to_string(local.tick)+" peer="+std::to_string(sender)+" components="+parts;
+    for(size_t i=0;i<state_digest::component_count;++i)
+        if(local.digest.has(i)&&remote.digest.has(i)&&local.digest.values[i]!=remote.digest.values[i])
+            out+=std::string(" ")+state_digest::component_names[i]+"="+state_digest::hex(local.digest.values[i])+"/"+state_digest::hex(remote.digest.values[i]);
+    return out;
+}
 struct Busy {bool& value;explicit Busy(bool& b):value(b){value=true;}~Busy(){value=false;}};
 std::string detail(const std::string& phase,const std::string& cause){return phase+": "+(cause.empty()?"callback returned failure without a cause":cause);}
 }
@@ -107,6 +116,8 @@ void Queue::retire(){
             state_.evidence_tick=first.receipt->tick;state_.evidence_order=first.receipt->command_evidence.back().order;
             state_.evidence_ack_mask=first.acknowledgements;
         }
+        // A Host retires a tick only after every peer's digest passed the comparison.
+        if(config_.context.role==Role::Host&&first.receipt->digest.present)state_.digest_agreed_tick=first.receipt->tick;
         // Keep command completion independently of empty simulation ticks and later UI input.
         // Host retirement requires every peer ACK; Clients retain their authenticated batch completion.
         for(const auto& command:first.batch.commands)if(const auto* request=std::get_if<Request>(&command.input.command)){
@@ -204,6 +215,14 @@ bool Queue::consume(uint64_t tick,const Current& current,const Execute& execute,
         if(outcome!=Outcome::Confirmed||state_.locked)return failed(outcome,phase,state_.locked?state_.cause:error);
         phase="completed tick world admission";error.clear();
         if(!current(error)||state_.locked)return failed(Outcome::Unknown,phase,state_.locked?state_.cause:error);
+        if(config_.observe){
+            phase="tick state digest";
+            receipt.digest=config_.observe();state_.digest=receipt.digest;state_.digest_tick=tick;
+            for(size_t peer=1;peer<slot->peer_receipts.size();++peer)if(slot->peer_receipts[peer]){
+                const auto mismatch=state_mismatch(peer,receipt,*slot->peer_receipts[peer]);
+                if(!mismatch.empty()){state_.digest_mismatch=mismatch;return failed(Outcome::Unknown,phase,mismatch);}
+            }
+        }
     }catch(const std::exception& e){return failed(Outcome::Unknown,phase,e.what());}
     catch(...){return failed(Outcome::Unknown,phase,"unknown native callback exception");}
     receipt.outcome=Outcome::Confirmed;receipt.tick_completed=true;slot->receipt=receipt;out=receipt;state_.completed_order=receipt.last_order;
@@ -228,6 +247,12 @@ bool Queue::acknowledge(uint64_t sender,const Receipt& receipt,std::string& caus
         ++evidence_index;
     }
     if(evidence_index!=receipt.command_evidence.size())return reject("Peer canonical command evidence has unrelated entries",cause,true);
+    // Receipts of one peer arrive in tick order, so the first mismatch is the first divergent tick.
+    // It comes before the command evidence because it names the part of the world that differs.
+    if(slot->receipt&&slot->receipt->tick_completed){
+        const auto mismatch=state_mismatch(sender,*slot->receipt,receipt);
+        if(!mismatch.empty()){state_.digest_mismatch=mismatch;return reject(mismatch,cause,true);}
+    }
     if(slot->receipt&&slot->receipt->tick_completed&&slot->receipt->command_evidence!=receipt.command_evidence)
         return reject("Peer canonical command evidence differs peer="+std::to_string(sender)+" tick="+std::to_string(receipt.tick)+evidence_difference(slot->receipt->command_evidence,receipt.command_evidence),cause,true);
     slot->peer_receipts[sender]=receipt;slot->acknowledgements|=bit(sender);retire();cause.clear();return true;
@@ -294,8 +319,9 @@ bool Queue::can_retire_recovery(uint64_t completed_tick)const{
            !r.cause.empty()||!r.command_evidence.empty())return false;
         for(size_t peer=1;peer<slot.peer_receipts.size();++peer){
             if(peer==c.local_peer){if(slot.peer_receipts[peer])return false;continue;}
-            if(bool(slot.peer_receipts[peer])!=bool(slot.acknowledgements&bit(peer))||
-               (slot.peer_receipts[peer]&&*slot.peer_receipts[peer]!=r))return false;
+            if(bool(slot.peer_receipts[peer])!=bool(slot.acknowledgements&bit(peer)))return false;
+            // Digests were compared on arrival; a peer may have read fewer components.
+            if(slot.peer_receipts[peer]){auto remote=*slot.peer_receipts[peer];remote.digest=r.digest;if(remote!=r)return false;}
         }
         previous=b.tick;
     }

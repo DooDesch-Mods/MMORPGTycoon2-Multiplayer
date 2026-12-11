@@ -8,6 +8,9 @@
 #include "tick_wire.h"
 #include "snapshot_barrier.h"
 #include "periodic_requests.h"
+#ifdef MT2MP_FRAMEWORK_PLUGIN
+#include "../state_digest_native.h"
+#endif
 #include <set>
 #include <cstring>
 
@@ -73,7 +76,11 @@ public:
         std::copy(std::begin(bootstrap.initial_witness_sha256),std::end(bootstrap.initial_witness_sha256),witness_.begin());
         Context actual;
         if(!session_.current(actual,error)||actual!=context_)return reject("Ordered loaded Session differs: "+error,error);
-        if(!controller_.start_ordered(config,[this](const Input& input,std::string& cause){
+        auto observed=config;
+#ifdef MT2MP_FRAMEWORK_PLUGIN
+        if(!observed.observe)observed.observe=&game::state_digest_native::read;
+#endif
+        if(!controller_.start_ordered(observed,[this](const Input& input,std::string& cause){
             std::vector<uint8_t> bytes;return wire::encode({context_.peer_mask,input},bytes,cause);
         },[this](Queue& queue,const Assigned& command,std::string& cause){
             if(!executor_||!borrowed_) {cause="Ordered executor lacks its borrowed Framework boundary";return Outcome::RejectedNoEffect;}
