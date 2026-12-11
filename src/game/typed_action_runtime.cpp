@@ -30,6 +30,8 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "toon_weapon_visual/authority.h"
 #include "toon_weapon_visual/probe.h"
 #include "toon_time_fence/native.h"
+#include "ordered_force_update.h"
+#include "initial_release/release_bytes.h"
 #include "snapshot_save_subscriber_motion.h"
 #include "toon_weapon_visual/animation_observation.h"
 #include "npc_quest_records.h"
@@ -2285,6 +2287,19 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
         }
         toon_time_fence::camera_gate::Step scope(uintptr_t(world.map)+0x1c0);
         if(!scope.admitted()){cause="Toon camera gate nested step rejected";return action::Outcome::RejectedNoEffect;}
+        uintptr_t image=0;uint32_t game_thread=0;std::string sha;volatile uint8_t* flag=nullptr;
+        const auto read_pointer=[](uintptr_t address,uintptr_t& value,std::string& error){
+            SIZE_T copied=0;
+            if(ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(address),&value,sizeof value,&copied)&&copied==sizeof value)return true;
+            error="Ordered force-update pointer read failed Win32="+std::to_string(GetLastError());return false;
+        };
+        if(!native::read_resolver_receipt(image,game_thread,sha,cause)||game_thread!=GetCurrentThreadId()||
+           sha!=initial_release::bytes::exe_sha256||!ordered_force_update::locate(read_pointer,image,flag,cause)){
+            if(cause.empty())cause="Ordered force-update executable or Mainthread differs";return action::Outcome::RejectedNoEffect;
+        }
+        static bool force_logged=false;
+        if(!force_logged){force_logged=true;LOG_INFO("[Action] Ordered steps simulate every actor as observed (game force-update flag)");}
+        ordered_force_update::Scope force(flag);
         const auto result=next(cause);
         if(scope.failed()){cause="Toon camera gate owner failed after original: "+scope.cause();return action::Outcome::Unknown;}
         return result;

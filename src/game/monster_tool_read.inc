@@ -245,8 +245,7 @@ bool level_state_read(Memory& m,uintptr_t image,const host::WorldState& world,co
         rows.push_back({{"level",i+1},{"enabled",visible==1&&!disabled&&clickable==1&&i+1>=s.minimum&&i+1<=s.maximum},
             {"visible",visible==1},{"disabled",disabled==1},{"clickable",clickable==1},{"id",key},{"local_button",button}});
     }
-    const bool ready=valid==1&&s.valid==1&&selected==s.selected&&selected[0]>=s.minimum&&
-        selected[0]<=s.maximum&&selected[0]==selected[1];
+    const bool ready=monster_level_selection::ready({selected,valid==1},{s.selected,s.valid==1},s.minimum,s.maximum);
     s.output.update({{"available",true},{"ready",ready},{"selection",{{"minimum",selected[0]},{"maximum",selected[1]},{"valid",valid==1}}},
         {"widget_selection",{{"minimum",s.selected[0]},{"maximum",s.selected[1]},{"valid",s.valid==1}}},
         {"region_range",{{"minimum",s.minimum},{"maximum",s.maximum}}},{"rows",rows},
