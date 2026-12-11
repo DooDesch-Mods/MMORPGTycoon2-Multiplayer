@@ -499,6 +499,8 @@ public:
     Status status() const {return status_;}
     const Status& status_view() const noexcept {return status_;}
     bool can_retire_lobby() const;
+    // Terminal Leave of a failed session: its queue and acknowledgements never drain again.
+    bool can_abandon_lobby() const;
     bool can_retire_recovery(uint64_t completed_tick) const;
     std::string retirement_diagnostic() const;
     Context bound_context() const {return context_;}

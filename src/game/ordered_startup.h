@@ -44,6 +44,7 @@ inline bool fail(const std::string& cause,std::string& error){
     if(state.failure.empty()){
         state.failure=cause.empty()?"Ordered startup failed without a cause":cause;
         LOG_ERROR("[OrderedStartup] {}",state.failure);phase("failed");
+        typed_action_runtime::mark_ordered_terminal();
     }
     error=state.failure;return false;
 }
