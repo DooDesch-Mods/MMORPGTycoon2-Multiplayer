@@ -1,0 +1,15 @@
+{
+  "name": "focus-region",
+  "description": "On one peer: Interact select tool, click a region at map pixels, press Focus in its Info window and close the window. Window pixels of a 1280x720 client area at the starting camera. Needs --set peer=... --set map_x=... --set map_y=....",
+  "steps": [
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "click", "peer": "${peer}", "x": 41, "y": 633},
+    {"block": "click", "peer": "${peer}", "x": 37, "y": 682},
+    {"block": "click", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
+    {"block": "pause", "seconds": 1},
+    {"block": "click", "peer": "${peer}", "x": 963, "y": 577},
+    {"block": "pause", "seconds": 3},
+    {"block": "click", "peer": "${peer}", "x": 1248, "y": 93},
+    {"block": "pause", "seconds": 1}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "host-kill-loading",
+  "description": "Lobby chain, pick the save, kill the host while the client loads, and check that the client fails and can leave. Needs --set world_name=... --set save_source=<folder holding the save>.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "loading_shared_world", "timeout": 60},
+    {"block": "kill_peer", "peer": "host"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "failed", "timeout": 120},
+    {"block": "screenshot", "peer": "client-1", "path": "client-after-host-kill.png"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "leave", "peer": "client-1", "expect": "leaving_shared_world|waiting_for_title"}
+  ]
+}

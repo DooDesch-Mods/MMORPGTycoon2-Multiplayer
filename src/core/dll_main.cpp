@@ -58,6 +58,7 @@
 #include "../game/time_diagnostics.h"
 #include "../game/time_integration.h"
 #include "../game/time_input_diagnostics.h"
+#include "../game/pointer_input.h"
 #include "../game/global_building_catalog.h"
 #include "../game/building_capture_identity.h"
 #include "../game/npc_quest_target_runtime.h"
@@ -996,6 +997,11 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
     game::npc_probe::tick_original_monster_zone_ui();
     game::npc_probe::monster_action_runtime::character_rename::tick_original_ui();
     game::ui_network_runtime::tick_original_input();
+#ifdef MT2MP_DIAGNOSTICS
+    // Synthetic lab input feeds the SDL queue before the game pumps it, in the title, the lobby and an
+    // ordered session alike; the ordered branch below returns before the per-mode HUD ticks.
+    game::pointer_input::tick();
+#endif
     if(game::ordered_startup::selected()) {
         std::string ordered_error;
         if(game::ordered_startup::retiring()){
@@ -1521,6 +1527,7 @@ static json status(bool inspect_native_economy) {
     const bool native_time_input_ready=owned_native_profile&&time_hooks_ready&&game::time_input_diagnostics::ready()&&game::native::in_game();
     result["capabilities"]["read_time_acceptance"]=native_time_input_ready;
     result["capabilities"]["native_time_key"]=native_time_input_ready;
+    result["capabilities"]["native_pointer"]=true;result["capabilities"]["read_pointer"]=true;
     result["capabilities"]["read_time_input"]=native_time_input_ready;
     result["capabilities"]["native_time_button"]=native_time_input_ready;
     result["capabilities"]["read_time_mouse"]=native_time_input_ready;
@@ -2108,6 +2115,13 @@ static void diagnostics_tick() {
             response["result"]=game::time_input_diagnostics::read(completed_game_updates,time_update_attempted);
             response["ok"]=!response["result"].contains("read_error");
             if(!response["ok"].get<bool>())response["error"]={{"code","TIME_INPUT_READ_REJECTED"},{"message",response["result"]["read_error"]}};
+        }
+        else if(operation=="native_pointer"||operation=="read_pointer") {
+            std::string error;json result=json::object();
+            const bool okay=operation=="native_pointer"?game::pointer_input::queue(request.at("args"),result,error):
+                game::pointer_input::receipt(request.at("args"),result,error);
+            response["ok"]=okay;response["result"]=std::move(result);
+            if(!okay)response["error"]={{"code","POINTER_INPUT_REJECTED"},{"message",error}};
         }
         else if(operation=="native_time_key"||operation=="read_time_input") {
             std::string error;json result;
