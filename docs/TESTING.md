@@ -88,6 +88,12 @@ With that profile, `new_world_finished_tutorial` creates a world together and
 `bootstrap_rng_match` compares the Default RNG step count of both bootstrap
 certificates. Its divergence depends on frame timing; run it under CPU load.
 
+Every chain that ends in a shared world runs `digest_equal` last; the leave
+chains run it before the leave. It passes when the host `agreed_tick` of the
+per-tick world digest advances (default 3 ticks within 60 s) and no peer
+reports a `mismatch`, in the status file and in `read_ordered_world`. A
+failure names the differing digest components.
+
 Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,
 one event every two frames, at window pixels of the 1280x720 lab window.
