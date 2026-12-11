@@ -70,6 +70,15 @@ void report_only_component(){
     need(!p.host.acknowledge(2,third,p.error)&&has(p.error,"components=buildings ")&&!has(p.error,"object_ids"),"session mismatch differs: "+p.error);
     need(has(tc::digest_status(p.host.state()).at("report"),"object_ids"),"diagnostic status lacks the report");
 }
+// Once previews have their own ID space, a differing next object ID is a real divergence.
+void redirect_makes_object_ids_fatal(){
+    sd::mark_preview_id_redirect_installed();
+    Peers p;p.client_world.values[sd::ObjectIds]++;
+    const auto first=p.client_tick();p.host_tick(1);
+    need(!p.host.acknowledge(2,first,p.error)&&p.host.state().locked&&has(p.error,"components=object_ids "),"installed redirect left object_ids report-only: "+p.error);
+    need(p.host.state().digest_report.empty(),"a fatal difference was also reported as harmless");
+    sd::preview_id_redirect.store(false);
+}
 void client_before_host(){
     Peers p;p.client_world.values[sd::Clock]++;
     const auto early=p.client_tick();
@@ -119,6 +128,6 @@ void witness_sections(){
     }
 }
 int main(){try{
-    compare();first_divergent_tick();report_only_component();client_before_host();without_observer();wire_round_trip();witness_sections();
+    compare();first_divergent_tick();report_only_component();redirect_makes_object_ids_fatal();client_before_host();without_observer();wire_round_trip();witness_sections();
     std::cout<<"state digest checks="<<checks<<"\n";return 0;
 }catch(const std::exception& e){std::cerr<<"state digest failure after checks="<<checks<<": "<<e.what()<<"\n";return 1;}}

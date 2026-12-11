@@ -4,6 +4,7 @@
 #include "mt2mp/game/native_engine.h"
 #include <windows.h>
 #include <cstring>
+#include <set>
 
 // Reads the per-tick digest from the pinned executable. It runs after every simulation step,
 // so it only copies scalars and walks the saved Regions and their members. Every component
@@ -81,12 +82,55 @@ inline bool regions(uintptr_t image,Regions& out){
     }
     out.count=count;return true;
 }
+// The addresses below belong to one executable and are read on its game thread only.
+inline bool pinned_image(uintptr_t& image,std::string& error){
+    uint32_t thread=0;std::string sha;
+    return native::read_resolver_receipt(image,thread,sha,error)&&thread==GetCurrentThreadId()&&
+        sha=="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb";
+}
+// The mmoObject constructor takes every new object ID from this counter.
+inline bool next_object_id(uintptr_t image,uint64_t& out){return at(image,0x13d9fa0,out);}
+// Class name of the cursor behaviour the local player has selected.
+inline std::string active_tool(uintptr_t image){
+    uintptr_t cursor=0,behaviour=0,table=0,info=0,name=0;std::array<char,96> text{};
+    if(!owner(image,0x13eb9d0,0x178d170,cursor)||!at(cursor,0x190,behaviour))return "unreadable";
+    if(!behaviour)return "none";
+    // GCC type information precedes the vtable; names start with their length.
+    if(!at(behaviour,0,table)||!at(table-8,0,info)||!at(info,8,name)||!peek(name,text.data(),text.size()-1))return "unreadable";
+    const char* start=text.data();while(*start>='0'&&*start<='9')++start;
+    return start;
+}
+// Names the tool that takes object IDs between ordered ticks on this peer, which the other
+// peers do not take. One line per tool class, so a long session does not flood the log.
+// An unreadable counter is logged by read() as a missing object_ids component.
+class ObjectIdWatch {
+public:
+    void before_tick(uint64_t tick){
+        uintptr_t image=0;uint64_t next=0;std::string error;
+        if(!after_||!pinned_image(image,error)||!next_object_id(image,next)||next<=after_)return;
+        const auto tool=active_tool(image);
+        if(logged_.insert(tool).second)
+            LOG_WARN("[StateDigest] {} object IDs taken outside the ordered tick, tick={} tool={}",next-after_,tick,tool);
+    }
+    void after_tick(){
+        uintptr_t image=0;std::string error;
+        if(!pinned_image(image,error)||!next_object_id(image,after_))after_=0;
+    }
+    // The first difference between peers that does not end the session.
+    void report(const std::string& difference){
+        if(reported_||difference.empty())return;
+        reported_=true;uintptr_t image=0;std::string error;
+        LOG_WARN("[StateDigest] Reported only, the session continues, tool={}: {}",
+            pinned_image(image,error)?active_tool(image):"unreadable",difference);
+    }
+private:
+    uint64_t after_=0;bool reported_=false;std::set<std::string> logged_;
+};
 // A component that cannot be read is left out, so a read failure never ends a session.
 inline digest::Digest read(){
-    digest::Digest out;std::string missing,error,sha;
-    uintptr_t image=0;uint32_t thread=0;
-    if(!native::read_resolver_receipt(image,thread,sha,error)||thread!=GetCurrentThreadId()||
-       sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb"){
+    digest::Digest out;std::string missing,error;
+    uintptr_t image=0;
+    if(!pinned_image(image,error)){
         missing="pinned executable or game thread unavailable: "+error;
     }else{
         uintptr_t random=0;std::array<uint64_t,4> words{};int32_t extra=0;
@@ -114,10 +158,9 @@ inline digest::Digest read(){
         if(walked&&world.scenery_read)out.set(digest::Scenery,world.scenery);
         else missing+=" scenery";
 
-        // The mmoObject constructor takes every new object ID from this counter. The raw value is
-        // sent, so a report shows how far the peers are apart.
+        // The raw value is sent, so a report shows how far the peers are apart.
         uint64_t next_object=0;
-        if(at(image,0x13d9fa0,next_object))out.set(digest::ObjectIds,next_object);
+        if(next_object_id(image,next_object))out.set(digest::ObjectIds,next_object);
         else missing+=" object_ids";
 
         uintptr_t subscribers=0,lounge=0,business=0;

@@ -27,8 +27,8 @@ std::string state_mismatch(uint64_t sender,const Receipt& local,const Receipt& r
 }
 // Records what differs and returns the mismatch that ends the session, empty when there is none.
 std::string compare_state(State& state,uint64_t sender,const Receipt& local,const Receipt& remote){
-    if(state.digest_report.empty())state.digest_report=state_mismatch(sender,local,remote,state_digest::report_only_components);
-    auto mismatch=state_mismatch(sender,local,remote,state_digest::session_components);
+    if(state.digest_report.empty())state.digest_report=state_mismatch(sender,local,remote,state_digest::report_only_components());
+    auto mismatch=state_mismatch(sender,local,remote,state_digest::session_components());
     if(!mismatch.empty())state.digest_mismatch=mismatch;
     return mismatch;
 }
