@@ -59,5 +59,6 @@ node_modules/
 !/tools/engine_analysis/
 !/tools/fps_diagnosis/
 !/tools/lobby_ui/
+!/tools/status/
 
 # _drafts is excluded locally through .git/info/exclude.

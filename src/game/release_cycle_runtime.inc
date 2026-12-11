@@ -102,6 +102,9 @@ bool cycle_capture(Runtime& r,size_t index,void* receiver,void* record,const std
     else if(index==2&&command=="DoRelease")pending.intent.command=cycle::Command::Begin;
     else if(index==2&&command=="DoSkip")pending.intent.command=cycle::Command::Skip;else return true;
     handled=true;int32_t count=-1;const auto controller=typed_action_runtime::controller_status();
+    // The ordered executor has no ReleaseCycle scope and the cycle tick is legacy-only; a retained
+    // intent would block Leave, world reload and the natural release Finish.
+    if(controller.value("ordered",false))return fail(e,"Release planner Show/Begin/Skip/Abort is not shared in ordered co-op yet; the original command was not run");
     if(r.unknown||r.pending||cycle_runtime.pending||!cycle_runtime.finalize_id.empty()||controller.value("pending",true)||controller.value("locked",true)||!window(r,uintptr_t(receiver),index,e)||!code(r,e)||!at(r,uintptr_t(record),0x40,count,e)||count||
        !a::selected_session().current(pending.context,e)||!typed_action_runtime::network_binding(pending.context.snapshot_uuid,pending.binding,e))return fail(e,e.empty()?"Release normal cycle capture needs idle exact owned UI/zero-token command":e);
     pending.id=uuid(e);if(pending.id.empty())return false;pending.intent.cycle=pending.intent.command==cycle::Command::Show?pending.id:cycle_runtime.cycle;

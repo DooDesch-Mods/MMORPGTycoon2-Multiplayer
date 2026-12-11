@@ -1,0 +1,2488 @@
+{
+  "$schema": "./coop-status.schema.json",
+  "mod_version": "0.1.0-beta.32",
+  "game_build": "26719430",
+  "framework_runtime": "0.6.2",
+  "vortex_min_version": "2.8.2",
+  "updated": "2026-12-10",
+  "tested_setup": "2 players, 2 game instances on one PC",
+  "groups": [
+    {
+      "id": "lobby-and-invites",
+      "name": "Lobby and joining",
+      "core": true
+    },
+    {
+      "id": "start-save-and-leave",
+      "name": "Start, save and leave",
+      "core": true
+    },
+    {
+      "id": "time-and-shared-state",
+      "name": "Time and shared state",
+      "core": false
+    },
+    {
+      "id": "tutorial-and-scenarios",
+      "name": "Tutorial",
+      "core": false
+    },
+    {
+      "id": "buildings-and-selections",
+      "name": "Buildings",
+      "core": false
+    },
+    {
+      "id": "modular-buildings",
+      "name": "Modular buildings",
+      "core": false
+    },
+    {
+      "id": "scenery-and-groups",
+      "name": "Scenery and groups",
+      "core": false
+    },
+    {
+      "id": "terrain-paths-districts",
+      "name": "Terrain, roads and districts",
+      "core": false
+    },
+    {
+      "id": "regions",
+      "name": "Regions",
+      "core": false
+    },
+    {
+      "id": "monsters-and-npcs",
+      "name": "Monsters and NPCs",
+      "core": false
+    },
+    {
+      "id": "quests",
+      "name": "Quests",
+      "core": false
+    },
+    {
+      "id": "character-and-game-design",
+      "name": "Character design",
+      "core": false
+    },
+    {
+      "id": "dungeons",
+      "name": "Dungeons",
+      "core": false
+    },
+    {
+      "id": "business-and-money",
+      "name": "Business and money",
+      "core": false
+    },
+    {
+      "id": "staff-and-releases",
+      "name": "Staff and releases",
+      "core": false
+    }
+  ],
+  "features": [
+    {
+      "id": "open-multiplayer-window",
+      "group": "lobby-and-invites",
+      "name": "Open the Multiplayer window",
+      "internal_status": "confirmed",
+      "note": "Opens from the desktop icon or Mods... > Multiplayer > Open.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-11-21",
+        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/lobby_layout.h:44 (build_version) and :41 (status/report); src/game/native_lobby_framework.inc (Framework desktop app 'main', panel toggle); src/game/framework_lobby_view.inc (process_panel_toggle, framework_apply_response); src/game/framework_lobby_domain.inc:486 (build_version label), :521-526; src/game/framework_ordered_lobby.inc:1-66 (ordered_tick renders in-game window, panel_toggle processed).",
+        "unit_tests": "test/test_lobby_layout.cpp (ci/lobby_layout_checks.cmake: ids, no overlaps, version label in group shell); test/lobby_ui/test_wizard_automation.py; test/mcp/test_framework_acceptance.py. Driver tools/lobby_ui/creation_acceptance.py (docs/TESTING.md)."
+      }
+    },
+    {
+      "id": "host-friends-lobby",
+      "group": "lobby-and-invites",
+      "name": "Host a friends-only lobby",
+      "internal_status": "implemented_untested",
+      "note": "Worked with two games on one PC. Not yet tried with real Steam friends.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/framework_lobby_domain.inc:560-585 (MT2MPHost/HostPublic dispatch), :257-264 (admit_local); src/net/steam_matchmaking.cpp:280-304 (create_lobby), :376-400 (poll create result); src/game/framework_ordered_lobby.inc:6-20 (ordered publication lobby_state/joinable); src/game/ordered_lobby_admission.h:8-24; src/game/native_lobby_framework.inc:332; src/game/lobby_layout.h:63-64 (host buttons).",
+        "unit_tests": "test/test_lobby_presentation.cpp (ci/lobby_presentation_checks.cmake); no unit test found for OrderedPublication or Steam create_lobby."
+      }
+    },
+    {
+      "id": "host-public-lobby",
+      "group": "lobby-and-invites",
+      "name": "Host a public lobby",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/lobby_layout.h:64 (host_public button); src/game/framework_lobby_domain.inc:560-585; src/net/steam_matchmaking.cpp:280-304; src/game/framework_ordered_lobby.inc:6-20; src/game/ordered_lobby_admission.h:8-24.",
+        "unit_tests": "none specific (test/test_lobby_layout.cpp only checks layout)"
+      }
+    },
+    {
+      "id": "find-public-game",
+      "group": "lobby-and-invites",
+      "name": "Find a public game",
+      "internal_status": "implemented_untested",
+      "note": "Shows up to 50 games. The search gives up after 20 seconds.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/lobby_layout.h:65 (search), :97-110 (list rows, refresh, previous, next); src/game/framework_lobby_domain.inc:521-556; src/net/steam_matchmaking.cpp:404-436, 531-545; src/game/ordered_lobby_admission.h.",
+        "unit_tests": "test/test_lobby_layout.cpp (page_size == 2, ids); test/mcp/test_framework_acceptance.py checks the MCP contract only"
+      }
+    },
+    {
+      "id": "join-by-lobby-id",
+      "group": "lobby-and-invites",
+      "name": "Join by Lobby ID",
+      "internal_status": "implemented_untested",
+      "note": "The Join button worked on one PC. Typing a Lobby ID over Steam is untried.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/lobby_layout.h:68-70 (lobby_id input, join); src/game/framework_lobby_domain.inc:583-604, :476-488; src/net/steam_matchmaking.cpp:459-516; src/game/framework_ordered_lobby.inc:46.",
+        "unit_tests": "none for the ID parse or the Steam join"
+      }
+    },
+    {
+      "id": "join-from-steam-invite",
+      "group": "lobby-and-invites",
+      "name": "Join through a Steam invite",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried with two Steam accounts. Refused while you are already in a lobby.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/net/steam_matchmaking.cpp:243-262 (register), :355-368 (poll), :237-245; src/game/native_lobby_framework.inc:233-236; src/game/framework_lobby_domain.inc:521-526 (process_steam_invite).",
+        "unit_tests": "none found for the invite callback or process_steam_invite"
+      }
+    },
+    {
+      "id": "invite-friends",
+      "group": "lobby-and-invites",
+      "name": "Invite friends",
+      "internal_status": "implemented_untested",
+      "note": "Needs the Steam overlay. The mod cannot see whether your friend got the invite.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/framework_lobby_domain.inc:469, :612-635; src/game/framework_ordered_lobby.inc:6-20, :47; src/game/ordered_lobby_view.h (ordered_action_allowed); src/game/lobby_layout.h:62.",
+        "unit_tests": "none"
+      }
+    },
+    {
+      "id": "see-player-roster",
+      "group": "lobby-and-invites",
+      "name": "See who is in the lobby",
+      "internal_status": "partial",
+      "note": "The list shows both players. Steam names and avatars are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-11-21",
+        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/lobby_layout.h:57-60 (avatar0-3, player0-3, players_heading); src/game/framework_lobby_domain.inc:290-372 (update_avatars, player_rows); src/net/steam_avatars.cpp; src/game/framework_ordered_lobby.inc:52-57.",
+        "unit_tests": "test/test_steam_avatars.cpp (ci/steam_avatar_checks.cmake, steam_avatar_provider and steam_avatar_png_decode via test/check_avatar_png.py); test/test_lobby_assets.cpp; test/test_lobby_layout.cpp (ordered_members host first, ci/lobby_layout_checks.cmake)"
+      }
+    },
+    {
+      "id": "matching-version-required",
+      "group": "lobby-and-invites",
+      "name": "Matching mod and game version required",
+      "internal_status": "implemented_untested",
+      "note": "Players with another version should be refused. The message they see is unchecked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/net/session_membership.inc:7-70; include/mt2mp/net/session_binding.h:41-52; src/net/session_wire.cpp; src/net/steam_matchmaking.cpp:538; mod.json (version 0.1.0-beta.32).",
+        "unit_tests": "test/test_session_binding.cpp (registered via ci/coop_session_checks.cmake group session_binding; rejects 'mixed mod version admitted', 'mixed executable admitted', old revision)"
+      }
+    },
+    {
+      "id": "full-lobby-refused",
+      "group": "lobby-and-invites",
+      "name": "Full or closed lobby is refused",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/ordered_lobby_admission.h:8-24; src/game/framework_ordered_lobby.inc:6-20; src/game/framework_lobby_domain.inc:520-523, :556, :570-573; src/net/steam_matchmaking.cpp:427-429, 472-488.",
+        "unit_tests": "none specific (grep of test/ and ci/ finds no reference to ordered_lobby_admission.h)"
+      }
+    },
+    {
+      "id": "play-with-four-players",
+      "group": "lobby-and-invites",
+      "name": "Play with up to four players",
+      "internal_status": "implemented_untested",
+      "note": "Never checked. Some shared actions may only work with two players.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/net/steam_matchmaking.cpp:292; src/game/lobby_layout.h:57-60; include/mt2mp/net/session_binding.h; src/game/framework_ordered_lobby.inc:55-57; tools/framework_local_test.py:780.",
+        "unit_tests": "test/test_session_binding.cpp (topology 1..4 members), test/ordered/test_wire.cpp (peer masks; not verified for 4 peers)"
+      }
+    },
+    {
+      "id": "play-online-separate-accounts",
+      "group": "lobby-and-invites",
+      "name": "Play over the internet on separate Steam accounts",
+      "internal_status": "implemented_untested",
+      "note": "Never checked. All tests so far ran two games on one PC.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/net/session_wire.cpp; src/net/session_membership.inc; src/net/steam_matchmaking.cpp; src/game/native_lobby_framework.inc:332 (transport local vs steam).",
+        "unit_tests": "test/test_session_binding.cpp, test/test_session_reload.cpp (game-independent)"
+      }
+    },
+    {
+      "id": "steam-presence",
+      "group": "lobby-and-invites",
+      "name": "Steam friends list status",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/net/steam_presence.inc:36-98; include/mt2mp/net/steam_presence.h; src/net/steam_matchmaking.cpp:520; src/game/native_lobby_framework.inc:240-243.",
+        "unit_tests": "test/test_steam_presence.cpp (ci/CMakeLists.txt:194-210, steam_presence_behavior)"
+      }
+    },
+    {
+      "id": "lobby-chat",
+      "group": "lobby-and-invites",
+      "name": "Chat with other players",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/lobby_layout.h:50-55 (chat widgets); src/game/framework_lobby_domain.inc:11-85; src/game/framework_ordered_lobby.inc:58-60; src/net/chat_core.cpp; src/net/chat_runtime.cpp; src/net/chat_protocol.cpp; tools/e2e/chat.py; src/game/native_lobby_framework.inc:153.",
+        "unit_tests": "ci/chat_checks.cmake -> test_chat_ordered from tools/chat_slice/test_chat.cpp (core, protocol, runtime; 267 lines); test/mcp/test_lobby_chat.py (MCP submit contract: byte boundary, invalid unicode, button targets)"
+      }
+    },
+    {
+      "id": "report-a-problem",
+      "group": "lobby-and-invites",
+      "name": "Report a problem privately",
+      "internal_status": "implemented_untested",
+      "note": "Sends a private report to support.doodesch.de. Not yet tried end to end.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "src/core/reporting.cpp; src/core/reporting_session.cpp:29-47; src/game/lobby_layout.h:41-51; src/game/framework_ordered_lobby.inc; src/game/framework_lobby_actions.inc:12-16; README.md:33-37.",
+        "unit_tests": "test/test_reporting.cpp (ci/reporting_checks.cmake reporting_core; redaction, 5 s preparation bound, upload release timeout)"
+      }
+    },
+    {
+      "id": "choose-saved-world",
+      "group": "start-save-and-leave",
+      "name": "Load a saved world together",
+      "internal_status": "confirmed",
+      "note": "Loading a small saved world together worked. Picking the row with a click is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "lab run 67f77262 host log (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/framework_lobby_domain.inc:113-141 (PHYSFS enumerate user/save, world_selection::save_file = *.vrz, not *.meta.vrz; src/game/world_selection.h:8-9), :143-188 (save-cache rebuild once, 120 s timeout 'native save cache refresh timed out required<120s'), :190-215 select_world ('Connect <world>' -> latest_save -> selected_file=save/<world>/<stem>.vrz -> start_host_world), :218-232 start_host_world -> lobby_prepare::prepare/start; src/game/lobby_layout.h:10 page_size=2; src/game/prepare_flow.cpp:60-67,134-150 (ordered_selector, configured unconditionally at src/core/dll_main.cpp:1142) -> src/game/ordered_startup.h:318-338 select() copies the Host file (selected_snapshot::copy) and distributes it.",
+        "unit_tests": "test/test_save_cache_refresh.cpp (ci/lobby_presentation_checks.cmake:7-9, test 'save_cache_refresh'), test/test_lobby_layout.cpp, test/test_lobby_presentation.cpp, test/test_snapshot_world_path.cpp (ci/snapshot_world_path_checks.cmake); handoff records unit 335/335 for the beta.32 port (handoff-port-26719430.md, mp_unit9.out). No test references world_selection.h or framework_lobby_domain.inc select_world by name."
+      }
+    },
+    {
+      "id": "create-new-world",
+      "group": "start-save-and-leave",
+      "name": "Create a new world together",
+      "internal_status": "partial",
+      "note": "Works, but the host sometimes stalls after Create. Restarting helps.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-11-21",
+        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/framework_lobby_domain.inc:381-396 open_native_new_world, :398-430 render_native_new_world (framework_request 'ui.new_world', requires opened/already_open, window NewGame), :432-455 observe_native_new_world; :247-... adopt_current_host_world (reads world name at game+0x470, publishes game_name, starts shared preparation); src/game/native_engine.cpp observe_startup (diagnostic '[Startup] Title transition started' and 'In-game mode still loading after 30 s'); tools/lobby_ui/creation_acceptance.py; tools/lobby_ui/wizard_automation.py; docs/TESTING.md:5-34.",
+        "unit_tests": "test/lobby_ui/test_wizard_automation.py (docs/TESTING.md:44-50, driver only, with controlled MCP replies); test/test_lobby_assets.cpp; test/test_lobby_layout.cpp. No C++ test for open_native_new_world/observe_native_new_world found by name."
+      }
+    },
+    {
+      "id": "receive-host-world",
+      "group": "start-save-and-leave",
+      "name": "Receive the Host's world",
+      "internal_status": "confirmed",
+      "note": "Small worlds arrive and load on the friend's PC.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "lab run 67f77262 client log (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/net/snapshot_sync.cpp:579-631 snapshot_progress (phases transferring/awaiting_verification/awaiting_load/ordered_bootstrap, byte and chunk totals, timeouts snapshot_data_idle_timeout_seconds / snapshot_native_load_timeout_seconds=900); src/net/ordered_snapshot_preload.inc and ordered_snapshot_load.inc (retain, native load, 'Ordered native load sealed'); include/mt2mp/net/snapshot_buffer.h; src/game/lobby_presentation.h:18-30 maps phases to 'Sending'/'ClientLoading'.",
+        "unit_tests": "test/test_snapshot_buffer.cpp and test/test_snapshot_unsent.cpp (ci/CMakeLists.txt:34, :56 links bcrypt), test/test_snapshot_world_path.cpp, test/test_software_snapshot.cpp, test/ordered/test_snapshot_barrier.cpp."
+      }
+    },
+    {
+      "id": "start-together-world-check",
+      "group": "start-save-and-leave",
+      "name": "Start together with matching worlds",
+      "internal_status": "confirmed",
+      "note": "Both games check that they have the same world before play starts.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "lab run 67f77262 host and client logs (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/ordered_startup.h:252-298 maintain_session (phase chain and acknowledge_ordered_bootstrap + start_ordered + enable_captures), :316-340 tick_unbound (ProofOwner bind), :342-363 status; src/game/ordered_session_proof.h; src/game/ordered_proof_owner.h; src/net/ordered_snapshot_load.inc:47,106,167,280; any failure -> ordered_startup::fail() (:46-52) sets phase failed and the lobby shows 'Session unavailable' (src/game/session_reload/production.cpp:60-66 label). No automatic retry: fail() keeps the first cause only. Calendar: src/game/startup_calendar_normalization.h:9-70 and startup_calendar_native.inc; sole caller src/game/prepare_flow.cpp:319 inside the Step::LoadOrigin branch (:305), which production bypasses because ordered_selector is set at src/core/dll_main.cpp:1142 (prepare_flow.cpp:66, :85).",
+        "unit_tests": "test/test_startup_calendar_normalization.cpp (ci/startup_calendar_checks.cmake:1-9, 'startup_calendar_normalization'; tests the header only, not that production calls it); test/ordered/test_lifecycle.cpp (references ordered_proof_owner); test/ordered/test_controller.cpp, test_queue.cpp, test_wire.cpp, test_snapshot_barrier.cpp. No test references ordered_startup.h or ordered_session_proof.h by name."
+      }
+    },
+    {
+      "id": "load-older-saves",
+      "group": "start-save-and-leave",
+      "name": "Load an older save",
+      "internal_status": "partial",
+      "note": "Saves from 2023 versions of the game do not load. Newer saves are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "lab run 7022be30 host log, 2023 save refused (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/district_saved_identity_runtime.cpp:129 (reject 'District snapshot lacks complete property returns/context'), :65-68 reject() logs and clears pools; :177-178 (the cited lines) are current() world-generation checks, not the missing-data guard. Same message pattern in monster_saved_identity_runtime.cpp:162, npc_saved_identity_runtime.cpp:136, npc_quest_target_runtime.cpp:167. Failure propagates through normal_load_identity.cpp:363 -> src/net/snapshot_sync.cpp:145 -> ordered_startup fail. Calendar normalization is not involved (see start-together-world-check).",
+        "unit_tests": "test/test_district_saved_identity.cpp (ci/world_edit_checks.cmake:36), test/test_party_saved_identity.cpp, test/test_saved_direct_monster_identity.cpp, test/test_saved_monster_protocol.cpp; none uses a real old save file."
+      }
+    },
+    {
+      "id": "load-large-world",
+      "group": "start-save-and-leave",
+      "name": "Play a large world",
+      "internal_status": "unknown",
+      "note": "A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "src/net/snapshot_sync.cpp:249 and :579-631 (native load progress, 900 s deadline); src/game/ordered_startup.h:262-283; tools/large_save_acceptance.py (single-instance MCP acceptance, header 'one imported owned large save'); no changelog statement after beta.30 README line 'large worlds ... still need acceptance testing'.",
+        "unit_tests": "None found for large worlds. tools/large_save_acceptance.py and tools/large_group_readback.py are manual MCP tools."
+      }
+    },
+    {
+      "id": "join-running-game",
+      "group": "start-save-and-leave",
+      "name": "Join a game that is already running",
+      "internal_status": "implemented_untested",
+      "note": "Joining after play has started is untried.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/session_reload/production.cpp:55-70 (labels 'Saving shared world', 'Preparing shared world', 'Connecting players', 'Loading shared world', 'Synchronizing world', 'Session unavailable'), :300-335 tick() (host_begin on membership_pending, 900 s timeout 'world reload timeout', 'Ordered reload lost an original process; cohort cannot shrink' at :330-333); src/game/session_reload/protocol.h; src/game/ordered_startup.h:107-117 request_reload_retirement, :287-290 session_reload::tick; src/net/session_refresh.inc; src/game/prepare_flow.cpp:134-150 admit_ordered_client.",
+        "unit_tests": "test/test_session_reload.cpp (ci/coop_session_checks.cmake:2, group 'session_reload', includes session_reload/protocol.h), test/test_session_reload_mcp.py, test/test_session_binding.cpp. No test for session_reload/production.cpp by name."
+      }
+    },
+    {
+      "id": "save-shared-world",
+      "group": "start-save-and-leave",
+      "name": "Save the shared world",
+      "internal_status": "partial",
+      "note": "The client's autosave worked in Beta 27. Other saves are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native297"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/typed_action/ordered_save_request.inc (171 lines) and src/game/native_save_request.inc (153): Save becomes a sealed barrier run by the Host; src/core/ordered_client_save.inc:52-67 capture (Host exports), :89-100 request_client_save ('Periodic Save belongs to the Host' for kind 3), :107-140 finish_client_save_tick ('[NativeSave] Client export published, cache completed and all peers released'); src/game/client_save_export.h:61-62,105-107 (both files held until the requester acknowledges; publication separate from the user save), src/game/client_save_publication.h, src/game/save_cache_refresh.h; ordered_startup.h:130-166 managed Save before Leave.",
+        "unit_tests": "No test file referencing ordered_client_save, client_save_export, client_save_publication, ordered_save_request or native_save_request was found by name in test/ or ci/; test/test_save_cache_refresh.cpp only covers the picker cache refresh. Older client_leave/locked_lobby_leave groups were deleted in cleanup commits 4ba6f76/2a7fee6."
+      }
+    },
+    {
+      "id": "leave-session",
+      "group": "start-save-and-leave",
+      "name": "Leave the game or lobby",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried on the current version. Unsaved progress is lost if saving fails.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 1,
+      "dev": {
+        "route": "src/game/ordered_startup.h:50-81 request_leave (managed Save unless failed or reloading; terminal Leave after failure needs an idle Controller and skips the managed Save), :119-150 service_leave (timeout net::snapshot_native_load_timeout_seconds=900, native::request_return_to_title), :152-175 poll_leave; lobby labels src/game/framework_lobby_domain.inc:492 ('Leave game' / 'Leave lobby'), framework_ordered_lobby.inc:52.",
+        "unit_tests": "No test referencing ordered_startup.h, request_leave or ordered_quit found by name; the cleanup commits removed the old client_leave group."
+      }
+    },
+    {
+      "id": "host-leaves",
+      "group": "start-save-and-leave",
+      "name": "Host leaves or crashes",
+      "internal_status": "implemented_untested",
+      "note": "The session ends for everyone. There is no host switch.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "src/net/session_membership.inc:40-43 (HostLost/LobbyLost -> fail 'Steam original Host or lobby lost; session ended'), include/mt2mp/net/session_binding.h:67 (enum Change), src/net/local_session.cpp:151 and src/game/ordered_startup.h:148-150 ('Host ended the selected ordered session' in local test mode), tools/e2e/host_loss.py:42-60 (ended() requires session_status 'Sitzung beendet:' and visible native lobby panel), tools/e2e/record_host_loss.py.",
+        "unit_tests": "test/e2e/test_host_loss.py (mocked admission checks only; the script itself never ran against a live game in recorded results). No C++ test for session_membership.inc by name."
+      }
+    },
+    {
+      "id": "client-leaves-midgame",
+      "group": "start-save-and-leave",
+      "name": "A friend leaves mid-game",
+      "internal_status": "unknown",
+      "note": "Not known yet what happens when a friend drops out for good.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "src/game/session_reload/production.cpp:300-335 (Idle branch waits 'awaiting original-peer recovery admission at the held Step boundary'; ordered reload shrink check at :330-333); src/game/ordered_startup.h:184-196 (HeldMembershipInterruption), src/game/typed_action/held_service_interruption.h:6-10; src/game/session_reload/recovery_runtime.inc, recovery_protocol.h.",
+        "unit_tests": "test/test_session_reload.cpp covers the reload protocol only; nothing for a shrinking roster by name."
+      }
+    },
+    {
+      "id": "connection-lost",
+      "group": "start-save-and-leave",
+      "name": "Connection lost notice",
+      "internal_status": "implemented_untested",
+      "note": "A notice should appear. Not yet seen in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "src/game/lobby_presentation.h:36 (failed or preparation==10 -> 'Connection lost' / 'Leave the session and reconnect.'; the cited lines 21-27 are the host phase table), src/net/session_wire.cpp:121 (hello ACK not received within 20 s -> 'Steam handshake timed out ...'), src/net/local_session.cpp:40 ('SESSION_ENDED'), src/game/ordered_startup.h:182-186 pump_transport ('Ordered session disconnected: ...'), :330-340 terminal UI refresh with Leave only.",
+        "unit_tests": "test/test_lobby_presentation.cpp (ci/lobby_presentation_checks.cmake) covers the text mapping; test/test_steam_presence.cpp unrelated. No test of session_wire.cpp timeouts found by name."
+      }
+    },
+    {
+      "id": "reconnect-after-restart",
+      "group": "start-save-and-leave",
+      "name": "Rejoin after a game crash or restart",
+      "internal_status": "confirmed",
+      "note": "Rejoining after restarting the game worked in Beta 25.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.25",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git 66b60eb:docs/evidence/beta25-ordered-recovery.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "src/game/session_reload/recovery_protocol.h, recovery_runtime.inc, recovery_owner.h; src/game/ordered_startup.h:119-130 request_recovery_retirement and :136-140 recovery owner bind in tick_unbound; src/game/session_reload/production.cpp:303-309 (waits for recovery admission); src/net/session_refresh.inc; tools/framework_client_restart.py (restart driver; passes --local-connect-timeout-ms, fixed in the port); dll_main.cpp:~2090 request_resync reachable only from MCP/diagnostics.",
+        "unit_tests": "test/test_session_binding.cpp, test/test_session_reload.cpp and test/ordered/test_lifecycle.cpp touch the binding and recovery proof; no test references recovery_protocol.h or recovery_runtime.inc by name."
+      }
+    },
+    {
+      "id": "lobby-locked-during-play",
+      "group": "start-save-and-leave",
+      "name": "Lobby locked while playing",
+      "internal_status": "implemented_untested",
+      "note": "The lobby should close to new players while you play. Not yet tried.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/framework_lobby_actions.inc:7 (reject 'Ordered lobby rejected a legacy world/admission action; no replay'), src/game/ordered_lobby_view.h (ordered_action_allowed), src/game/framework_ordered_lobby.inc:52 (pane shows Leave game only plus allowed panes), src/game/ordered_startup.h:343-347 (Client cannot select another world: 'Ordered Client receives the Host file and cannot select another world', :331).",
+        "unit_tests": "test/test_lobby_layout.cpp, test/test_lobby_presentation.cpp; no test for ordered_lobby_view.h or framework_ordered_lobby.inc by name."
+      }
+    },
+    {
+      "id": "pause-and-speed",
+      "group": "time-and-shared-state",
+      "name": "Pause and game speed",
+      "internal_status": "partial",
+      "note": "Normal speed was shared in Beta 27. Pause and fast speeds are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native310"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "dll_main.cpp:334 time_activate -> typed_action_runtime.cpp:2305/2330 -> ordered_time_input.h -> typed_action/ordered_controller.inc:97 -> Host order -> typed_action/tick_execution.cpp:30 Executor::time (native clock set + readback on every peer)",
+        "unit_tests": "Registered in ci/ordered_checks.cmake:3 (test_ordered_queue/wire/controller): test/ordered/test_controller.cpp:79-81 (submit_ordered_time Fast -> Host seal gives a TimeRequest, no legacy executor), test/ordered/test_queue.cpp:13,89 (time commands in the queue), test/ordered/test_wire.cpp:15,58 (wire round trip). No test found that includes ordered_time_input.h (Capture/flush) or Executor::time; test/test_time_presentation_acceptance.py covers only the legacy Host-state-copy path."
+      }
+    },
+    {
+      "id": "shared-date-and-money",
+      "group": "time-and-shared-state",
+      "name": "Same date, cash and finances",
+      "internal_status": "partial",
+      "note": "Date, cash and subscribers matched on both screens in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native311"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "No plugin route. Lockstep: both peers run the original game simulation on admitted ordered ticks (typed_action/ordered_runtime.h) with the camera-independence fence (src/game/toon_time_fence/*); legacy path live_host_state/state.cpp + hud_calendar*.cpp is closed in ordered mode.",
+        "unit_tests": "test/test_startup_calendar_normalization.cpp (ci/startup_calendar_checks.cmake:2-9); legacy frame codecs only otherwise. No ordered-mode test of HUD date/finance equality."
+      }
+    },
+    {
+      "id": "see-other-cursors",
+      "group": "time-and-shared-state",
+      "name": "See other players' cursors",
+      "internal_status": "broken",
+      "note": "You do not see the other player's cursor.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "coop_cursor/production.cpp:bind (framework_plugin.cpp:179) claims channel 13; tick (production.cpp:~159) -> Runtime::tick (coop_cursor/runtime.h:21-48) -> Framework 'ui.world_marker' set/hide; tick is only called from dll_main.cpp:1035 (unreachable in ordered play).",
+        "unit_tests": "test/test_coop_cursor.cpp and test/test_coop_cursor_native.cpp registered in ci/coop_session_checks.cmake:2 (group coop_cursor, coop_cursor_native): core/runtime logic and native read only; they do not exercise dll_main's frame routing."
+      }
+    },
+    {
+      "id": "subscriber-simulation",
+      "group": "time-and-shared-state",
+      "name": "Subscribers come and go the same for everyone",
+      "internal_status": "partial",
+      "note": "Subscriber counts matched in Beta 27. Single subscribers were not compared.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native311"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "No plugin route in ordered mode; native simulation on each peer under ordered ticks. Legacy: management_live_state.h, subscriber_lifecycle/additions.cpp, subscriber_demand_state.h (closed in ordered).",
+        "unit_tests": "test/e2e/test_subscriber_additions.py and test/test_subscriber_needs_acceptance.py test the legacy scripts only; no ordered-mode subscriber test found."
+      }
+    },
+    {
+      "id": "gm-tickets-simulation",
+      "group": "time-and-shared-state",
+      "name": "GM tickets and GM activity",
+      "internal_status": "unknown",
+      "note": "The GM chat setting is shared. GMs working tickets were never compared.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.30",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json (GM chat setting, empty queue)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "GM hire/fire: ManagementCommand ordered action (typed_action/tick_commands.h requires_evidence ordered_management). Ticket/GM activity: none, native simulation only.",
+        "unit_tests": "No ordered-mode ticket test found; legacy publication codecs only."
+      }
+    },
+    {
+      "id": "marketing-notices-awards",
+      "group": "time-and-shared-state",
+      "name": "Campaign notices, buzz and awards",
+      "internal_status": "partial",
+      "note": "Campaign start was shared in Beta 27. Notices, buzz and awards are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native291"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Campaign purchase: ManagementCommand ordered action; effects: native simulation on both peers. Notices: legacy frame only.",
+        "unit_tests": "No ordered-mode notice test found; legacy notice codec/lifecycle tests only."
+      }
+    },
+    {
+      "id": "analytics-window",
+      "group": "time-and-shared-state",
+      "name": "Analytics window",
+      "internal_status": "unknown",
+      "note": "Each game keeps its own history. Never compared between players.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Legacy only: analytics_native.inc sample/apply via live_host_state frames. Ordered: none.",
+        "unit_tests": "Codec/validity tests of analytics_state only (legacy); none for ordered equality."
+      }
+    },
+    {
+      "id": "reports-and-alerts",
+      "group": "time-and-shared-state",
+      "name": "Reports, alerts and thoughts",
+      "internal_status": "unknown",
+      "note": "Each game makes its own alerts. Never compared between players.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "None in ordered play; native windows on each peer.",
+        "unit_tests": "Legacy frame codec tests only; no ordered report equality test."
+      }
+    },
+    {
+      "id": "party-and-toon-display",
+      "group": "time-and-shared-state",
+      "name": "Parties, toon thoughts and weapon visuals",
+      "internal_status": "unknown",
+      "note": "Each game shows its own parties and thoughts. Never compared.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "None in ordered play (state-copy bridge forbidden: typed_action_runtime.cpp:1365, 2013-2014); original game code on both peers.",
+        "unit_tests": "test/test_toon_time_fence.cpp, test_toon_time_owner.cpp (ci/toon_time_fence_checks.cmake:2), test_toon_weapon_runtime.cpp and probe (ci/toon_weapon_runtime_checks.cmake); source-level only."
+      }
+    },
+    {
+      "id": "blocked-action-feedback",
+      "group": "time-and-shared-state",
+      "name": "Feedback for unsupported actions",
+      "internal_status": "partial",
+      "note": "A tool that is not shared yet does nothing and shows no message.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "lab runs 1a90405c and 67f77262 logs (local lab run, not in the repo)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Rejection: typed_action_runtime.cpp execute_action gates -> LOG_ERROR; session failure -> ordered_startup.h state.failure -> native_lobby::ordered_tick view.",
+        "unit_tests": "test/ordered/test_snapshot_barrier.cpp (ci/ordered_checks.cmake:3) covers the witness mismatch failure; no test of a player-visible per-action message."
+      }
+    },
+    {
+      "id": "tutorial-progress-shared",
+      "group": "tutorial-and-scenarios",
+      "name": "Play the tutorial together",
+      "internal_status": "partial",
+      "note": "The first steps worked together. Most of the tutorial was never played by two.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": null,
+        "evidence": "informal run, first tutorial steps, no artifact"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "src/game/tutorial_replication/ordered_message_native.inc (gate, perform, observe, retire, tick), ordered_message_gate.h, ordered_message_receipts.h, native.cpp:129/592-596, src/game/typed_action/tutorial_action.h (107 initial / 17 leveltwo steps, message types 0-18 + plain 19), typed_action_runtime.cpp:1237,1413,1481,1746,2508 (tick pump), action_session.cpp:2513 submit_tutorial",
+        "unit_tests": "test/ordered/test_tutorial_receipts.cpp (ci/ordered_checks.cmake:61-70, readback receipts only); test_tutorial_state.cpp, test_tutorial_progress.cpp, test_tutorial_observer.cpp, test_tutorial_completion*.cpp registered via ci/tutorial_*_checks.cmake. No unit test of ordered_message_gate.h or ordered_message_native.inc itself (grep: only test_tutorial_receipts includes ordered_message headers)."
+      }
+    },
+    {
+      "id": "tutorial-welcome-windows",
+      "group": "tutorial-and-scenarios",
+      "name": "Close tutorial welcome windows",
+      "internal_status": "implemented_untested",
+      "note": "Closing a window with X closes it only for you.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/welcome_close.cpp, src/game/tutorial_network_tab.inc, src/core/dll_main.cpp:2685-2700 (diagnostic only); player route = ordered_message_native.inc + tutorial_action.h",
+        "unit_tests": "test/test_tutorial_message_close.cpp (ci/tutorial_message_close_checks.cmake:9), test/test_tutorial_network_tab.cpp (ci/tutorial_network_tab_checks.cmake:9), test/mcp/test_tutorial_network_tab.py - all test the diagnostic helper, not the player route."
+      }
+    },
+    {
+      "id": "tutorial-scripted-steps",
+      "group": "tutorial-and-scenarios",
+      "name": "Tutorial unlocks and scripted steps",
+      "internal_status": "implemented_untested",
+      "note": "Each game runs the steps on its own. Not tried past the first steps.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/tutorial_replication/state.cpp:103-112, native.cpp:98-129,224, ordered_message_native.inc:111-141, scenarios/initial_tutorial steps (game data zip game folder Data\\MMORPG.zip, read-only)",
+        "unit_tests": "test/test_tutorial_state.cpp (ci/tutorial_state_checks.cmake) tests command_policy and state codec (legacy semantics)."
+      }
+    },
+    {
+      "id": "tutorial-starting-point",
+      "group": "tutorial-and-scenarios",
+      "name": "Tutorial starting point project and staff",
+      "internal_status": "implemented_untested",
+      "note": "Starting project and staff were never checked on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "typed_action_runtime.cpp:1413-1414; src/game/tutorial_replication/start_capture_native.inc, start_action_native.inc, staff_native.inc, startingpoint_native.inc, startingpoint.cpp, ordered_completion_native.inc; src/game/general_project_runtime.cpp:capture_ui; action_session.cpp:429,2675-2700",
+        "unit_tests": "test_tutorial_start_intent*.cpp, test_tutorial_commit_intent.cpp, test_tutorial_commit_guard.cpp, test_tutorial_startingpoint_client.cpp, test_tutorial_startingpoint_creation_*.cpp, test_tutorial_staff*.cpp, test_tutorial_development.cpp, test_tutorial_client_commit_ui.cpp, test_general_project.cpp, registered through ci/tutorial_*_checks.cmake and ci/general_project_checks.cmake."
+      }
+    },
+    {
+      "id": "tutorial-research-bridges",
+      "group": "tutorial-and-scenarios",
+      "name": "Tutorial bridge research",
+      "internal_status": "unknown",
+      "note": "Not known yet whether bridge research works in co-op.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "typed_action_runtime.cpp:1397-1416,165-195; ordered_building_family.h:24-35; general_project_runtime.cpp (capture_ui, research_ui_snapshot); developer_staff/action_native.cpp:169; tutorial_replication/research*.inc; tools/mcp/research_ui_ops.py; tools/native_research_ui.py",
+        "unit_tests": "test/test_research_action.cpp, test_research_release.cpp (ci/research_action_checks.cmake, legacy typed Research actions); test/test_general_project.cpp (ci/general_project_checks.cmake:4)."
+      }
+    },
+    {
+      "id": "level-two-tutorial",
+      "group": "tutorial-and-scenarios",
+      "name": "Level-two tutorial",
+      "internal_status": "implemented_untested",
+      "note": "Not yet tried. Old 2023 tutorial saves do not load.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "tutorial_action.h:30-47, ordered_message_native.inc, native.cpp:97,224, ordered_message_receipts.h",
+        "unit_tests": "test/test_tutorial_completion*.cpp, test_tutorial_progress.cpp (legacy lifecycle), test/ordered/test_tutorial_receipts.cpp includes 124 grants across both assets."
+      }
+    },
+    {
+      "id": "intro-cutscene",
+      "group": "tutorial-and-scenarios",
+      "name": "Intro cutscene",
+      "internal_status": "unknown",
+      "note": "Each game plays its own cutscene. Not checked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/tutorial_replication/intro_native.inc, lifecycle_hook.inc:60, native.cpp:329 (verify_owned), scenarios/library.txt, scenarios/intro_cutscene",
+        "unit_tests": "test/test_tutorial_progress.cpp and test_tutorial_completion*.cpp touch scenario_intro::State via state codecs only (not verified in detail)."
+      }
+    },
+    {
+      "id": "streamer-vip-events",
+      "group": "tutorial-and-scenarios",
+      "name": "Streamer and VIP events",
+      "internal_status": "unknown",
+      "note": "Not known yet whether both players see the same events.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/scenario_vip_authority/{native.cpp,runtime.inc,alert_runtime.inc,host_witness.cpp,frame_adapter.cpp}, marketing_authority/notice_runtime.cpp, typed_action_runtime.cpp:1962-1992,2357",
+        "unit_tests": "test_scenario_vip_owner.cpp, test_scenario_vip_hook.cpp, test_vip_alert_probe.cpp, test_vip_host_witness.cpp, test_vip_alert_client_reader.cpp, test_vip_alert_lifecycle.cpp, test_vip_frame_retention.cpp, test_vip_runtime.cpp, test_campaign_notice.cpp, test_marketing_frame.cpp."
+      }
+    },
+    {
+      "id": "place-building",
+      "group": "buildings-and-selections",
+      "name": "Place a building",
+      "internal_status": "partial",
+      "note": "Placing an Inn worked in Beta 27. Other building types are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native297"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "UI capture: src/game/ui_build_runtime.cpp:321-359 (queue_building_purchase; rejects with 'building Controller unavailable, locked or pending' at :323-327), :360-367 (building_purchase_gate), :368-392 (submit_deferred_building), :415-446 (update_entry). Execution: src/game/placement_kiss/placement_adapter.cpp:35-72 (original Update, Purchase/AddBuilding/Undo receipt, cost and cash delta check). Ordered admission: src/game/typed_action/ordered_building_family.h:31 (PlaceBuilding; SetLogo at :30). Dispatch: src/game/typed_action_runtime.cpp:1354-1359 (perform_place, then ledger comparison with the Host). Player-visible categories: EditInventory.cfg:50-56 lists @Blacksmiths, @PotionShops, @Shops, @Inns, @Taverns, @Landmarks, @Respawns, plus @Build Scenery at :63.",
+        "unit_tests": "No C++ test for ui_build_runtime.cpp or placement_adapter.cpp found in test/ or ci/. Tests that touch PlaceBuilding: test/ordered/test_queue.cpp (queue stand-in only), test/test_ordered_edit_evidence.cpp (evidence codec), test_dungeon_building_{protocol,controller,engine,children,cursor,sample} (ci/dungeon_building_codec_checks.cmake, ci/dungeon_building_sample_checks.cmake), test_building_npc_owner/protocol (ci/character_dungeon_checks.cmake:185-205), test_buildings_tab (ci/buildings_tab_checks.cmake). Unit tests never make 'confirmed'."
+      }
+    },
+    {
+      "id": "move-building",
+      "group": "buildings-and-selections",
+      "name": "Move a building",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/move_kiss/move_kiss.cpp:51-71 (Capture::purchase: with an active session the original is always suppressed, Route::Suppress, and the intent goes to the Host through services_.submit_move; Route::Forward only when no session is active). :34 requires exactly one record, :31 rejects duplicate mode. src/game/ui_move_runtime.cpp:258-271 (submit_move) and :278-300 (purchase_entry tries gizmo, duplicate, group, selection capture first). Ordered admission: ordered_building_family.h:32. Execution: typed_action_runtime.cpp:1353 (perform_move). Ground re-settle after the move: src/game/building_move_settlement.inc:38-60 (settle_building_move, height checked against GetHeightAt) and terrain_settlement.inc. History source: typed_action_runtime.cpp:618 (remember_move).",
+        "unit_tests": "No test references move_kiss for buildings. Related: test_selection_move_protocol, test_selection_move_native, test_selection_history_runtime (ci/world_edit_checks.cmake:25-27, settlement code shared with selection moves); test_direct_monster_move_* covers monsters only (ci/direct_monster_move_checks.cmake). No 'confirmed' basis."
+      }
+    },
+    {
+      "id": "remove-building",
+      "group": "buildings-and-selections",
+      "name": "Remove a building or object",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/ui_remove/ui_capture.cpp:112-152 (policy, :119-123 complete Scene collection captured, :124 rejects any other count with 'UI Remove supports one shared prop', :125-142 per-family origin rules, :143-151 submit; RemoveSnapshotBuilding is the default family). src/game/ui_remove/entry_dispatch.cpp, src/game/ui_remove_runtime.cpp, src/game/object_identity/remove_runtime/*. Ordered admission: ordered_building_family.h:33 (and :20-21 for Dungeon Portal remove). Replay purposes include OrderedExecution: ui_capture.cpp:153-176. History: typed_action_runtime.cpp:1079 (cash_effect) and :1091-1098 (building_history_slice::perform / graph_for).",
+        "unit_tests": "test_group_object_capture (uses ui_capture.cpp, ci/world_edit_checks.cmake:73-75), test_monster_remove_ui/controller/protocol (ci/monster_remove_checks.cmake), test_network_remove_capture, test_character_remove_origin. No building-remove-specific C++ test found. Unit tests do not confirm."
+      }
+    },
+    {
+      "id": "building-on-off",
+      "group": "buildings-and-selections",
+      "name": "Switch a building on or off",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: the building keeps its state.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "switching buildings on or off",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/building_status_runtime.inc:50-60 (entry hook: when a session is connected and the caller is a known BuildingInfoWindow call site (:13), it captures the intent and returns true without running the original). :80-81 (tick submits via typed_action_runtime::submit_building_status, defined at typed_action_runtime.cpp:2774). :82-96 (perform: replays the original once after Host RNG adoption). src/game/building_status_work.cpp:14-37 (Bug/Job/developer census). src/game/typed_action/building_status_action.h:17-24 (state transition rule). Request codec: typed_action/action_session.cpp:444-446, :1726. Executor dispatch only in execute_action_native: typed_action_runtime.cpp:1244,1305. Enabled at :1993. Never reached in ordered mode because the whitelist at :1386-1417 rejects first.",
+        "unit_tests": "test_building_status_protocol and test_building_status_controller (ci/character_dungeon_checks.cmake:52-70, family loop). Neither mentions 'ordered' (0 hits), so they test the legacy controller, not the ordered whitelist. test/building_status_fixture.h."
+      }
+    },
+    {
+      "id": "travel-buildings",
+      "group": "buildings-and-selections",
+      "name": "Flight points, teleporters and vehicles",
+      "internal_status": "not_shared",
+      "note": "Not shared: placing them changes only your game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "None in the plugin. Game side only: Data/MMORPG.zip EditInventory.cfg:64-66 (commented out), CursorBehaviours.txt:225-250, buildings/definitions/FlightPoint.def, Teleporter.def. The generic PlaceBuilding route (ordered_building_family.h:31) takes any type name, but I did not verify that the flight-path and teleporter cursor behaviours reach it.",
+        "unit_tests": "None."
+      }
+    },
+    {
+      "id": "move-selection",
+      "group": "buildings-and-selections",
+      "name": "Move several objects at once",
+      "internal_status": "confirmed",
+      "note": "Moving several objects with undo worked in Beta 26.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.26",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.26:docs/evidence/beta26-shared-edits.json#selection"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Capture: src/game/selection_move_runtime.inc and ui_move_runtime.cpp:297-300 (selection_move::capture_purchase). Types: src/game/typed_action/selection_move_action.inc:1-17 (rows with before/after BuildingState, settlement rows). Ordered admission: typed_action_runtime.cpp:1369-1374 (selection: history) and :1399 (MoveSelection). Building settlement: building_move_settlement.inc:10-12 (selection_building_lookup), :38. History: typed_action/action_session.cpp:298-316 groups the history predicates (selection_history defined elsewhere in the same file).",
+        "unit_tests": "test_selection_move_protocol, test_selection_move_native, test_selection_history_runtime (ci/world_edit_checks.cmake:25-27); test_move_selection_refresh.cpp; test_ordered_edit_evidence."
+      }
+    },
+    {
+      "id": "copy-selection",
+      "group": "buildings-and-selections",
+      "name": "Copy buildings and scenery",
+      "internal_status": "partial",
+      "note": "Copying buildings worked in Beta 26. Copying scenery is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.26",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.26:docs/evidence/beta26-shared-edits.json#duplicate"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Capture: ui_move_runtime.cpp:288-290 (duplicate_edit::capture_purchase). src/game/duplicate_runtime.inc, src/game/duplicate_history_runtime.inc. Types: src/game/typed_action/duplicate_action.h:8-51 (families Building=1, Scenery=2, Group=3; cash, uptime capture, history effects). Ordered admission: typed_action_runtime.cpp:1375-1380 (duplicate: history), :1400 (DuplicateSelection).",
+        "unit_tests": "ci/world_edit_checks.cmake:46-59: test_duplicate_protocol, _records, _native, _reader, _binding, _history_protocol, _history_reader, _building_history, _localized_history, _owned_record, _building_values, _history_effects; test_group_history_*; test/duplicate_selection_rng_cases.inc, duplicate_uptime_record_cases.inc."
+      }
+    },
+    {
+      "id": "undo-redo",
+      "group": "buildings-and-selections",
+      "name": "Undo and redo edits",
+      "internal_status": "partial",
+      "note": "Undo worked for moves, copies and groups in Beta 26. Other edits are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.26",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.26:docs/evidence/beta26-shared-edits.json#selection,duplicate,group"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Whitelist: typed_action_runtime.cpp:1366-1417. Admitted history keys are selection: (:1369-1374), duplicate: (:1375-1380), groups: (:1381-1385), path:, scenery-stroke:, terrain: (:1394-1403), network and monster history (:1393), and building place/move/remove through ordered_building_family.h:34-45. Building history needs exactly one original mutation retained in the runtime maps (buildings_ and operations_, :1366-1367) with matching action, snapshot and key (ordered_building_family.h:38-44). Not admitted (not in the :1386-1417 clauses): region:, modular:, district-stroke:, district-edit:, zone-edit:, quests:, dungeon-input:, dungeon-tiles:, tech:. Predicates: typed_action/action_session.cpp:298-316 (path, terrain, quest, dungeon_input, dungeon_tiles, region, group history). Execution: typed_action_runtime.cpp:692 and :1091-1098 (building_history_slice::perform); src/game/building_history_slice/{native_bridge,cash_effect,stack_transition}.",
+        "unit_tests": "test_selection_history_runtime, test_duplicate_history_*, test_group_history_protocol/reader, test_path_history_*, test_terrain_history_protocol, test_scenery_stroke_history, test_network_history, test_region_history_*, test_quest_history_*, test_monster_history_references (ci/world_edit_checks.cmake, ci/network_history_checks.cmake, ci/monster_edit_history_checks.cmake); test/e2e/test_building_history.py tests only the driver's receipt logic with a fake runner. test_ordered_edit_evidence."
+      }
+    },
+    {
+      "id": "place-modular-prefab",
+      "group": "modular-buildings",
+      "name": "Place a modular building",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing is placed.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "modular buildings",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/modular_capture.inc:48 (hooks) -> src/game/modular_forward.inc:54 submit_modular -> src/game/typed_action/action_session.cpp:2613 (Controller::submit_modular) -> ordered_submit (action_session.cpp:2713-2716) -> typed_action_runtime.cpp execute_action ordered whitelist 1386-1417 -> RejectedNoEffect; legacy-only: typed_action_runtime.cpp:919 perform_modular, src/game/modular_port.inc:58 (make_prefab/AddBuilding)",
+        "unit_tests": "Wire only: test/modular_protocol_cases.inc (modes 0-4 roundtrip, mode 5 rejected; included in test/test_scenery_stroke_protocol.cpp:131, built in ci/world_edit_checks.cmake:61) and test/modular_decode_cases.inc (native record decode; test/test_dungeon_fill_decode.cpp:43, ci/dungeon_input_checks.cmake). No test asserts ordered acceptance or the ordered rejection of EditModularBuilding."
+      }
+    },
+    {
+      "id": "modular-blocks",
+      "group": "modular-buildings",
+      "name": "Add or remove modular blocks",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "modular buildings",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/modular_capture.inc:30-31 (Press hook 0x5c1500) -> modular_forward.inc:54 -> Controller::submit_modular (action_session.cpp:2613) -> ordered execute_action rejection (typed_action_runtime.cpp:1386-1417); legacy-only perform_modular (typed_action_runtime.cpp:919), modular_port.inc edit()/can_edit()",
+        "unit_tests": "test/modular_protocol_cases.inc covers wire roundtrip for modes 1 and 2; test/modular_decode_cases.inc native graph/record decode. No ordered-execution test."
+      }
+    },
+    {
+      "id": "modular-entrances",
+      "group": "modular-buildings",
+      "name": "Add or remove modular entrances",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "modular buildings",
+      "test_priority": null,
+      "dev": {
+        "route": "modular_capture.inc hooks -> Controller::submit_modular -> ordered rejection; legacy-only perform_modular typed_action_runtime.cpp:919",
+        "unit_tests": "test/modular_protocol_cases.inc roundtrips modes 0-4; no ordered-execution test."
+      }
+    },
+    {
+      "id": "modular-construction",
+      "group": "modular-buildings",
+      "name": "Developers build modular buildings",
+      "internal_status": "unknown",
+      "note": "Not known yet whether developers build them the same for both players.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/developer_staff/construction_native.cpp:85-100 and :345-356; src/game/typed_action_runtime.cpp:462-524 (modular_construction_ job ownership, legacy path)",
+        "unit_tests": "ci/developer_construction_native_checks.cmake and developer_construction_portable_checks.cmake (construction plan/links/pool); ci/developer_job_target_checks.cmake and developer_movement_checks.cmake use modular proof stubs. Unit only."
+      }
+    },
+    {
+      "id": "modular-right-click-removal",
+      "group": "modular-buildings",
+      "name": "Right-click block removal",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "modular buildings",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/modular_capture.inc:34-37 -> modular_forward.inc:54 -> Controller::submit_modular -> ordered rejection (typed_action_runtime.cpp:1386-1417)",
+        "unit_tests": "test/test_monster_hook_admission.cpp:338 only checks the hook name admission; no behavior test."
+      }
+    },
+    {
+      "id": "modular-theme-change",
+      "group": "modular-buildings",
+      "name": "Change a modular building's theme",
+      "internal_status": "unknown",
+      "note": "Not known yet. It may change only your own game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "No dedicated route. Theme only inside mode-0 placement: modular_capture.inc:12-15, modular_port.inc:40",
+        "unit_tests": "None specific."
+      }
+    },
+    {
+      "id": "modular-world-save-load",
+      "group": "modular-buildings",
+      "name": "Save and reload a modular world",
+      "internal_status": "implemented_untested",
+      "note": "Loading a world with modular buildings is untried. Editing them is blocked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/ordered_startup.h (select), src/game/building_identity_census.inc:83-95, src/game/subscriber_lifecycle/record_decode.cpp, src/game/building_npc_lifecycle.h",
+        "unit_tests": "Fixtures with Modular forms: test_release_graph.cpp, test_building_npc_owner.cpp, test_duplicate_building_history.cpp, test_service_live.cpp:32-34, test_developer_job_targets.cpp. All unit-level."
+      }
+    },
+    {
+      "id": "place-scenery",
+      "group": "scenery-and-groups",
+      "name": "Place scenery",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Single press in 'single' mode: src/game/ui_build_runtime.cpp scene_press_route (~241-256) -> submit_scene_intent (~224-238, ordered branch at :208 requires the exact original Go scope) -> typed_action_runtime::submit_place = Action::PlaceBuilding. Ordered admission: src/game/typed_action/ordered_building_family.h:24-31 (PlaceBuilding admitted) and typed_action_runtime.cpp:1415-1418. Native permission/price: src/game/scenery_kiss/ui_native_gate.cpp create_permission. Paint-mode presses go to SceneryBrushStroke instead (see paint-scenery-brush).",
+        "unit_tests": "No dedicated place-scenery test. test/test_scene_clone.cpp with scene_scenery_mapping_cases.inc / scene_scenery_snapshot_read_cases.inc / scene_scenery_companion_cases.inc covers scene scenery mapping and reads (ci/character_dungeon_checks.cmake:297); test/test_scenery_gesture.cpp (ci/world_edit_checks.cmake:99-102) covers only the diagnostic driver."
+      }
+    },
+    {
+      "id": "move-remove-scenery",
+      "group": "scenery-and-groups",
+      "name": "Move or remove one scenery piece",
+      "internal_status": "implemented_untested",
+      "note": "Moving with multi-select worked in Beta 26. Single moves are untried.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Move: src/game/ui_move_runtime.cpp:187-192, 246, 365-372 (target.normal_scenery accepted, scenery_kiss::move_destination) -> Action::MoveBuilding, admitted by ordered_building_family.h:27-30. Remove: src/game/ui_remove_runtime.cpp:68-69, 138-145 (normal_scenery accepted) and submit() ~:157-159 -> typed_action_runtime::request_remove -> Action::RemoveSnapshotBuilding, admitted by ordered_building_family.h:29. Moving several pieces at once uses MoveSelection (typed_action_runtime.cpp:1397).",
+        "unit_tests": "test/test_selection_history_runtime.cpp, test/test_scene_clone.cpp, test/building_clearance_protocol_cases.inc cover selection/clearance protocol and scene mapping; no scenery-only Move/Remove test identified (registration: ci/world_edit_checks.cmake, ci/character_dungeon_checks.cmake)."
+      }
+    },
+    {
+      "id": "erase-scenery-click",
+      "group": "scenery-and-groups",
+      "name": "Erase scenery with one click",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "The ordered carrier is Action::SceneryEraseStroke, not Remove. src/game/ui_build_runtime.cpp scene_press_route (~241-256): for the eraser it calls ui_move_runtime::scenery_stroke::bulk (src/game/scenery_stroke_routes.inc:49-53), and src/game/scenery_stroke_capture.h:20-22 returns owned=true for every valid eraser press, so the 'scenery eraser requires an ordered bulk action' reject (~:250) is not reached for a normal eraser. Whitelist: typed_action_runtime.cpp:1396 (SceneryEraseStroke) and :1397-1398 ('scenery-stroke:' Undo/Redo). Intent type: src/game/typed_action/scenery_stroke_action.h (kind=Erase, stamps).",
+        "unit_tests": "test/test_scenery_stroke_capture.cpp, test_scenery_stroke_protocol.cpp, test_scenery_stroke_history.cpp (registered ci/world_edit_checks.cmake:60-62). None of these reference ordered mode."
+      }
+    },
+    {
+      "id": "paint-scenery-brush",
+      "group": "scenery-and-groups",
+      "name": "Paint scenery with a brush",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/typed_action/scenery_stroke_action.h (SceneryStrokeIntent kind=Paint, replace, random_variant, stamps); capture: src/game/scenery_stroke_capture.h, scenery_stroke_capture_runtime.inc, hooks scenery_stroke_routes.inc (4 owned routes brush/erase paint+finish); execution scenery_stroke_runtime.h + scenery_stroke_port.inc / scenery_stroke_forward.inc; history scenery_stroke_history_runtime.inc ('scenery-stroke:' key); ordered scope scenery_stroke_capture_runtime.inc:ordered_scope; whitelist typed_action_runtime.cpp:1396-1398. Diagnostic ordered driver: src/game/scenery_ordered_gesture.inc (queue_ordered_gesture, gesture_select), tools/mcp/scenery_gesture_ops.py (native_scenery_gesture / read_scenery_gesture).",
+        "unit_tests": "test_scenery_stroke_capture.cpp, test_scenery_stroke_protocol.cpp, test_scenery_stroke_history.cpp (ci/world_edit_checks.cmake:60-62), test_scenery_gesture.cpp (:99-102), test/test_scenery_gesture_ops.py. Codec/capture level only."
+      }
+    },
+    {
+      "id": "erase-scenery-brush",
+      "group": "scenery-and-groups",
+      "name": "Erase scenery with a brush",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Action::SceneryEraseStroke (typed_action_runtime.cpp:1396; undo/redo key 'scenery-stroke:' at :1397-1398). Capture/hooks: src/game/scenery_stroke_routes.inc (erase_paint_entry, erase_finish_entry), scenery_stroke_capture.h:20-22 (eraser always owned), execution scenery_stroke_runtime.h perform/observe/retire, history scenery_stroke_history_runtime.inc, driver scenery_ordered_gesture.inc gesture_prepare_eraser path.",
+        "unit_tests": "Same as paint-scenery-brush (ci/world_edit_checks.cmake:60-62, 99-102)."
+      }
+    },
+    {
+      "id": "group-ungroup",
+      "group": "scenery-and-groups",
+      "name": "Group and ungroup objects",
+      "internal_status": "confirmed",
+      "note": "Grouping and ungrouping with undo worked in Beta 26.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.26",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.26:docs/evidence/beta26-shared-edits.json#group"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Action::EditGroup with GroupIntent kind Group/Ungroup (src/game/typed_action/group_action.h); runtime src/game/group_runtime.inc (command_scope :273-283 ordered authority; perform :312-330), history src/game/group_history_runtime.inc (ordered source check :31-35), whitelist typed_action_runtime.cpp:1381-1385 ('groups:' Undo/Redo) and :1401 (EditGroup).",
+        "unit_tests": "test_group_protocol, test_group_reader, test_group_native, test_group_inverse, test_group_history_protocol, test_group_history_reader (ci/world_edit_checks.cmake:42-52), test_group_evidence and test_ordered_edit_evidence (:104-116; the latter covers ordered EditGroup and 'groups:' history input), test/test_large_group_readback.py."
+      }
+    },
+    {
+      "id": "move-remove-group",
+      "group": "scenery-and-groups",
+      "name": "Move or remove a whole group",
+      "internal_status": "broken",
+      "note": "Fails in co-op: the group stays where it is.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "moving whole groups",
+      "test_priority": null,
+      "dev": {
+        "route": "UI capture is still active in ordered mode: src/game/group_object_capture.inc capture_purchase (called from ui_move_runtime.cpp:293, group target detected by group_object_move_reader) and submit_remove (via ui_remove_runtime.cpp:134,173,187) -> typed_action_runtime::submit_group_object (typed_action_runtime.cpp:3032) -> Controller::submit_group_object (action_session.cpp:2610) = Action::MoveGroup / RemoveGroup. Executors exist only in the pre-ordered branch (typed_action_runtime.cpp:1281, 1341; src/game/group_object_runtime.inc).",
+        "unit_tests": "test_group_object_protocol, test_group_object_capture, test_group_object_move_reader, test_group_object_graph (ci/world_edit_checks.cmake:63-66) test codec/reader only; no test asserts ordered admission of MoveGroup/RemoveGroup."
+      }
+    },
+    {
+      "id": "paint-terrain-style",
+      "group": "terrain-paths-districts",
+      "name": "Paint terrain styles",
+      "internal_status": "confirmed",
+      "note": "Painting terrain worked in Beta 24. You need to own the region first.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.24",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git 27534eb:docs/evidence/beta24-ordered-recovery.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Submitted TerrainStroke is whitelisted in ordered mode at src/game/typed_action_runtime.cpp:1399. History with key 'terrain:' is whitelisted at :1402-1403 and dispatched at :1015. Execution is ui_terrain_runtime::perform (typed_action_runtime.cpp, TerrainStroke branch). Further files: src/game/ui_terrain_runtime.inc, src/game/terrain_history_runtime.inc, src/game/typed_action/terrain_action.h. A diagnostics-only MCP op native_terrain_stroke (style 0-3, tools/mcp/runtime.py:82) can drive a paint stroke.",
+        "unit_tests": "test/test_terrain_history_protocol.cpp (registered in ci/world_edit_checks.cmake:31) covers terrain history messages only. I found no direct unit test of the TerrainStroke request itself. The release handoff records ctest 335/335 green (handoff-port-26719430.md)."
+      }
+    },
+    {
+      "id": "raise-lower-terrain",
+      "group": "terrain-paths-districts",
+      "name": "Raise or lower the ground",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "TerrainStroke with a height flag is whitelisted at typed_action_runtime.cpp:1399. Files: src/game/ui_terrain_height.inc, src/game/ui_terrain_height_driver.inc, src/game/terrain_height_grid.h, src/game/terrain_settlement.inc (buildings and scenery settle on the new ground), src/game/terrain_history_runtime.inc, src/game/typed_action/terrain_action.h. Driver: tools/e2e/terrain_height.py (Client raises, Host lowers through original Height Press/Drag/Release).",
+        "unit_tests": "test/test_terrain_history_protocol.cpp (ci/world_edit_checks.cmake:31). No dedicated height-grid or settlement unit test found. test/e2e/test_path_delete.py and test_region_*.py test the Python helpers, not the game."
+      }
+    },
+    {
+      "id": "draw-road",
+      "group": "terrain-paths-districts",
+      "name": "Draw a road",
+      "internal_status": "implemented_untested",
+      "note": "Simple roads are shared. Not yet tried on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "PlacePath at typed_action_runtime.cpp:1386; path history 'path:' at :1394-1395, dispatched at :1014. Files: src/game/typed_action/path_action.h, src/game/ui_path_runtime.inc (ordered_scope at :58-67; press_entry :257; capture :226), src/game/path_execution.inc, src/game/path_history_runtime.inc, src/game/path_reader.h. Only the 'Road'/'RoadNode' type is accepted (path_reader.h:55-56; path_execution.inc:40 and :222).",
+        "unit_tests": "test/test_path_history_runtime.cpp, test_path_history_protocol.cpp, test_path_history_graph.cpp, test_mixed_path_graph.cpp, test_mixed_path_reader.cpp (all in ci/world_edit_checks.cmake:12-13,32-34). Only test_path_history_runtime.cpp contains PlacePath or RemovePath. Beta.32 changed path_codeguards.h, ui_path_runtime.inc and path_execution.inc."
+      }
+    },
+    {
+      "id": "delete-road",
+      "group": "terrain-paths-districts",
+      "name": "Delete a road",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 3,
+      "dev": {
+        "route": "RemovePath at typed_action_runtime.cpp:1386, executed via ui_path_runtime::perform. Files: src/game/path_delete_execution.inc (+83 lines in 27534eb), src/game/path_delete_tool.h (new in 27534eb), src/game/mixed_path_remove.h, src/game/path_history_runtime.inc. Driver: tools/e2e/path_delete.py (one Client PathInfoWindow Destroy on an existing road).",
+        "unit_tests": "test/test_path_history_runtime.cpp, test_mixed_path_graph.cpp, test_mixed_path_reader.cpp (ci/world_edit_checks.cmake). test/e2e/test_path_delete.py tests the Python script logic only."
+      }
+    },
+    {
+      "id": "build-wall-pass",
+      "group": "terrain-paths-districts",
+      "name": "Build walls and passes",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "PlaceWall and PlacePass at typed_action_runtime.cpp:1386, dispatched to ui_path_runtime::perform. Files: src/game/typed_action/world_path_action.h (WorldPathKind Wall=1, Pass=2, Remove=3), src/game/world_path_wall_native.inc, src/game/world_path_capture.inc, src/game/world_path_replay.inc, src/game/wall_pass_cursor.h, src/game/wall_private_codes.h, src/game/world_path_history.inc.",
+        "unit_tests": "test/test_world_path_protocol.cpp (the only test containing PlaceWall, PlacePass or RemoveWorldPath), test/test_wall_private_lifecycle.cpp, test_mixed_path_graph.cpp, test_mixed_path_reader.cpp (ci/world_edit_checks.cmake:11-14)."
+      }
+    },
+    {
+      "id": "remove-wall-pass",
+      "group": "terrain-paths-districts",
+      "name": "Remove walls and passes",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "RemoveWorldPath at typed_action_runtime.cpp:1386. Files: src/game/world_path_remove.inc (remove_inverse checks the original Make ops and UIDs), src/game/world_path_remove_ui.inc, src/game/mixed_path_remove.h (retired endpoints and nodes), src/game/world_path_history.inc.",
+        "unit_tests": "test/test_world_path_protocol.cpp, test_mixed_path_graph.cpp, test_mixed_path_reader.cpp, test_wall_private_lifecycle.cpp (ci/world_edit_checks.cmake:11-14). No removal-specific driver script in tools/e2e."
+      }
+    },
+    {
+      "id": "build-bridge",
+      "group": "terrain-paths-districts",
+      "name": "Build a bridge",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "None for placing. Read-only: ui_path_runtime.inc:122-134 reads type-6 walkpoints and distances into the path graph snapshot. A bridge placement through the road tool would fail the Road type check at path_reader.h:55 and the press would be swallowed (press_entry :257-260 returns after rejected()), but that is derived from code, not observed.",
+        "unit_tests": "None for bridge placement. test_mixed_path_reader.cpp may read type 6; not confirmed."
+      }
+    },
+    {
+      "id": "paint-district",
+      "group": "terrain-paths-districts",
+      "name": "Paint, erase or delete a district",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "districts",
+      "test_priority": null,
+      "dev": {
+        "route": "Capture: src/game/district_stroke_capture.inc (paint_entry :70-105 suppresses the original stroke, queues the intent, submit at :134-136), district_stroke_execute.inc:159, district_stroke_remove.inc (Delete kind), district_stroke_history.inc. Submit has no ordered filter (typed_action_runtime.cpp:3069-3072; ordered_controller.inc:70-92). Execution: whitelist at typed_action_runtime.cpp:1386-1403 does not include DistrictStroke or district history, and ordered_building_family.h:36 returns 'Ordered native action family has not installed deterministic execution scopes'.",
+        "unit_tests": "test_district_stroke_protocol.cpp, test_district_stroke_graph.cpp, test_district_lifecycle.cpp, test_district_saved_identity.cpp, test_district_protocol.cpp (ci/world_edit_checks.cmake:36-41). They test codec and graph logic only, not an ordered rejection."
+      }
+    },
+    {
+      "id": "edit-district-properties",
+      "group": "terrain-paths-districts",
+      "name": "Edit district look and move its title",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "districts",
+      "test_priority": null,
+      "dev": {
+        "route": "EditDistrict: src/game/district_edit_runtime.inc:136, district_property.h, district_edit_history_runtime.inc. MoveDistrictTitle: src/game/district_title_runtime.inc:92. Dispatch exists only in the non-ordered tail of execute_action (typed_action_runtime.cpp:1346-1352).",
+        "unit_tests": "test_district_protocol.cpp, test_district_title_protocol.cpp, test_district_lifecycle.cpp (ci/world_edit_checks.cmake:36-41). No ordered-rejection test."
+      }
+    },
+    {
+      "id": "rename-district",
+      "group": "terrain-paths-districts",
+      "name": "Rename a district",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "districts",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/district_text_runtime.inc:102 (EditDistrictText), typed_action/district_action.h and codec. Dispatch exists only in the non-ordered tail of execute_action (typed_action_runtime.cpp:1346-1352).",
+        "unit_tests": "test_district_protocol.cpp (ci/world_edit_checks.cmake:40)."
+      }
+    },
+    {
+      "id": "server-network",
+      "group": "terrain-paths-districts",
+      "name": "Build the server network",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Whitelist: typed_action_runtime.cpp:1392-1393 (nodes, pipes, removal, network_history). Dispatch: ui_network_runtime::perform (typed_action_runtime.cpp, PlaceNetworkNode/Pipe branch). Files: src/game/ui_network_runtime.inc, ui_network_pipe.inc, network_remove_runtime.inc, network_remove_ui.inc (new in 27534eb), network_history_runtime.inc, typed_action/network_action.h, network_pipe_action.h, network_remove_action.h, connected_network_reader.h.",
+        "unit_tests": "test_network_history.cpp (ci/network_history_checks.cmake), test_network_remove.cpp, test_network_remove_capture.cpp, test_network_object_identity.cpp (ci/network_object_checks.cmake), test_empty_network.cpp (199 lines). Beta.32 re-pinned network_node_codeguards.h (58 lines), network_pipe_codeguards.h, ui_network_runtime.inc (69 lines) and the network tests."
+      }
+    },
+    {
+      "id": "buy-region",
+      "group": "regions",
+      "name": "Buy a region",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game. You need it before you can paint terrain.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Client/Host original BuyRegion cursor Release hook (RVA 0x59bea0) -> RegionPropertyIntent{kind=Purchase} -> ordered Controller -> Host execute (typed_action_runtime.cpp:1407-1408 whitelist) -> region_properties_runtime.inc property_perform -> native Press/Release replay on both peers",
+        "unit_tests": "test/test_region_sale_protocol.cpp (EditRegionProperty codec round trip incl. Purchase/Sale evidence validation), test/test_region_sale_reader.cpp (level/actor reader), test/test_region_history_runtime.cpp and test/test_region_history_protocol.cpp (ownership history), all registered in ci/world_edit_checks.cmake:15,18,19,28,35; Python test/e2e/test_region_properties.py (TestGuard/Confirmation incl. test_unowned_land_purchase_and_native_hit_guards, test_purchase_requires_native_owned_state_and_cash_receipt, test_purchase_full_twenty_category_expense) tests the driver logic only. The native_tool_prepare/buy_region.h helper is a test-prep helper (requires local_test runtime, buy_region.h:30) and has no test of its own. Several former region tests (test_region_appearance_capture.cpp, test_region_sale_inverse.cpp, root_region_scope_cases.inc) were deleted in 2a7fee6 (2026-11-11)."
+      }
+    },
+    {
+      "id": "sell-region",
+      "group": "regions",
+      "name": "Sell a region",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game. Undo of a sale is blocked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Original BuyRegion tool in sell mode (behavior+0x148=1) -> RegionPropertyIntent{kind=Sale} -> ordered Controller -> Host execute -> property_perform -> native Press/Release replay",
+        "unit_tests": "test/test_region_sale_protocol.cpp (sample() is a Sale message; checks roundtrip and rejection of owned-after-sale, level-after-sale), test/test_region_sale_reader.cpp, test/test_region_history_runtime.cpp (ownership inverse); registered in ci/world_edit_checks.cmake:18-19,35. test_region_sale_inverse.cpp was deleted in 2a7fee6."
+      }
+    },
+    {
+      "id": "region-preset",
+      "group": "regions",
+      "name": "Choose a region's landscape type",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "original SetPreset (RVA 0x35bdf0, called from UI at 0x79fe5e) -> preset_entry hook -> SetRegionPreset request -> ordered gate typed_action_runtime.cpp:1392-1416 -> RejectedNoEffect",
+        "unit_tests": "None for preset in the ordered path. SetRegionPreset codec validation exists in src/game/typed_action/action_session.cpp:584,867 but no test targets it (grep over test/ and ci/ finds no SetRegionPreset)."
+      }
+    },
+    {
+      "id": "region-styles",
+      "group": "regions",
+      "name": "Set region terrain style slots",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Region InfoWindow UICommand 'TerrainApply' (RVA 0x79fa30) -> RegionIntent{styles[4]} -> SetRegionStyles request -> ordered whitelist (typed_action_runtime.cpp:1407) -> ui_region_runtime::perform -> invoke_styles",
+        "unit_tests": "None specific. No C++ test and no Python test covers SetRegionStyles/TerrainApply (the former region scope tests were deleted in 2a7fee6)."
+      }
+    },
+    {
+      "id": "region-level-range",
+      "group": "regions",
+      "name": "Set region levels",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Original SetRegionLevel toolbar (range widget + Press/Drag/Release) -> EditRegionProperty kind=LevelRange -> ordered Controller -> Host -> level_perform (region_level_runtime.inc:102)",
+        "unit_tests": "test/test_region_sale_reader.cpp (region_level_reader.h census/RNG reader, ci/world_edit_checks.cmake:19); test/e2e/test_region_levels.py (driver logic: success with synchronous RNG, RNG mismatch fail, actor precondition, ACK3, no replay) - runs in CI via unittest discover but tests the script, not the game. native_tool_prepare/region_level.h (tool-cancel prep) has no test."
+      }
+    },
+    {
+      "id": "rename-region",
+      "group": "regions",
+      "name": "Rename a region or change its type",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried. Changing the type clears the region.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Rename: original region name edit handler -> EditRegionProperty{Name}. Type: original Lift cursor tool Release -> EditRegionProperty{Type, type 0/1} -> ordered Host -> property_perform",
+        "unit_tests": "test/e2e/test_region_properties.py (test_name_requires_owned_and_exact_region_on_both_peers, test_type_requires_unowned_native_region_hit, TypeTests.test_all_six_manager_families_removed_and_lookup_null, ConfirmationTests.test_name_requires_ack_once_and_full_region_rng) and test/e2e/test_persisted_region.py test driver logic only (run in CI via python unittest discover, .github/workflows/windows.yml:97). C++: test/test_region_sale_protocol.cpp style codec checks for EditRegionProperty; no C++ test targets Name/Type specifically."
+      }
+    },
+    {
+      "id": "region-appearance",
+      "group": "regions",
+      "name": "Change region tint, light, sky and particles",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Region InfoWindow UICommand (ColorTint/ColorLight/ColorAmbient/SkyColor/FXChange/ColorRegionFX) -> EditRegionProperty{Tint..ParticleColor} -> ordered Host -> property_perform appearance branch (region_properties_runtime.inc:384-389) -> appearance_original",
+        "unit_tests": "test/test_region_appearance_protocol.cpp (codec/validation, ci/world_edit_checks.cmake:15). test_region_appearance_capture.cpp was deleted in 2a7fee6; tools/e2e/region_properties.py has no appearance kinds in KINDS (name/type/purchase only), so the claim 'Test tools/e2e/region_properties.py' does not cover appearance."
+      }
+    },
+    {
+      "id": "paint-monster-zone",
+      "group": "monsters-and-npcs",
+      "name": "Paint a monster zone",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Original zone paint UI is hooked (src/game/monster_zone_action_runtime.inc:303-311, MH_CreateHook), captured as PlaceMonsterZone, ordered through the session and executed on both peers; ordered scope check at monster_zone_action_runtime.inc:34-45; whitelist src/game/typed_action_runtime.cpp:1390. The MCP driver for the zone UI (monster_zone_ordered_ui.inc:55, dll_main.cpp:1292) is local_test only; the player route is the hook.",
+        "unit_tests": "test/test_monster_zone_action_{append,controller,effect,protocol,selection,shared_ui}.cpp, test_monster_zone_read.cpp, test_monster_zone_tab.cpp; ci/monster_zone_action_checks.cmake and ci/monster_zone_probe_checks.cmake (included from ci/CMakeLists.txt:109,123). Not run in this audit."
+      }
+    },
+    {
+      "id": "edit-monster-zone",
+      "group": "monsters-and-npcs",
+      "name": "Edit, reset, respawn or delete a monster zone",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "monster zone edits",
+      "test_priority": null,
+      "dev": {
+        "route": "EditZone (Action 58) has a runtime (zone_edit_execute.inc, zone_edit_routes.inc with 2 hooks, zone_edit_history.inc) and is routed in typed_action_runtime.cpp:1289,1349,1586,1741, and zone_edit_runtime::tick runs at line 2580. But the ordered whitelist in execute_action (typed_action_runtime.cpp:1387-1415) does not contain EditZone or zone-edit history, so it returns RejectedNoEffect in ordered mode.",
+        "unit_tests": "test/zone_edit_*_cases.inc, test/zone_memory_fixture.h, test_dungeon_zone_*.cpp (file-level only; registration not individually verified)."
+      }
+    },
+    {
+      "id": "place-move-remove-monster",
+      "group": "monsters-and-npcs",
+      "name": "Place, move and remove a monster",
+      "internal_status": "confirmed",
+      "note": "Worked in Beta 30. Monster undo is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.30",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "PlaceMonster, MoveMonster, RemoveMonster and monster history are on the ordered whitelist (typed_action_runtime.cpp:1390-1393, action::monster_history). Execution: src/game/monster_action_runtime.inc (ordered_scope lines 87-92, status() unproved list line 371), monster_move_runtime.inc, monster_remove_runtime.inc, monster_history_runtime.inc, typed_action/monster_action.h. All three are in requires_evidence (tick_commands.h:42).",
+        "unit_tests": "test_direct_monster_{controller,protocol,move_*,mixed_identity}.cpp, test_monster_remove_*.cpp, test_monster_edit_protocol.cpp, test_monster_history_references.cpp, test_saved_monster_protocol.cpp, test_saved_direct_monster_identity.cpp, test_monster_target_scope.cpp; ci/direct_monster_checks.cmake, direct_monster_move_checks.cmake, monster_remove_checks.cmake, monster_edit_history_checks.cmake, saved_direct_monster_checks.cmake (ci/CMakeLists.txt:125,182). Not run in this audit."
+      }
+    },
+    {
+      "id": "place-guard",
+      "group": "monsters-and-npcs",
+      "name": "Place a guard",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "There is no guard-specific action in the Action enum (typed_action/action_session.h:79). Guards are NPC type 1 (npc_probe.cpp:368-374 counts quest_giver, guard and trainer by row.type), and NpcState carries a type field (typed_action/npc_action.h:10,19). Guard placement most likely goes through PlaceNPC, which is on the whitelist (typed_action_runtime.cpp:1387).",
+        "unit_tests": "None by name for guards; NPC placement tests only (see place-move-remove-npc)."
+      }
+    },
+    {
+      "id": "place-boss",
+      "group": "monsters-and-npcs",
+      "name": "Place a boss",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "bosses",
+      "test_priority": null,
+      "dev": {
+        "route": "PlaceBoss (Action 53) has a full implementation: boss_placement_execution.inc, boss_placement_routes.inc, typed_action/boss_placement_action.h, routed at typed_action_runtime.cpp:1280,1340,1580,1735. It is not on the ordered whitelist (typed_action_runtime.cpp:1387-1415).",
+        "unit_tests": "test_boss_placement_{protocol,reader,state,transaction}.cpp, test_boss_identity.cpp, test_boss_phase_*.cpp. These cover the not-ordered implementation. Not run in this audit."
+      }
+    },
+    {
+      "id": "live-monster-simulation",
+      "group": "monsters-and-npcs",
+      "name": "Monsters fight, roam and respawn",
+      "internal_status": "unknown",
+      "note": "Not known yet whether fights and respawns stay the same for both.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "No dedicated monster simulation sync. The ordered system keeps both peers on the same simulation through ordered tick commands and RNG/ledger checks (typed_action/tick_commands.h, ordered_controller.inc). Live actor state is in intervention_actor_live.cpp and test_monster_live_state.cpp (ci/monster_live_checks.cmake).",
+        "unit_tests": "test_monster_live_state.cpp, ci/monster_live_checks.cmake (state encoding only, not a simulation check)."
+      }
+    },
+    {
+      "id": "place-move-remove-npc",
+      "group": "monsters-and-npcs",
+      "name": "Place, move and remove NPCs",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "PlaceNPC, MoveNPC, RemoveNPC are on the ordered whitelist (typed_action_runtime.cpp:1387). Execution: src/game/npc_action_runtime.inc (ordered_scope line 43, ordered handling lines 56-67, 277), npc_move_runtime.inc, npc_remove_runtime.inc, npc_history_runtime.inc, typed_action/npc_action.h and npc_history.h. They are not in requires_evidence (tick_commands.h:42), unlike EditNpcProperty.",
+        "unit_tests": "test_npc_history_protocol.cpp, test_npc_history_quests.cpp, test_building_npc_*.cpp, test_character_npc_completion.cpp; ci/npc_history_checks.cmake (ci/CMakeLists.txt:183). Not run in this audit."
+      }
+    },
+    {
+      "id": "edit-npc-name-status",
+      "group": "monsters-and-npcs",
+      "name": "Rename an NPC and set online status",
+      "internal_status": "confirmed",
+      "note": "Renaming an NPC and setting it online worked in Beta 28.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.28",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git da179e0:docs/evidence/beta28-npc-properties.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "EditNpcProperty on the whitelist (typed_action_runtime.cpp:1387). Control walk in src/game/npc_property_ui_controls.h, UI hook src/game/npc_property_ui.inc, runtime src/game/npc_property_runtime.inc, intents in typed_action/npc_property_action.h:6 (Name, OnlineState, RaiseLevel, LowerLevel). It is in requires_evidence (tick_commands.h:42), so canonical property and quest evidence is compared across both peers (commit 2996142).",
+        "unit_tests": "test_npc_property_capture.cpp, test_npc_property_runtime.cpp, test_npc_property_protocol.cpp, test/mcp/test_npc_property_mcp.py (all named in commit da179e0, file-level; registered via ci/world_edit_checks.cmake and test_source_checks.py; not run here)."
+      }
+    },
+    {
+      "id": "edit-other-npc-properties",
+      "group": "monsters-and-npcs",
+      "name": "Other NPC settings",
+      "internal_status": "unknown",
+      "note": "Not known yet.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Only Name, OnlineState, RaiseLevel and LowerLevel exist as NPC property intents (typed_action/npc_property_action.h:6). The control finder fails with 'NPC property unsupported original pane traversal' for panes it does not know (npc_property_ui_controls.h:73) and with 'original offered control absent' (line 87).",
+        "unit_tests": "test_npc_property_*.cpp (see edit-npc-name-status)."
+      }
+    },
+    {
+      "id": "gm-god-powers",
+      "group": "monsters-and-npcs",
+      "name": "Heal, kill, warn, ban or respawn actors",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "The original Heal, Kill, Warn, Ban, Respawn, RaiseLevel and LowerLevel commands are hooked (src/game/intervention_runtime.inc:31-36, 44) and sent to submit_intervention (intervention_runtime.inc:53). management_runtime.cpp:417 routes Intervention to intervention_perform. The ordered whitelist (typed_action_runtime.cpp:1387-1415) does not include Intervention, so ordered execute_action returns RejectedNoEffect. Only the older non-ordered branches accept it (typed_action_runtime.cpp:1241,1302).",
+        "unit_tests": "test_intervention_protocol.cpp, test_interventions.cpp, test_subscriber_intervention.cpp; ci/intervention_checks.cmake (ci/CMakeLists.txt:229). These test the non-ordered protocol; not run here."
+      }
+    },
+    {
+      "id": "take-control-actor",
+      "group": "monsters-and-npcs",
+      "name": "Take control of a character",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Intervention Control* commands are routed to control_input::runtime (management_runtime.cpp:417 via interventions::control_command; src/game/control_input/control_runtime.cpp, capture_acquire at intervention_runtime.inc:38-39). Action::Intervention is not on the ordered whitelist (typed_action_runtime.cpp:1387-1415).",
+        "unit_tests": "test/gizmo_control_protocol_cases.inc, test_intervention_protocol.cpp (Control commands unclear); no e2e script."
+      }
+    },
+    {
+      "id": "create-delete-quest",
+      "group": "quests",
+      "name": "Create, rename and delete quests",
+      "internal_status": "partial",
+      "note": "Worked in Beta 29. Not yet tried on the current version.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.29",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git 9d9bc40:docs/evidence/beta29-character-quests.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "UI hooks npc_entry/selector_entry -> capture() in src/game/npc_quest_list_runtime.inc:289-328 (Add uses label 'AddQuest', Destroy uses 'Destroy', Title uses the command token label, which was changed in beta.30). capture() builds a Pending intent, then typed_action_runtime.cpp:1389 admits SetNpcQuestList/EditNpcQuest. The effect is checked by npc_quest_list_transition (src/game/typed_action/npc_quest_list_action.h:33-58). Owner/slot bindings come from the Quest authoring code (npc_quest_authoring_runtime.inc). Add and Delete have a record-level transition: Add must append exactly one record with sequence_id=count, type=1 and zeroed daily counts; Delete must renumber the survivors. Title and the other edits use the per-slot branch with a record comparison.",
+        "unit_tests": "Registered in ci: npc_quest_list_protocol/controller/ui_codes (ci/npc_quest_list_checks.cmake), npc_quest_authoring_protocol/read/controller (ci/npc_quest_authoring_checks.cmake), npc_quest_edit_protocol/controller (ci/character_dungeon_checks.cmake), test_ordered_edit_evidence (ci/world_edit_checks.cmake:104). The log build/unit/Testing/Temporary/LastTest.log (Nov 21 15:43) shows all of these Passed, 335/335 overall. That run is about 2 h before the port commit 78c3a4a (17:52); handoff-port-26719430.md:71 records a later 335/335 (mp_unit9). The ordered-specific tests were deleted in cleanup commit 2a7fee6 (2026-11-11): test_npc_quest_ordered_runtime.cpp, test_npc_quest_ordered_controls.cpp, test_dungeon_quest_destination.cpp and ci/npc_quest_ordered_checks.cmake. Unit tests do not count as in-game proof."
+      }
+    },
+    {
+      "id": "quest-counts-rewards",
+      "group": "quests",
+      "name": "Set quest kill counts and rewards",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "npc_quest_list_runtime.inc:289-328 capture() -> read_edit() -> supported() -> Pending. Typed action EditNpcQuest, admitted at typed_action_runtime.cpp:1389. Execution and replay use the original-once replay inside the same hook, then npc_quest_list_transition. The UI driver op is native_npc_quest_edit_ui (tools/mcp/runtime.py:971-972, server.py:245-255).",
+        "unit_tests": "test_npc_quest_edit_protocol and test_npc_quest_edit_controller (7 and 1 matches for Title/Kills/Rewards in test/test_npc_quest_edit_protocol.cpp and test/npc_quest_edit_fixture.h), registered at ci/character_dungeon_checks.cmake:2-14. test/test_ordered_edit_evidence.cpp:19-23 covers the Title/Kills(17)/Rewards(400,31) ordered request encoding. test_npc_quest_list_protocol/controller contain no Kills/Rewards match. All Passed in build/unit/Testing/Temporary/LastTest.log. The ordered runtime test that exercised the edits was deleted in 2a7fee6."
+      }
+    },
+    {
+      "id": "quest-destination",
+      "group": "quests",
+      "name": "Choose a quest destination",
+      "internal_status": "implemented_untested",
+      "note": "Buildings in the same region are shared. NPC and monster targets are blocked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "npc_quest_authoring_runtime.inc:173 (hook at image+0x4e1010, caller 0x5d4bc1) -> target_intent (:80-107) -> npc_quest_ordered_destination.inc -> typed action SetNpcQuestDestination (typed_action_runtime.cpp:1388). Record effect: npc_quest_record_transition (npc_quest_action.h:36-41).",
+        "unit_tests": "test_npc_quest_authoring_protocol/read/controller (ci/npc_quest_authoring_checks.cmake; 47, 20 and 47 cases passed in the Nov 21 LastTest.log), plus test_ordered_edit_evidence (the Building destination with region=destination_region=67 at :24). The tests that exercised ordered destination, test_npc_quest_ordered_runtime.cpp, test_npc_quest_ordered_controls.cpp, test_dungeon_quest_destination.cpp and test_npc_quest_authoring_npc_destination.cpp, were deleted in 2a7fee6 or earlier cleanup."
+      }
+    },
+    {
+      "id": "quest-retired-with-monster",
+      "group": "quests",
+      "name": "Quests end when their monster is removed",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "monster_remove_runtime.inc:196-232 (preflight) -> monster_quest_runtime.inc (read_remove_quests, quest_before, quest_receipt_fits) -> src/game/monster_quest_retirement.h (read, survivors, absent, inverse). The same Witness is used for NPC removal (npc_remove_runtime.inc:577,636) and building/dungeon removals (building_npc_exports.inc:47, modular_dependencies.inc).",
+        "unit_tests": "test_monster_remove_quest_retirement (ci/monster_remove_checks.cmake:1, fixture memory, '21 actual Quest read, stable survivors, swap-last order, absence and inverse cases passed' in build/unit/Testing/Temporary/LastTest.log), test_quest_cascade (ci/character_dungeon_checks.cmake:16, Passed), test_npc_history_quests (ci/npc_history_checks.cmake, Passed), test_quest_history_protocol/read (ci/world_edit_checks.cmake:29-30, Passed)."
+      }
+    },
+    {
+      "id": "quest-progress-completion",
+      "group": "quests",
+      "name": "Quest progress and completion",
+      "internal_status": "unknown",
+      "note": "Each game runs quests on its own. Never compared. Quest undo is blocked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "npc_quest_rating_runtime.inc (hook on image+0x4dc8d0); npc_quest_runtime_apply.h; npc_quest_visitors.inc and npc_probe.cpp:418 (snapshot read); live_host_state economic fence and day rollover (legacy).",
+        "unit_tests": "quest_rating_apply (ci/quest_rating_checks.cmake, test/test_quest_rating_apply.cpp, Passed in the Nov 21 LastTest.log). It tests the apply/complete logic with fixtures, not an ordered two-player run."
+      }
+    },
+    {
+      "id": "rename-class",
+      "group": "character-and-game-design",
+      "name": "Rename a class",
+      "internal_status": "confirmed",
+      "note": "Renaming a class worked in Beta 29.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.29",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git 0f6bb5e^:docs/evidence/beta29-character-quests.json"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "src/game/character_rename_runtime.inc (hook entry :223, ordered_scope :25) -> src/game/typed_action/character_rename_action.h -> Controller::submit_character_rename (typed_action/action_session.cpp:2572) -> whitelist typed_action_runtime.cpp:1406 -> character_rename::perform (typed_action_runtime.cpp:1316)",
+        "unit_tests": "ci/character_dungeon_checks.cmake:328 character_rename_ordered (test/test_character_rename_ordered.cpp); foreach family rename/stat x protocol/controller in the same file (test_character_rename_protocol, test_character_rename_controller). Unit tests never count as confirmation."
+      }
+    },
+    {
+      "id": "create-copy-delete-character",
+      "group": "character-and-game-design",
+      "name": "Create, copy or delete a character type",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "new character types",
+      "test_priority": null,
+      "dev": {
+        "route": "character_membership_runtime.inc (:158 capture_variant, :73 delete, :57 queue) -> typed_action_runtime.cpp:2833 submit_character_membership -> action_session.cpp:2570 -> ordered_submit -> execute_action whitelist miss (typed_action_runtime.cpp:1386-1417) ",
+        "unit_tests": "ci/character_dungeon_checks.cmake:22-36 foreach (character_membership_reader, _protocol, _controller, character_remove_origin, character_boss_retirement, character_catalogue_proof ...). These test the typed protocol/controller, not ordered two-player behaviour."
+      }
+    },
+    {
+      "id": "import-character-card",
+      "group": "character-and-game-design",
+      "name": "Import a character PNG card",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "new character types",
+      "test_priority": null,
+      "dev": {
+        "route": "character_import_runtime.inc:61-98 -> character_import_native.cpp -> submit_character_membership -> action_session.cpp:2570 -> rejected at typed_action_runtime.cpp:1386-1417",
+        "unit_tests": "ci/character_import_checks.cmake: test_character_import_payload (:1), test_character_import_view (:9), test_character_import_protocol (:17); test/character_import_golden.h; test/check_avatar_png.py."
+      }
+    },
+    {
+      "id": "costume-weapon-categories",
+      "group": "character-and-game-design",
+      "name": "Enable weapon categories on a costume",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "costume_edit_runtime.inc:130-143 capture -> :163-169 tick submit_costume_edit -> action_session.cpp:2555 -> typed_action_runtime.cpp:1405 -> costume_edit::perform (:1312) / observe (:1511)",
+        "unit_tests": "ci/character_dungeon_checks.cmake:304 costume_weapon (test/test_costume_weapon.cpp); ci/character_dungeon_checks.cmake:52 foreach family costume_edit x protocol/controller (test_costume_edit_protocol, test_costume_edit_controller)."
+      }
+    },
+    {
+      "id": "costume-parts-colours",
+      "group": "character-and-game-design",
+      "name": "Change costume parts, poses and colours",
+      "internal_status": "not_shared",
+      "note": "Not shared. Also stops weapon categories from sharing until you return to the title.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "costume_edit_runtime.inc:130-168 -> (not submitted in ordered mode)",
+        "unit_tests": "Same costume_edit protocol/controller tests as above (ci/character_dungeon_checks.cmake:52); they cover the legacy typed protocol, not ordered two-player."
+      }
+    },
+    {
+      "id": "edit-ability",
+      "group": "character-and-game-design",
+      "name": "Edit an ability's values and effects",
+      "internal_status": "partial",
+      "note": "Editing values and effects worked in Beta 30.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.30",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json#accepted_actions[0,1]"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "ability_edit_runtime.inc:141 hook (Apply) and :103 ordered_scope; ability_adjustment_runtime.inc (+/- adjustment) -> action_session.cpp submit_ability_edit (typed_action_runtime.cpp:2827) -> whitelist typed_action_runtime.cpp:1404 -> ability_edit perform",
+        "unit_tests": "ci/character_dungeon_checks.cmake:316 ability_adjustment (test/test_ability_adjustment.cpp); :52 foreach family ability_edit x protocol/controller (test_ability_edit_protocol, test_ability_edit_controller); ci/character_dungeon_checks.cmake ability_receiver_cleanup."
+      }
+    },
+    {
+      "id": "create-remove-ability",
+      "group": "character-and-game-design",
+      "name": "Create, remove, dock or copy an ability",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "new abilities",
+      "test_priority": null,
+      "dev": {
+        "route": "ability_membership_runtime.inc:115-205 -> action_session.cpp:2558 -> typed_action_runtime.cpp:1386-1417 reject",
+        "unit_tests": "ci/character_dungeon_checks.cmake: ability_membership_protocol, ability_membership_controller (test/test_ability_membership_*.cpp)."
+      }
+    },
+    {
+      "id": "boss-phases",
+      "group": "character-and-game-design",
+      "name": "Edit boss phases",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "bosses",
+      "test_priority": null,
+      "dev": {
+        "route": "boss_phase_runtime.inc:102 entry -> :82 capture -> action_session.cpp:2647 -> typed_action_runtime.cpp:1386-1417 reject",
+        "unit_tests": "ci/world_edit_checks.cmake: boss_phase_protocol, boss_phase_reader (test/test_boss_phase_protocol.cpp, test_boss_phase_reader.cpp); character_boss_retirement in ci/character_dungeon_checks.cmake."
+      }
+    },
+    {
+      "id": "character-stats",
+      "group": "character-and-game-design",
+      "name": "Set character health, mana, rage and speed",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "character_rename_runtime.inc:223-245 (entry/capture) -> not submitted in ordered mode; legacy route would be submit_character_rename (action_session.cpp:2572, Action(80+property))",
+        "unit_tests": "ci/character_dungeon_checks.cmake foreach family rename/stat x protocol/controller (test/test_character_stat_protocol.cpp, test_character_stat_controller.cpp) cover the legacy typed protocol only."
+      }
+    },
+    {
+      "id": "game-rules-xp-respawn",
+      "group": "character-and-game-design",
+      "name": "Set XP and respawn rules",
+      "internal_status": "partial",
+      "note": "Base XP worked in Beta 30. Respawn rules are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.30",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json#accepted_actions[3]"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "game_rules_ui.inc / game_rules_numeric_ui.inc / game_rules_runtime.inc (rules_queue :55) -> typed_action_runtime.cpp:2950 submit_game_rules -> whitelist typed_action_runtime.cpp:1409 -> game_rules native (game_rules_native.cpp)",
+        "unit_tests": "ci/game_rules_checks.cmake foreach game_rules, game_rules_protocol (test/test_game_rules.cpp, test_game_rules_protocol.cpp); ci/game_rules_ordered_checks.cmake:1 game_rules_event_observer."
+      }
+    },
+    {
+      "id": "game-feature-toggles",
+      "group": "character-and-game-design",
+      "name": "Toggle game features (parties, PvP)",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "game_rules_runtime.inc:89-93 -> rules_queue :55-58 reject in ordered mode",
+        "unit_tests": "ci/game_rules_checks.cmake test_game_rules (Features valid() case game_rules_state.h:21), no test of the ordered rejection found."
+      }
+    },
+    {
+      "id": "create-dungeon",
+      "group": "dungeons",
+      "name": "Create a dungeon",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried. The entrance cannot be moved or removed later.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Typed PlaceBuilding of DungeonExterior in world scene: src/game/typed_action/ordered_building_family.h:4-7 (ordered_dungeon_creation) -> src/game/typed_action_runtime.cpp:1415 (ordered_building_family) -> src/game/dungeon_building_engine.inc:13-120 (ordered path, ordered_dungeon_scenes_.bind/prepare) -> src/game/scene_clone/runtime.cpp:164 (confirm_template, ordered Scene clone requires exact consumed Dungeon action). requires_evidence set in src/game/typed_action/tick_commands.h:42.",
+        "unit_tests": "test/test_dungeon_building_engine.cpp (ordered_cases, ordered_edit_cases; registered in ci/dungeon_building_codec_checks.cmake:25-34), test_dungeon_building_protocol/cursor/sample/children/controller (ci/dungeon_building_codec_checks.cmake, ci/dungeon_building_sample_checks.cmake), test/test_dungeon_scene*.cpp and tests/test_scene_clone.cpp (ci/character_dungeon_checks.cmake:72-88, :456). Handoff reports unit 335/335 green on the port (handoff-port-26719430.md). Unit tests do not count as in-game proof."
+      }
+    },
+    {
+      "id": "dungeon-portal",
+      "group": "dungeons",
+      "name": "Place, move or remove a dungeon portal",
+      "internal_status": "implemented_untested",
+      "note": "Shared while the instance count is 0. Not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "ordered_building_family.h:8-27: PlaceBuilding DungeonPortal, MoveBuilding DungeonPortal and RemoveSnapshotBuilding inside a dungeon scene are admitted; everything else with dungeon_building gets cause 'Ordered Dungeon Building action requires original Exterior placement or Portal placement/move/remove' (line 27). Engine: src/game/dungeon_building_engine.inc:106-120 ('Ordered Dungeon edit requires actual Portal in its exact editable template without live Instances'). Move preflight: src/game/ui_move_runtime.cpp:357-365. Scene clone: src/game/scene_clone/runtime.cpp:164-175.",
+        "unit_tests": "test/test_dungeon_building_engine.cpp:436-470 (ordered Portal move/refund/tombstone/inverse, failure injection at ordered-bind/original/mapping/publish-children/capture-after/inverse/ledger-after), test/dungeon_saved_building_cases.inc, test/dungeon_building_table_cases.inc; registered in ci/dungeon_building_codec_checks.cmake and ci/dungeon_building_sample_checks.cmake."
+      }
+    },
+    {
+      "id": "move-dungeon-building-blocked",
+      "group": "dungeons",
+      "name": "Move dungeon buildings",
+      "internal_status": "implemented_untested",
+      "note": "Only portals can be moved. Other dungeon buildings stay blocked.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/ui_move_runtime.cpp:357-370 (dungeon_building move preflight; line 364 rejects when the dungeon Instances count at dungeon+0x4c8 is non-zero) and src/game/typed_action/ordered_building_family.h:13-20 (only MoveBuilding of type DungeonPortal in a non-world dungeon scene is admitted).",
+        "unit_tests": "test/test_dungeon_building_engine.cpp (ordered_edit_cases move=true); test/test_dungeon_gizmo_*.cpp, test/gizmo_move_read_cases.inc for the gizmo move reader (ci/character_dungeon_checks.cmake)."
+      }
+    },
+    {
+      "id": "dungeon-instance-count",
+      "group": "dungeons",
+      "name": "Set how many dungeon instances run",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "ConfigureDungeonInstances whitelisted at src/game/typed_action_runtime.cpp:1408 and listed in requires_evidence (src/game/typed_action/tick_commands.h:42); runtime src/game/dungeon_config_runtime.inc (ordered_scope lines 18-33, perform ~148-172), action src/game/typed_action/dungeon_config_action.h, UI driver src/game/dungeon_config_ui.inc (test-only: requires Config local_test, line 56), MCP ops native_dungeon_config_ui/read_dungeon_config_ui (tools/mcp/server.py:97-106,348-349,483-484; tools/mcp/runtime.py:116-117).",
+        "unit_tests": "test/test_dungeon_config_protocol.cpp, test_dungeon_config_controller.cpp, test_dungeon_config_input.cpp, test_dungeon_config_ui.cpp, test/dungeon_config_fixture.h (ci/character_dungeon_checks.cmake:89-96). Note commit 3083118 (2026-11-02) deleted test_dungeon_config_runtime.cpp and test_dungeon_config_mcp.py (cut-out tests)."
+      }
+    },
+    {
+      "id": "running-dungeon-instances",
+      "group": "dungeons",
+      "name": "Players run dungeon instances",
+      "internal_status": "unknown",
+      "note": "Not known yet whether dungeon runs stay the same for both.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Instance hooks and lifecycle: src/game/dungeon_instance_native.cpp (observe at ~186-215; line 209 faults 'Unowned original Client Instance lifecycle effect executed' only when a bound live-state context has role Client), dungeon_instance_lifecycle.h, dungeon_instance_live.h, dungeon_party_census.h, binding via src/game/party_frame_native.cpp:201 (dungeon_instance_native::bind) and typed_action_runtime.cpp:1425/1464 (begin_action only when live_state_ is set).",
+        "unit_tests": "test/test_dungeon_instance_lifecycle.cpp, test_dungeon_instance_live.cpp, test_dungeon_party_census.cpp, test_dungeon_zone_*.cpp (ci/character_dungeon_checks.cmake). These test the legacy lifecycle model; commit 3083118 deleted test_dungeon_instance_native_guard.cpp."
+      }
+    },
+    {
+      "id": "dungeon-tiles",
+      "group": "dungeons",
+      "name": "Edit dungeon layout",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "Cell brush/open/close capture via src/game/dungeon_cells_runtime.inc (hooks at 94/104 pass through to the original only when not connected) -> action SetDungeonPalette with edit=Cells (src/game/typed_action/dungeon_palette_action.h:5,18) and history key 'dungeon-tiles:' (typed_action_runtime.cpp:1009,1534,1651-1655). Ordered execution gate src/game/typed_action_runtime.cpp:1386-1417 contains neither SetDungeonPalette nor a 'dungeon-tiles:' Undo/Redo key (the allowed history keys are terrain:, path:, scenery-stroke:, groups:, selection:, duplicate:).",
+        "unit_tests": "test/test_dungeon_cells_protocol/controller/native/history.cpp, test_dungeon_layout_reader.cpp (ci/character_dungeon_checks.cmake). They test the legacy executor, not an ordered route."
+      }
+    },
+    {
+      "id": "dungeon-paint-fill",
+      "group": "dungeons",
+      "name": "Paint dungeon floors",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "Hooks paint_stamp_entry/paint_finish_entry in src/game/dungeon_input_runtime.inc:83-87 and dungeon_input_capture_runtime.inc:78-130 submit action DungeonInput (typed_action/dungeon_input_action.h tool=Paint) via typed_action_runtime.cpp:2792; executors dungeon_input::perform (typed_action_runtime.cpp:1248/1309) and history in src/game/dungeon_input_history.inc, fill decode src/game/dungeon_fill_native.cpp. DungeonInput is absent from the ordered gate at typed_action_runtime.cpp:1386-1417.",
+        "unit_tests": "test/test_dungeon_input_action/capture/authored/controller/protocol.cpp, test_dungeon_fill_decode.cpp, test_dungeon_fill_record.cpp (ci/dungeon_input_action_checks.cmake, ci/dungeon_input_checks.cmake:1-13). Legacy-route tests, not ordered."
+      }
+    },
+    {
+      "id": "dungeon-doors-keys-treasure",
+      "group": "dungeons",
+      "name": "Place doors, keys and treasure",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "purchase_entry hook (dungeon_input_capture_runtime.inc:3-20) -> DungeonInput tool Door/Key/Treasure (typed_action/dungeon_input_action.h:19) -> typed_action_runtime.cpp:2792; not in the ordered gate (typed_action_runtime.cpp:1386-1417).",
+        "unit_tests": "test/test_dungeon_input_*.cpp, test/test_dungeon_gizmo_*.cpp (ci/dungeon_input_action_checks.cmake, ci/character_dungeon_checks.cmake). Legacy route only."
+      }
+    },
+    {
+      "id": "dungeon-monsters",
+      "group": "dungeons",
+      "name": "Place monsters and bosses in a dungeon",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "monster_release_entry hook (src/game/dungeon_input_runtime.inc:85, dungeon_input_capture_runtime.inc:41-62) -> DungeonInput tool Monster (dungeon_input_action.h:19,60,146). Not whitelisted (typed_action_runtime.cpp:1386-1417). Separate world-side monster actions PlaceMonster/MoveMonster/RemoveMonster are whitelisted (line 1390-1391; CHANGELOG.md beta.30 'Place, move and remove monsters after loading a saved world'). Boss: PlaceBoss (typed_action/action_session.cpp:2602, src/game/boss_placement_execution.inc:37) and ReorderBossPhase (src/game/boss_phase_runtime.inc:150) are also absent from the ordered gate.",
+        "unit_tests": "test/test_dungeon_monster_reference.cpp, test_dungeon_input_*.cpp, test_dungeon_zone_*.cpp (ci/character_dungeon_checks.cmake)."
+      }
+    },
+    {
+      "id": "dungeon-gizmos",
+      "group": "dungeons",
+      "name": "Edit dungeon gizmos",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "EditDungeonGizmo (typed_action/dungeon_gizmo_action.h; dungeon_gizmo_runtime.inc:98 hook; executor typed_action_runtime.cpp:1246/1307) and gizmo move/copy/delete controls as DungeonInput Gizmos (dungeon_gizmo_control.h, dungeon_gizmo_control_capture.inc:166,199; ui_move_runtime.cpp:283). Neither EditDungeonGizmo nor DungeonInput is in the ordered gate (typed_action_runtime.cpp:1386-1417).",
+        "unit_tests": "test/test_dungeon_gizmo_{controller,identity,native,protocol,reader}.cpp, test/gizmo_*_cases.inc (ci/character_dungeon_checks.cmake:52-70)."
+      }
+    },
+    {
+      "id": "dungeon-lighting",
+      "group": "dungeons",
+      "name": "Change dungeon lighting",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "dungeon_light_runtime.inc:60 (hook, submit as SetDungeonLighting via typed_action_runtime.cpp:2780); executor typed_action_runtime.cpp:1245/1306. Not in ordered gate (typed_action_runtime.cpp:1386-1417).",
+        "unit_tests": "test/test_dungeon_light_controller.cpp, test_dungeon_light_protocol.cpp, test/test_dungeon_light_fixture.h (ci/character_dungeon_checks.cmake)."
+      }
+    },
+    {
+      "id": "dungeon-sound",
+      "group": "dungeons",
+      "name": "Choose dungeon sound",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "dungeon_sound_runtime.inc:54 (hook) -> SetDungeonAtmosphere (typed_action_runtime.cpp:2804, executor 1249/1310). Not in the ordered gate.",
+        "unit_tests": "test/test_dungeon_sound_controller.cpp, test_dungeon_sound_protocol.cpp, test_dungeon_sound_grid.cpp (ci/character_dungeon_checks.cmake:97-104)."
+      }
+    },
+    {
+      "id": "dungeon-palette",
+      "group": "dungeons",
+      "name": "Set dungeon colours and options",
+      "internal_status": "not_shared",
+      "note": "Not shared. The colour picker changes only on your screen.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "dungeon editing",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/dungeon_palette_runtime.inc:62 (hook) and :76 (comment 'These already bound UI-only setters preserve the immediate normal Checkbox/Swatch feedback. Gameplay waits for the ordered adapter.'; calls sync_input) -> SetDungeonPalette Colors/Options (dungeon_palette_action.h:5; typed_action_runtime.cpp:2798, executor 1247/1308). Not in the ordered gate.",
+        "unit_tests": "test/test_dungeon_palette_controller.cpp, test_dungeon_palette_protocol.cpp, test_dungeon_palette_native.cpp, test/test_dungeon_palette_fixture.h (ci/character_dungeon_checks.cmake:105-111)."
+      }
+    },
+    {
+      "id": "dungeon-name-text",
+      "group": "dungeons",
+      "name": "Rename a dungeon or prop",
+      "internal_status": "not_shared",
+      "note": "Not shared. This also covers renaming any prop or building.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "renaming props",
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/prop_text_runtime.inc:100-154 (name/description setters at return addresses 0x62fb1a / 0x675050, submit_prop_text at typed_action_runtime.cpp:3089, executor ui_move_runtime::prop_text at typed_action_runtime.cpp:1292/1352), src/game/gizmo_prop_text_runtime.inc for gizmos. EditPropText is absent from the ordered gate (typed_action_runtime.cpp:1386-1417).",
+        "unit_tests": "test/test_prop_text_protocol.cpp, test/gizmo_prop_text_protocol_cases.inc."
+      }
+    },
+    {
+      "id": "set-mmo-prices",
+      "group": "business-and-money",
+      "name": "Set purchase and subscription price",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried on the current version.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Overview PropertyPane -> hook on original UpdateSaleValues (src/game/ui_price_runtime.cpp, setter calls ~280, ordered scope :69-78, submit :327) -> Controller.submit_prices (src/game/typed_action/action_session.cpp:2528) -> ordered whitelist src/game/typed_action_runtime.cpp:1391 (request.action!=SetPrices) -> execute via ui_price_runtime::perform (typed_action_runtime.cpp:1268/1329). Payload in src/game/typed_action/price_action.h (PriceIntent purchase/subscription).",
+        "unit_tests": "None found for SetPrices/PriceIntent. test/test_management_actions.cpp covers service prices, not MMO prices."
+      }
+    },
+    {
+      "id": "set-service-price",
+      "group": "business-and-money",
+      "name": "Set a building's service price",
+      "internal_status": "partial",
+      "note": "Worked for the Inn in Beta 27. Flight and teleporter prices are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native311"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Original service-price UI -> src/game/management_service_price_ui.inc and management_service_price_runtime.inc -> capture() src/game/management_runtime.cpp:211 (readiness check management_service_price_ready at :221) -> ManagementCommand SetServicePrice, admitted by ordered_management (src/game/typed_action/management_action.h:48) -> typed_action_runtime.cpp:1411 whitelist.",
+        "unit_tests": "test_management_actions (ci/management_simulation_checks.cmake:12-20, add_test management_actions); test_management_service_graph and test_management_service_sources (same file, loop at :22-31)."
+      }
+    },
+    {
+      "id": "service-price-sync",
+      "group": "business-and-money",
+      "name": "Use own or synced service price",
+      "internal_status": "confirmed",
+      "note": "Worked for the Inn in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native304"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "ManagementCommand SetServiceSync: management_runtime.cpp:211-225 (capture; management_service_sync_ready at :220), management_service_ui.inc, admitted in management_action.h:48. Needs allow_sync on the row (test_management_actions.cpp:48-49).",
+        "unit_tests": "test_management_actions (ordered_evidence(ManagementOp::SetServiceSync), test_management_actions.cpp:138, and the ready/transition checks at :48-49)."
+      }
+    },
+    {
+      "id": "take-repay-loan",
+      "group": "business-and-money",
+      "name": "Take or repay a loan",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Original loan buttons -> economic_fence.cpp:37-38 (take/repay hooks call management_runtime::capture_loan, management_runtime.cpp:327) and management_loan_ui.inc -> ManagementCommand TakeLoan/RepayLoan, admitted by management_action.h:48; the loan readiness and Ledger check is at management_runtime.cpp:214-216; ordered Ledger in management_action.h:126,153-165. Diagnostic tool: tools/mcp/loan_ops.py.",
+        "unit_tests": "test/test_management_actions.cpp:29-35 (take and repay transition, ordered readiness, Ledger cash) and :138 (ordered_evidence(TakeLoan) and ordered_evidence(RepayLoan)), registered in ci/management_simulation_checks.cmake:12-20."
+      }
+    },
+    {
+      "id": "start-ad-campaign",
+      "group": "business-and-money",
+      "name": "Start an advertising campaign",
+      "internal_status": "confirmed",
+      "note": "Starting one campaign worked in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native291"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Overview hook overview_entry (management_runtime.cpp:274, command 'StartAdCampaign' matched by campaign_command) -> capture() with campaign checks at :217-219 (management_campaign_ready, original affordability) -> ManagementCommand StartCampaign (management_action.h:48,165) -> management_campaign_ui.inc.",
+        "unit_tests": "test_management_actions.cpp:37-40 (campaign ready and current-day effect) and :138 (ordered_evidence(StartCampaign)); also test_campaign_notice.cpp, test_marketing_frame.cpp, test_marketing_record_decode.cpp."
+      }
+    },
+    {
+      "id": "release-funds",
+      "group": "business-and-money",
+      "name": "Allocate funds to a release",
+      "internal_status": "confirmed",
+      "note": "Changing release funds worked in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native267"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "funds_entry (management_runtime.cpp:234, accepts only the caller at image+0x7a5d50, i.e. the original release-funds UI) -> ManagementCommand AllocateReleaseFunds (management_action.h:48,139). The planner side calls it as 'AllocatePayment' via management_runtime::ordered_pending (src/game/release_runtime.cpp:263).",
+        "unit_tests": "test_management_actions.cpp:18 (release allocate transition) and :138 (ordered_evidence() defaults to AllocateReleaseFunds); test_release_cycle.cpp and test_release_graph.cpp for the planner."
+      }
+    },
+    {
+      "id": "spend-statistics",
+      "group": "business-and-money",
+      "name": "Spend statistics points",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: the click does nothing. Development projects still raise stats.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "statistics_entry (management_runtime.cpp:239) -> capture() (:211) -> reject, because SpendStatistics is outside ordered_management (management_action.h:48). test_management_actions.cpp:15 asserts !ordered_management for it.",
+        "unit_tests": "test_management_actions.cpp:15 (not admitted as ordered) and :27 (legacy transition only)."
+      }
+    },
+    {
+      "id": "buy-statistic",
+      "group": "business-and-money",
+      "name": "Buy a statistic directly",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "purchase_statistic_entry (management_runtime.cpp:289-298): general_project_runtime::original_route(0x2e1a80,...) first (handled = statistic project via the Development screen); otherwise, with a started Controller and the caller at image+0x6cf222, reject 'Statistics project reached Pay without its before-effect Development UI capture'. PurchaseStatistic is not in ordered_management (management_action.h:48).",
+        "unit_tests": "test_management_actions.cpp:51 (PurchaseStatistic legacy transition only). No ordered test."
+      }
+    },
+    {
+      "id": "edit-logo",
+      "group": "business-and-money",
+      "name": "Edit the MMO logo",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "the logo editor",
+      "test_priority": null,
+      "dev": {
+        "route": "Logo editor hook (RVA 0x73d100 ui_entry) and Software set hook (0x2e03b0) in src/game/logo_runtime.cpp:68-100 -> typed_action_runtime::submit_logo (typed_action_runtime.cpp:3001) -> Controller.submit_logo (action_session.cpp:2518, canonical key 'software:logo') -> SetLogo admitted by ordered_building_family (src/game/typed_action/ordered_building_family.h:30) -> logo_runtime::perform (typed_action_runtime.cpp:1239,1300). Payload in src/game/typed_action/logo_action.h.",
+        "unit_tests": "test/test_logo_action.cpp (codec and flow, 4 modes), test/test_logo_record_decode.cpp (registered in ci/logo_action_checks.cmake, add_test logo_action and logo_record_decode), and the ordered wire case at test/ordered/test_wire.cpp:17 (ci/ordered_checks.cmake:3 loops wire)."
+      }
+    },
+    {
+      "id": "hire-fire-gm",
+      "group": "staff-and-releases",
+      "name": "Hire and fire Game Masters",
+      "internal_status": "confirmed",
+      "note": "Hiring and firing Game Masters worked in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native284"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "GM window / Overview UI hook -> ManagementCommand HireGameMaster/FireGameMaster -> ordered Host tick -> native hire/fire on both peers. Code: src/game/management_runtime.cpp:211-223 (capture, ordered affordability 500 gold and lounge_count<50 at :221), :226-233 (gm/hire_entry/fire_entry; ordered Hire from the old Hire entry is rejected at :228 'requires before-payment UI capture'), :256-261 (gm_window_entry captures the 'Hire' command from the GM window); src/game/typed_action/management_action.h:48 (ordered_management admits HireGameMaster, FireGameMaster, AllocateReleaseFunds, TakeLoan, RepayLoan, StartCampaign, SetServiceSync, SetServicePrice only); src/game/typed_action_runtime.cpp:1411 (whitelist); ledger check src/game/typed_action/action_session.cpp:669; evidence check typed_action/tick_evidence.h:27.",
+        "unit_tests": "test/test_management_actions.cpp:15 (GM hire/fire ordered admission; statistics not admitted), registered as management_actions in ci/management_simulation_checks.cmake and ci/gm_policy_checks.cmake; test/test_gm_frame.cpp, test/test_gm_ticket.cpp (ci/gm_ticket_checks.cmake); test/mcp/test_gm_ui.py. Handoff-port notes unit 335/335 green on the beta.32 port (handoff-port-26719430.md). Unit tests do not count as confirmation."
+      }
+    },
+    {
+      "id": "gm-policies",
+      "group": "staff-and-releases",
+      "name": "Set GM chat and cheat policies",
+      "internal_status": "partial",
+      "note": "The GM chat setting worked in Beta 30. The other 13 settings are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.30",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json (GM chat setting only)"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "GM window policy tab -> GmPolicy intent (policy 0=chat, 1=cheat; fields enabled, watchSeconds, checkLog, isBannable, banFavorites, banInfluencers, warnsBeforeBan) -> ordered tick with cascade/protected-RNG/tutorial digests. Code: src/game/gm_policy_state.h:8-9,19-21 (7 fields x 2 rows, ranges), src/game/typed_action/gm_policy_action.h:6 (ordered_gm_policy = valid(intent), so every field is admitted), src/game/gm_policy_ui.inc, src/game/gm_policy_runtime.inc:68,89,135, src/game/typed_action_runtime.cpp:1410 (whitelist), src/game/typed_action/tick_evidence.h:25 (evidence check).",
+        "unit_tests": "test/test_gm_policy.cpp, test/test_gm_policy_protocol.cpp, test/test_gm_frame.cpp via ci/gm_policy_checks.cmake (also ci/game_rules_checks.cmake); test/test_management_actions.cpp; test/mcp/test_gm_policy_ui.py."
+      }
+    },
+    {
+      "id": "hire-fire-developers",
+      "group": "staff-and-releases",
+      "name": "Hire and fire developers",
+      "internal_status": "partial",
+      "note": "Firing worked in Beta 27. Hiring is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native282"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Developer window hire/fire UI -> HireDeveloper/FireDeveloper -> ordered tick -> original UI call plus SetDevCount. Code: src/game/developer_staff/action_native.cpp:74-117 (read/census, ordered path), :246-290 (perform), src/game/typed_action/action_session.cpp:524,740-743,2680 (submit_developer, count and payment effect), src/game/typed_action_runtime.cpp:1414 (whitelist; admitted since commit 27534eb, 2026-11-01, beta.24), :1269/:1527 dispatch; src/game/developer_staff/ui_capture.h and owned_ui_entry.h for the UI capture.",
+        "unit_tests": "test/test_developer_controller.cpp:30,74 and test/test_developer_ui.cpp (ci/developer_staff_gameplay_checks.cmake), test/test_developer_retirement.cpp (ci/developer_staff_retirement_checks.cmake), test/test_bug_fix_action.cpp:74 (hire/fire codec), test/mcp/test_developer_ui.py, test_developer_staff.py, test_developer_retirement.py. test_developer_staff_read.cpp and test_developer_pool.cpp exist but I did not find them registered in ci/*.cmake (not verified)."
+      }
+    },
+    {
+      "id": "development-projects",
+      "group": "staff-and-releases",
+      "name": "Run development projects",
+      "internal_status": "implemented_untested",
+      "note": "Shared, not yet tried in game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Development window (Start/Cancel/Commit/Workers) -> GeneralProject typed action -> ordered tick -> original game calls 0x265fc0 (pay/start), 0x262390, 0x2622e0 (cancel), 0x262c10 (commit), 0x261d40 (workers). Code: src/game/general_project_state.h:15-23 (Command Start/Cancel/Commit/Workers; kind 0 tech, 1 art, 2 statistic 0-9, 3), src/game/general_project_runtime.cpp:55-66 (call), :283-293 (tick: in ordered mode a project whose tech is not 'startingpoint', or any Cancel, goes out as GeneralProject; the tutorial 'startingpoint' project goes through SetStartingpointWorkers/StartStartingpoint/CommitStartingpoint instead), src/game/typed_action/general_project_action.h, src/game/typed_action_runtime.cpp:1413 (whitelist, admitted since 27534eb, beta.24), src/game/typed_action/tick_commands.h:42 (requires evidence).",
+        "unit_tests": "test/test_general_project.cpp (ci/general_project_checks.cmake, included from ci/management_simulation_checks.cmake:16), test/test_research_release.cpp (ci/research_native_checks.cmake), test/mcp/test_research_ui_ops.py."
+      }
+    },
+    {
+      "id": "fix-bug",
+      "group": "staff-and-releases",
+      "name": "Fix a bug",
+      "internal_status": "not_shared",
+      "note": "Not shared yet. Developers still fix bugs on their own.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "Fix a bug",
+      "test_priority": null,
+      "dev": {
+        "route": "Bug window button hook src/game/bug_authority/manual_action.cpp:104-117 (ui_command at rva 0x6a5250, original suppressed once the Controller is started) -> SetBugFix submit (typed_action_runtime.cpp:2897) -> ordered execution. SetBugFix is not in the ordered whitelist at src/game/typed_action_runtime.cpp:1385-1417, so the request falls into tick_commands::ordered_building_family default branch (src/game/typed_action/ordered_building_family.h:33): 'Ordered native action family has not installed deterministic execution scopes' and returns RejectedNoEffect. The old non-ordered dispatch lines (typed_action_runtime.cpp:1243,1304) are only reached outside ordered mode.",
+        "unit_tests": "test/test_bug_fix_action.cpp (ci/bug_fix_action_checks.cmake), test_bug_authority_*.cpp, test_bug_manual_*.cpp (ci/bug_manual_native_checks.cmake, bug_authority_*_checks.cmake), test/mcp/test_bug_fix_ui.py. These test the codec and the old route, not ordered execution."
+      }
+    },
+    {
+      "id": "bug-policy",
+      "group": "staff-and-releases",
+      "name": "Set the bug fixing policy",
+      "internal_status": "not_shared",
+      "note": "Not shared: it changes only your game.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "No hook and no typed action for the Development Policies checkbox. Only a diagnostic op: src/core/dll_main.cpp:1966-1973 ('read_bug_c_policy'/'native_bug_c_policy' -> src/game/developer_staff/bug_policy.cpp, bug_policy_process.cpp), tools/mcp/bug_policy_ops.py. dll_main.cpp:1925 opens '#ifdef MT2MP_DIAGNOSTICS' with no #endif before line 2400, so the op is compiled only with MT2MP_DIAGNOSTICS. cmake/framework_plugin.cmake:19 defaults it OFF, .github/scripts/ci_build.py (release CI) does not set it, tools/build.py:54,87 sets it ON for local builds.",
+        "unit_tests": "test/test_bug_policy_read.cpp and test/test_bug_policy_ui.cpp (ci/bug_policy_checks.cmake), test/mcp/test_bug_policy.py. They test the diagnostic port only."
+      }
+    },
+    {
+      "id": "service-membership",
+      "group": "staff-and-releases",
+      "name": "Add characters to a building service",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "building service staff",
+      "test_priority": null,
+      "dev": {
+        "route": "Building window menu and remove hooks src/game/service_membership_runtime.inc:84-101 (capture, original suppressed) -> EditServiceMembership submit (:132) -> ordered execution. EditServiceMembership is not in the ordered whitelist (src/game/typed_action_runtime.cpp:1385-1417); ordered_building_family.h:33 returns 'Ordered native action family has not installed deterministic execution scopes'. The perform route at typed_action_runtime.cpp:1346 (ui_move_runtime::service_membership::perform) is reached only outside ordered execution. service_membership_runtime.inc has no ordered-mode check; capture uses network_binding without mode (:37).",
+        "unit_tests": "test/test_service_membership_protocol.cpp and test_service_membership_reader.cpp (ci/world_edit_checks.cmake), test/service_membership_fixture.h. Protocol/reader only."
+      }
+    },
+    {
+      "id": "release-type",
+      "group": "staff-and-releases",
+      "name": "Choose the next release type",
+      "internal_status": "confirmed",
+      "note": "Choosing the release type worked in Beta 27.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.27",
+        "game_build": "24993678",
+        "date": null,
+        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native267"
+      },
+      "risk": null,
+      "risk_family": null,
+      "test_priority": 2,
+      "dev": {
+        "route": "Release planner UI buttons SetHotfix/SetMinor/SetMajor -> ReleaseEdit command SetType (hotfix=1, minor=2, major=3) -> ordered tick. Code: src/game/release_edit_state.h:10 (ordered_type admits only Command::SetType), src/game/release_runtime.cpp:142-151 (capture_edit, SetType mapping at :149), :166-173 (ui_entry), :273-282 (submit/perform ordered), src/game/typed_action_runtime.cpp:1412 (whitelist, since commit 3083118, beta.27), src/game/typed_action/tick_commands.h:42 (requires evidence).",
+        "unit_tests": "No dedicated ReleaseEdit unit test on main: ci/release_edit_checks.cmake was deleted in 2a7fee6 (2026-11-11). Related: test/test_release_record_decode.cpp and test_release_graph.cpp (ci/release_graph_checks.cmake), test/test_management_actions.cpp (AllocateReleaseFunds), test/mcp/test_release_planner_ui.py."
+      }
+    },
+    {
+      "id": "release-texts",
+      "group": "staff-and-releases",
+      "name": "Write release title and notes",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "Release UI edit hooks src/game/release_runtime.cpp:142-173 map SetCustomTitle->PlannerTitle, EditedChangelog->Changelog, EditedAnnounceTitle->Announcement, ToggleCustomText->UseCustom, ConfirmResetCustomText->ResetCustom. In ordered mode line 151 fails the capture when !release_edit::ordered_type (release_edit_state.h:10), and ui_entry returns false (original suppressed) after logging rejected(). Execution side also checks it (release_runtime.cpp:282) and the whitelist admits only SetType (typed_action_runtime.cpp:1412).",
+        "unit_tests": "No ReleaseEdit unit test on main (ci/release_edit_checks.cmake deleted in 2a7fee6). test/mcp/test_release_planner_ui.py covers the UI driver."
+      }
+    },
+    {
+      "id": "release-kind-toggle",
+      "group": "staff-and-releases",
+      "name": "Toggle the release kind button",
+      "internal_status": "not_shared",
+      "note": "Blocked in co-op: nothing changes.",
+      "last_checked": null,
+      "risk": null,
+      "risk_family": null,
+      "test_priority": null,
+      "dev": {
+        "route": "src/game/management_runtime.cpp:284-288 toggle_release_entry (only for the two native caller addresses 0x7a3da3 and 0x807f01) -> capture() with ManagementOp::ToggleReleaseKind. management_action.h:48 ordered_management does not list ToggleReleaseKind, so capture() fails at management_runtime.cpp:214 ('Management normal UI requires idle bound Controller and supported mode') and the function returns without calling the original.",
+        "unit_tests": "test/test_management_actions.cpp covers the non-ordered ledger/transition; line 15 asserts unrelated ops (SpendStatistics) are not ordered-admitted, I did not find an explicit ToggleReleaseKind negative assertion (not verified)."
+      }
+    },
+    {
+      "id": "run-release",
+      "group": "staff-and-releases",
+      "name": "Launch a release",
+      "internal_status": "not_shared",
+      "note": "Not shared yet.",
+      "last_checked": null,
+      "risk": "may_stop_session",
+      "risk_family": "launching releases",
+      "test_priority": null,
+      "dev": {
+        "route": "Celebration/release UI hooks src/game/release_cycle_runtime.inc:98-110 (cycle_capture: DoCelebration->Show, DoRelease->Begin, DoSkip->Skip, Abort->Abort), submit at :194 and typed_action/action_session.cpp:2505 (ReleaseCycle), natural-finish boundary :55-96 (cycle_boundary, rva 0x500f1a). ReleaseCycle is not in the ordered whitelist (src/game/typed_action_runtime.cpp:1385-1417; tick_commands.h:42 lists only ReleaseEdit SetType); the request therefore ends in ordered_building_family.h:33 default branch with RejectedNoEffect. Cycle capture uses network_binding without ordered-mode check (release_cycle_runtime.inc:107,194), so the request is sent and rejected at ordered execution rather than at capture. The legacy state-copy cycle (release_runtime.cpp cycle_adopt, test_release_cycle.cpp) belongs to the old system; ordered mode never creates the live_state it needs (handoff-port-26719430.md).",
+        "unit_tests": "test/test_release_cycle.cpp (ci/release_cycle_checks.cmake) and test_release_graph.cpp (ci/release_graph_checks.cmake): they test the legacy publication/adoption code with host/client fakes, not ordered mode."
+      }
+    }
+  ]
+}
