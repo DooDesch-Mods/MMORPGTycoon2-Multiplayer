@@ -8,8 +8,10 @@
 #include "tick_wire.h"
 #include "snapshot_barrier.h"
 #include "periodic_requests.h"
+#include "../preview_id_space.h"
 #ifdef MT2MP_FRAMEWORK_PLUGIN
 #include "../state_digest_native.h"
+#include "../preview_id_redirect_native.h"
 #endif
 #include <set>
 #include <cstring>
@@ -27,6 +29,9 @@ public:
          run_(std::move(run)),maintain_(std::move(maintain)),capture_(std::move(capture)),interruption_(std::move(interruption)),thread_(std::this_thread::get_id()){}
     OrderedRuntime(const OrderedRuntime&)=delete;
     OrderedRuntime& operator=(const OrderedRuntime&)=delete;
+#ifdef MT2MP_FRAMEWORK_PLUGIN
+    ~OrderedRuntime(){game::preview_id_redirect::unbind(this);}
+#endif
     bool bind(const MT2FW_MT2_StepServiceDraftV1& service,const Context& context,
               uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,std::string& error){
         if(!thread(error)||attempted_||controller_.status().started)return reject("Ordered step binding requires an unused Runtime",error);
@@ -81,6 +86,12 @@ public:
         if(!observed.observe)observed.observe=&game::state_digest_native::read;
         // A new session logs its own first lines and counts from its own first tick.
         object_ids_={};
+        game::preview_ids::space().begin_session();
+        // Previews take local IDs from here on. Without the redirect the object ID part only reports.
+        std::string redirect_error;
+        if(!game::preview_id_redirect::install(redirect_error))
+            LOG_ERROR("[PreviewIds] Preview objects still take shared IDs, so the object ID part only reports: {}",redirect_error);
+        else game::preview_id_redirect::bind(this,&preview_ids_session,&preview_ids_tick);
 #endif
         if(!controller_.start_ordered(observed,[this](const Input& input,std::string& cause){
             std::vector<uint8_t> bytes;return wire::encode({context_.peer_mask,input},bytes,cause);
@@ -270,6 +281,14 @@ private:
     std::string held_membership_cause_;
 #ifdef MT2MP_FRAMEWORK_PLUGIN
     game::state_digest_native::ObjectIdWatch object_ids_;
+    // Allocations of the running session are shared inside an ordered tick and local everywhere
+    // else. Loading a snapshot is neither, and keeps the game counter.
+    static bool preview_ids_session(const void* self){
+        const auto& runtime=*static_cast<const OrderedRuntime*>(self);
+        return std::this_thread::get_id()==runtime.thread_&&runtime.started_&&!runtime.retiring_&&runtime.failure_.empty()&&
+            !runtime.reload_held_&&runtime.reload_token_.empty();
+    }
+    static bool preview_ids_tick(const void* self){return static_cast<const OrderedRuntime*>(self)->borrowed_!=nullptr;}
 #endif
     Session& session_;Engine& engine_;Controller& controller_;Now now_,monotonic_us_;RunOriginalGo run_;Maintain maintain_;
     Controller::OrderedCaptureAdmission capture_;Maintain interruption_;
@@ -391,6 +410,8 @@ private:
 #ifdef MT2MP_FRAMEWORK_PLUGIN
         object_ids_.report(state.digest_report);
 #endif
+        if(const auto leak=game::preview_ids::space().leaked();leak.count)
+            return reject(game::preview_ids::describe(leak),error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         if(!engine_.current(controller_.bound_binding(),context_.snapshot_uuid,error))
             return reject("Ordered boundary native Binding differs: "+error,error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         Context actual;

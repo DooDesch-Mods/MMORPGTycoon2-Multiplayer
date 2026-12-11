@@ -13,6 +13,8 @@ ALLOCATOR = re.compile(r"0x0*(4821c0|13d9fa0)\b", re.IGNORECASE)
 READERS = {"src/game/ability_edit_codes.h", "src/game/state_digest_native.h"}
 MARKER = "mark_preview_id_redirect_installed("
 DEFINITION = "src/game/typed_action/state_digest.h"
+REDIRECT = "src/game/preview_id_redirect_native.h"
+RUNTIME = "src/game/typed_action/ordered_runtime.h"
 
 
 def unmarked_redirects(files):
@@ -30,7 +32,7 @@ def sources():
 
 
 class PreviewIdRedirectTest(unittest.TestCase):
-    def test_no_redirect_leaves_object_ids_report_only(self):
+    def test_allocator_users_call_the_marker(self):
         self.assertEqual(unmarked_redirects(sources()), [],
                          "call mark_preview_id_redirect_installed() where the redirect installs its hook")
 
@@ -39,6 +41,18 @@ class PreviewIdRedirectTest(unittest.TestCase):
         self.assertIn(MARKER, files[DEFINITION])
         for name in READERS:
             self.assertRegex(files[name], ALLOCATOR)
+
+    def test_redirect_hooks_the_allocator_and_marks_only_after_enabling_it(self):
+        text = sources()[REDIRECT]
+        self.assertRegex(text, ALLOCATOR)
+        self.assertIn(MARKER, text)
+        self.assertGreater(text.index(MARKER), text.rindex("MH_EnableHook("),
+                           "the digest may only become fatal once the hooks are enabled")
+
+    def test_every_ordered_session_installs_the_redirect(self):
+        text = sources()[RUNTIME]
+        self.assertIn("preview_id_redirect::install(", text)
+        self.assertLess(text.index("preview_id_redirect::install("), text.index("preview_id_redirect::bind("))
 
     def test_unmarked_redirect_is_found(self):
         hook = {"src/game/preview_ids.cpp": "install(image+0x4821C0, &entry);", DEFINITION: MARKER}

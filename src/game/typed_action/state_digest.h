@@ -27,9 +27,9 @@ enum Component : size_t {GlobalRng,RegionRng,IdCounters,Cash,Clock,ObjectCounts,
 inline constexpr std::array<const char*,component_count> component_names{
     "global_rng","region_rng","id_counters","cash","clock","object_counts","buildings","paths","scenery","object_ids"};
 inline constexpr uint16_t all_components=uint16_t((1u<<component_count)-1);
-// object_ids is the next native object ID. Tool previews take IDs on one peer only and a save
-// does not restore the counter, so a difference is only reported until previews have their own
-// ID space.
+// object_ids is the next native object ID, or after the redirect the number of IDs ordered ticks
+// took. Tool previews take IDs on one peer only and a save does not restore the counter, so a
+// difference is only reported until previews have their own ID space.
 inline std::atomic<bool> preview_id_redirect{false};
 // The redirect to that local ID space calls this once its hook is installed. From then on a
 // difference ends the session, so it must also align the shared counter at session start.
