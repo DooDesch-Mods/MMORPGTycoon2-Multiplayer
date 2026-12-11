@@ -3,6 +3,7 @@
 #include "mt2mp/core/game_update_pair.h"
 #include "prepare_flow.h"
 #include "ordered_lobby_view.h"
+#include "ordered_failure_notice.h"
 #include "native_lobby.h"
 #include "selected_snapshot.h"
 #include "typed_action_runtime.h"
@@ -44,6 +45,8 @@ inline bool fail(const std::string& cause,std::string& error){
     if(state.failure.empty()){
         state.failure=cause.empty()?"Ordered startup failed without a cause":cause;
         LOG_ERROR("[OrderedStartup] {}",state.failure);phase("failed");
+        typed_action_runtime::mark_ordered_terminal();
+        ordered_failure_notice::publish_host_failure(state.failure);
     }
     error=state.failure;return false;
 }
@@ -182,6 +185,7 @@ inline bool pump_transport(std::string& error){
     if(Config::instance().local_test)net::tick_local_session();
     else if(!net::session_wire::tick(error)&&!error.starts_with("info:"))return false;
     if(!net::session_wire::connected()){error="Ordered session disconnected: "+net::session_wire::failure_reason();return false;}
+    if(std::string host_cause;ordered_failure_notice::host_failed(host_cause)){error="Session failed on the Host: "+host_cause;return false;}
     net::tick_snapshot_sync();
     net::OrderedSnapshotIdentity identity;
     if(!net::read_ordered_snapshot(identity,error)){

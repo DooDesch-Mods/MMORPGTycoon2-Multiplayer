@@ -106,6 +106,8 @@ public:
     State state()const;
     std::string retirement_diagnostic()const;
     bool can_retire_recovery(uint64_t completed_tick)const;
+    // True while an admission, a consumed command or a tick advance is inside the queue.
+    bool executing()const noexcept{return busy_||active_execution_||active_tick_||active_receipt_||state_.consuming;}
     bool recovery_boundary_matches(uint64_t tick,uint8_t mask)const;
     const std::deque<CompletedAction>& completed_actions()const noexcept{return completed_actions_;}
     bool current_execution(const Assigned&,Context&,uint64_t& tick,std::string&)const;

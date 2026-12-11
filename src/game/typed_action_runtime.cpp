@@ -30,6 +30,8 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "toon_weapon_visual/authority.h"
 #include "toon_weapon_visual/probe.h"
 #include "toon_time_fence/native.h"
+#include "ordered_force_update.h"
+#include "initial_release/release_bytes.h"
 #include "snapshot_save_subscriber_motion.h"
 #include "toon_weapon_visual/animation_observation.h"
 #include "npc_quest_records.h"
@@ -1919,6 +1921,9 @@ struct Runtime {
     action::Transport& transport;
     action::Controller controller;
     uint32_t thread=GetCurrentThreadId();bool attempted=false,live_attempted=false,lobby_retiring=false;
+    // Set once the ordered session has failed for good; its Leave then abandons instead of draining.
+    bool terminal=false;
+    bool can_leave()const{return terminal?controller.can_abandon_lobby():controller.can_retire_lobby();}
     std::optional<uint64_t> recovery_retirement_tick;
     std::unique_ptr<live_host_state::NativePort> live_port;
     std::unique_ptr<live_host_state::PartyPort> parties;
@@ -2169,9 +2174,16 @@ bool ordered_leave_ready(bool& ready,std::string& error){
     if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->ordered_steps){error="Ordered Leave admission requires its current Runtime";return false;}
     const auto state=runtime->controller.status();
     if(!state.started){error="Ordered Leave cannot retire an unstarted Controller: "+state.cause;return false;}
-    ready=runtime->controller.can_retire_lobby();
+    ready=runtime->can_leave();
     if(!ready){error.clear();return true;}
     return runtime->ordered_steps->preflight_exit(error);
+}
+void mark_ordered_terminal(){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime){LOG_INFO("[OrderedStartup] Terminal failure recorded before the typed Runtime exists");return;}
+    if(runtime->thread!=GetCurrentThreadId()){LOG_WARN("[OrderedStartup] Terminal failure mark ignored outside the Runtime owner thread");return;}
+    if(!runtime->terminal)LOG_INFO("[OrderedStartup] Terminal failure: Leave abandons the session without draining peer acknowledgements");
+    runtime->terminal=true;
 }
 bool unbind_ordered_steps(std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -2275,6 +2287,19 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
         }
         toon_time_fence::camera_gate::Step scope(uintptr_t(world.map)+0x1c0);
         if(!scope.admitted()){cause="Toon camera gate nested step rejected";return action::Outcome::RejectedNoEffect;}
+        uintptr_t image=0;uint32_t game_thread=0;std::string sha;volatile uint8_t* flag=nullptr;
+        const auto read_pointer=[](uintptr_t address,uintptr_t& value,std::string& error){
+            SIZE_T copied=0;
+            if(ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(address),&value,sizeof value,&copied)&&copied==sizeof value)return true;
+            error="Ordered force-update pointer read failed Win32="+std::to_string(GetLastError());return false;
+        };
+        if(!native::read_resolver_receipt(image,game_thread,sha,cause)||game_thread!=GetCurrentThreadId()||
+           sha!=initial_release::bytes::exe_sha256||!ordered_force_update::locate(read_pointer,image,flag,cause)){
+            if(cause.empty())cause="Ordered force-update executable or Mainthread differs";return action::Outcome::RejectedNoEffect;
+        }
+        static bool force_logged=false;
+        if(!force_logged){force_logged=true;LOG_INFO("[Action] Ordered steps simulate every actor as observed (game force-update flag)");}
+        ordered_force_update::Scope force(flag);
         const auto result=next(cause);
         if(scope.failed()){cause="Toon camera gate owner failed after original: "+scope.cause();return action::Outcome::Unknown;}
         return result;
@@ -3178,7 +3203,7 @@ static bool begin_retirement(bool leave_lobby,std::string& e,const MT2FW_MT2_Rec
     if(build.value("deferred_build_capture",false)||remove.value("replay_active",false)||remove.value("inflight",uint64_t{})||move.value("pending_ui",false)||region.value("pending_ui",false)||price.value("pending_ui",false)||ui_path_runtime::world_path_pending()||release_runtime::pending_ui()||general_project_runtime::pending_ui()||logo_runtime::pending_ui()||management_runtime::pending_ui()||npc_probe::action_runtime::pending_ui()||developer_staff::action_runtime::pending_ui()||npc_probe::zone_action_runtime::pending_ui()||npc_probe::zone_edit_runtime::pending()||npc_probe::monster_action_runtime::pending_ui()||npc_probe::monster_action_runtime::quest_authoring::pending_ui()||npc_probe::monster_action_runtime::quest_list::pending_ui()||npc_probe::monster_action_runtime::character_membership::pending_ui()||npc_probe::monster_action_runtime::character_rename::pending_ui()||npc_probe::monster_action_runtime::ability_membership::pending_ui()||npc_probe::monster_action_runtime::ability_edit::pending_ui()||npc_probe::monster_action_runtime::costume_edit::pending_ui()||npc_probe::monster_action_runtime::dungeon_config::pending_ui()||npc_probe::monster_action_runtime::dungeon_sound::pending_ui()||npc_probe::monster_action_runtime::dungeon_gizmo::pending_ui()||npc_probe::monster_action_runtime::dungeon_palette::pending_ui()||npc_probe::monster_action_runtime::dungeon_input::pending_ui()||npc_probe::monster_action_runtime::dungeon_light::pending_ui()||npc_probe::monster_action_runtime::building_status::pending_ui()||bug_authority::manual_action::pending_ui()){e="native lobby Leave blocked by retained active/pending UI capture intent";return false;}
     if(current.value("snapshot_handoff",false)||!current.value("snapshot_error",std::string{}).empty()){e="native lobby Leave blocked by current snapshot handoff: "+current.value("snapshot_error",std::string{});return false;}
     auto* r=published_runtime.load(std::memory_order_acquire);
-    if(r){const auto s=r->controller.status();if(r->thread!=GetCurrentThreadId()||!(recovery?r->controller.can_retire_recovery(recovery->completed_tick):r->controller.can_retire_lobby())||r->lobby_retiring){e="lobby Leave requires idle actual Controller; pending/Unknown/retiring cause="+s.cause;return false;}
+    if(r){const auto s=r->controller.status();if(r->thread!=GetCurrentThreadId()||!(recovery?r->controller.can_retire_recovery(recovery->completed_tick):r->can_leave())||r->lobby_retiring){e="lobby Leave requires idle actual Controller; pending/Unknown/retiring cause="+s.cause;return false;}
         // Ordered Quit is requested by the held service; callback release follows
         // in normal teardown GameUpdate, outside the service callback.
         if(recovery)r->recovery_retirement_tick=recovery->completed_tick;
@@ -3200,7 +3225,7 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
     ready=false;native::WorldStatus actual;if(!native::read_world_status(actual,e))return false;
     if(actual.active_mode_index!=2||actual.title_transition_pending||actual.saves_in_progress>0){e.clear();return true;}
     auto* r=published_runtime.load(std::memory_order_acquire);
-    if(r&&(r->thread!=GetCurrentThreadId()||!r->lobby_retiring||!(r->recovery_retirement_tick&&!leave_lobby?r->controller.can_retire_recovery(*r->recovery_retirement_tick):r->controller.can_retire_lobby()))){e="lobby owner retirement not idle or Unknown";return false;}
+    if(r&&(r->thread!=GetCurrentThreadId()||!r->lobby_retiring||!(r->recovery_retirement_tick&&!leave_lobby?r->controller.can_retire_recovery(*r->recovery_retirement_tick):r->can_leave()))){e="lobby owner retirement not idle or Unknown";return false;}
     time_integration::Status time;
     if(time_integration::instance().status(time,e)){
         if(!time_integration::instance().finish_retirement(e))return false;

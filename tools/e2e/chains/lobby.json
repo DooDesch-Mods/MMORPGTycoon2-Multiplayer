@@ -1,0 +1,12 @@
+{
+  "name": "lobby",
+  "description": "Both peers at the title: copy a save into the host profile, open the app, host, join and list the saved worlds. Needs --set world_name=... --set save_source=<folder holding the save>.",
+  "steps": [
+    {"block": "copy_save", "world": "${world_name}", "source": "${save_source}"},
+    {"block": "open_app", "peer": "host"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "host_lobby"},
+    {"block": "join_lobby"},
+    {"block": "refresh_worlds"}
+  ]
+}

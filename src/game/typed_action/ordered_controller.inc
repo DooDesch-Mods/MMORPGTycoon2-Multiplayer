@@ -137,7 +137,7 @@ bool Controller::send_ordered_snapshot(uint64_t target,const tc::wire::SnapshotC
 }
 bool Controller::ordered_receive(uint64_t sender,const uint8_t* bytes,size_t size,std::string& error){
     auto& o=*ordered_;tc::wire::Packet packet;
-    if(!tc::wire::decode(bytes,size,packet,error))return fail(error,error,true);
+    if(!tc::wire::decode(bytes,size,packet,error))return fail(error,error,true,true);
     if(const auto* value=std::get_if<tc::wire::PeriodicRequest>(&packet.value)){
         if(context_.role!=Role::Host||value->session!=context_.session||value->snapshot_uuid!=context_.snapshot_uuid||
            packet.peer_mask!=context_.peer_mask||sender!=value->peer||sender==context_.local_peer||!o.periodic_receive)
@@ -153,11 +153,11 @@ bool Controller::ordered_receive(uint64_t sender,const uint8_t* bytes,size_t siz
     if(const auto* input=std::get_if<tc::Input>(&packet.value)){
         const auto owner=std::visit([](const auto& request){return request.peer;},input->command);
         if(context_.role!=Role::Host||input->session!=context_.session||input->snapshot_uuid!=context_.snapshot_uuid||packet.peer_mask!=context_.peer_mask||owner!=sender)
-            return fail("Ordered input authenticated session or owner differs",error,true);
+            return fail("Ordered input authenticated session or owner differs",error,true,true);
         // One retained input per peer bounds backpressure without discarding accepted input.
         for(const auto& pending:o.waiting)if(std::visit([](const auto& request){return request.peer;},pending.command)==sender){
             if(pending==*input){++status_.duplicates;error.clear();return true;}
-            return fail("Ordered peer already has a retained unassigned input",error,true);
+            return fail("Ordered peer already has a retained unassigned input",error,true,true);
         }
         tc::Batch single{context_.session,1,0,context_.peer_mask,context_.snapshot_uuid,{{1,*input}}};
         std::vector<uint8_t> bounded;
@@ -167,7 +167,7 @@ bool Controller::ordered_receive(uint64_t sender,const uint8_t* bytes,size_t siz
         o.waiting.push_back(*input);error.clear();return true;
     }
     tc::Assigned ignored;tc::Admission admission=tc::Admission::Rejected;
-    if(!invoke([&]{admission=tc::wire::receive(o.queue,session_,context_,sender,bytes,size,ignored,error);return admission!=tc::Admission::Rejected;},error))return fail(error,error,true);
+    if(!invoke([&]{admission=tc::wire::receive(o.queue,session_,context_,sender,bytes,size,ignored,error);return admission!=tc::Admission::Rejected;},error))return fail(error,error,true,true);
     if(admission==tc::Admission::Duplicate)++status_.duplicates;
     if(const auto* receipt=std::get_if<tc::Receipt>(&packet.value)){
         if(auto it=o.boundaries.find(receipt->tick);it!=o.boundaries.end()){

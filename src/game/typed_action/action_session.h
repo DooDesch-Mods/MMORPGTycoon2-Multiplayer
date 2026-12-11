@@ -499,6 +499,8 @@ public:
     Status status() const {return status_;}
     const Status& status_view() const noexcept {return status_;}
     bool can_retire_lobby() const;
+    // Terminal Leave of a failed session: its queue and acknowledgements never drain again.
+    bool can_abandon_lobby() const;
     bool can_retire_recovery(uint64_t completed_tick) const;
     std::string retirement_diagnostic() const;
     Context bound_context() const {return context_;}
@@ -528,14 +530,14 @@ private:
     std::optional<Message> pending_;
     std::optional<Message> authority_waiting_;
     std::optional<Message> local_request_;
-    bool busy_=false,idle_session_loss_=false;
+    bool busy_=false,idle_lock_=false;
     std::string last_logged_error_;
     bool update_time(uint64_t,std::string&);
     bool arm_deadline(uint64_t&,std::string&);
     bool ordered_seal_after_guard(tick_commands::Batch&,uint64_t,std::string&);
     bool guard(std::string&,const std::function<bool(std::string&)>* interruption=nullptr,bool* interrupted=nullptr);
     bool invoke(const std::function<bool()>&,std::string&);
-    bool fail(const std::string&,std::string&,bool lock=false,bool session_loss=false);
+    bool fail(const std::string&,std::string&,bool lock=false,bool local_intact=false);
     bool send(uint64_t,const Message&,std::string&);
     bool request(const Message&,uint64_t,std::string&);
     bool result(const Message&,std::string&);

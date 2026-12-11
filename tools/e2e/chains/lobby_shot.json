@@ -1,0 +1,10 @@
+{
+  "name": "lobby-shot",
+  "description": "Lobby chain, then capture both peer windows with the saved-world list. Needs --set world_name=... --set save_source=<folder holding the save>.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "host", "path": "host-lobby.png"},
+    {"block": "screenshot", "peer": "client-1", "path": "client-lobby.png"}
+  ]
+}

@@ -19,6 +19,7 @@ namespace {
 std::mutex state_mutex;
 std::map<uint64_t, clock::time_point> peers;
 local_membership::Registry membership;
+local_membership::BoundaryChange boundary_change;
 bool connected = false, ended = false, is_host = false, session_started = false;
 bool participating=false,membership_refresh=false;
 uint64_t local_peer = 0, session_id = 0, sequence = 0;
@@ -166,6 +167,7 @@ bool start_local_session() {
         uint64_t instance=0;
         const auto result=BCryptGenRandom(nullptr,reinterpret_cast<PUCHAR>(&instance),sizeof instance,BCRYPT_USE_SYSTEM_PREFERRED_RNG);
         std::string error;
+        boundary_change.reset();
         if(result<0||!membership.initialize(local_peer,instance,error)){
             status=result<0?"local process identity generation failed NTSTATUS="+std::to_string(result):error;
             ended=true;LOG_NET_ERROR("[LOCAL] {}",status);return false;
@@ -180,6 +182,11 @@ bool start_local_session() {
 }
 void tick_local_session() {
     if (local_session_connected()) SidecarClient::instance().tick();
+    std::lock_guard lock(state_mutex);
+    const auto before=boundary_change.changed(membership);
+    boundary_change.boundary(membership);
+    if(!before&&boundary_change.changed(membership))
+        LOG_NET_INFO("[LOCAL] Membership change reached the tick boundary mask={} retirement_mask={}",membership.mask(),membership.retirement_mask());
 }
 bool local_session_connected() { std::lock_guard lock(state_mutex); return connected && !ended && SidecarClient::instance().connected(); }
 size_t local_session_peers() {
@@ -239,7 +246,7 @@ bool read_local_session_binding(std::array<uint64_t,5>& out,uint64_t& id,uint64_
     if(!participating||membership_refresh){error="Local physical binding is retired or awaiting explicit membership refresh";return false;}
     const auto generation=membership.generation();
     if(!generation){error="info: awaiting explicit local membership preparation and Host roster";return false;}
-    if((membership.changed()&&!(retain_original&&membership.retirement_mask()==membership.mask()))||
+    if((boundary_change.changed(membership)&&!(retain_original&&membership.retirement_mask()==membership.mask()))||
        (!is_host&&announced_host_generation!=generation)){
         error="Local physical binding has uncommitted membership changes";return false;
     }

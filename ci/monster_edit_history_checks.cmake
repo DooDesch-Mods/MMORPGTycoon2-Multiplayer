@@ -1,4 +1,4 @@
-foreach(name target_scope edit_protocol history_references destination)
+foreach(name target_scope edit_protocol history_references destination level_selection)
     set(target "test_monster_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
     if(name STREQUAL "edit_protocol")
