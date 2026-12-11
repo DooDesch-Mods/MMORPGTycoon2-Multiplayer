@@ -1,6 +1,4 @@
-// Steam Lobby Data Transport
-// Uses SetLobbyData/GetLobbyData + SetLobbyMemberData/GetLobbyMemberData
-// NO P2P sessions, NO callbacks needed. Pure polling.
+// Steam user identity: local Steam ID and friend persona names.
 
 #include "mt2mp/net/steam_networking.h"
 #include "mt2mp/net/steam_module.h"
@@ -18,28 +16,15 @@ using FnSteamUser = void*(*)();
 using FnSteamFriends = void*(*)();
 using FnGetPersonaName = const char*(*)(void* self, uint64_t steamID);
 
-// Lobby member data
-using FnSetLobbyMemberData = void(*)(void* self, uint64_t lobby, const char* key, const char* value);
-using FnGetLobbyMemberData = const char*(*)(void* self, uint64_t lobby, uint64_t member, const char* key);
-using FnGetNumLobbyMembers = int(*)(void* self, uint64_t lobby);
-using FnGetLobbyMemberByIndex = uint64_t(*)(void* self, uint64_t lobby, int index);
-using FnGetLobbyOwner = uint64_t(*)(void* self, uint64_t lobby);
-
 namespace mt2mp::net {
 
 
 // Function pointers
 static FnGetSteamID fn_GetSteamID = nullptr;
 static FnGetPersonaName fn_GetPersonaName = nullptr;
-static FnSetLobbyMemberData fn_SetMemberData = nullptr;
-static FnGetLobbyMemberData fn_GetMemberData = nullptr;
-static FnGetNumLobbyMembers fn_GetNumMembers = nullptr;
-static FnGetLobbyMemberByIndex fn_GetMemberByIndex = nullptr;
-static FnGetLobbyOwner fn_GetLobbyOwner = nullptr;
 
 static void* g_user_iface = nullptr;
 static void* g_friends_iface = nullptr;
-static void* g_mm_iface = nullptr; // matchmaking, set by SteamMatchmaking
 
 static HMODULE get_steam() { return steam_module(); }
 
@@ -61,7 +46,6 @@ bool SteamNetworking::init() {
     auto fn_user_acc = load_fn<FnSteamUser>("SteamAPI_SteamUser_v023");
     if (!fn_user_acc) fn_user_acc = load_fn<FnSteamUser>("SteamUser");
     if (fn_user_acc) g_user_iface = fn_user_acc();
-    steam_user_ = g_user_iface;
 
     // Get ISteamFriends
     using FindFn = void*(*)(int32_t, const char*);
@@ -77,56 +61,16 @@ bool SteamNetworking::init() {
     // Load functions
     fn_GetSteamID = load_fn<FnGetSteamID>("SteamAPI_ISteamUser_GetSteamID");
     fn_GetPersonaName = load_fn<FnGetPersonaName>("SteamAPI_ISteamFriends_GetFriendPersonaName");
-    fn_SetMemberData = load_fn<FnSetLobbyMemberData>("SteamAPI_ISteamMatchmaking_SetLobbyMemberData");
-    fn_GetMemberData = load_fn<FnGetLobbyMemberData>("SteamAPI_ISteamMatchmaking_GetLobbyMemberData");
-    fn_GetNumMembers = load_fn<FnGetNumLobbyMembers>("SteamAPI_ISteamMatchmaking_GetNumLobbyMembers");
-    fn_GetMemberByIndex = load_fn<FnGetLobbyMemberByIndex>("SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex");
-    fn_GetLobbyOwner = load_fn<FnGetLobbyOwner>("SteamAPI_ISteamMatchmaking_GetLobbyOwner");
 
     if (!fn_GetSteamID) { LOG_STEAM_ERROR("Missing GetSteamID"); return false; }
 
     initialized_ = true;
-    steam_networking_ = g_mm_iface; // store for compatibility
     LOG_STEAM_INFO("Lobby Data Transport initialized, local ID: {}", local_steam_id());
     return true;
 }
 
 void SteamNetworking::shutdown() {
-    peers_.clear();
     initialized_ = false;
-}
-
-// Set the matchmaking interface (called from SteamMatchmaking::init)
-void SteamNetworking::set_matchmaking_iface(void* mm) {
-    g_mm_iface = mm;
-}
-
-// ── Lobby Data operations ────────────────────────────────────
-
-void SteamNetworking::write_member_data(uint64_t lobby, const char* key, const char* value) {
-    if (!fn_SetMemberData || !g_mm_iface) return;
-    fn_SetMemberData(g_mm_iface, lobby, key, value);
-}
-
-const char* SteamNetworking::read_member_data(uint64_t lobby, uint64_t member, const char* key) {
-    if (!fn_GetMemberData || !g_mm_iface) return "";
-    const char* val = fn_GetMemberData(g_mm_iface, lobby, member, key);
-    return val ? val : "";
-}
-
-int SteamNetworking::get_lobby_member_count(uint64_t lobby) {
-    if (!fn_GetNumMembers || !g_mm_iface) return 0;
-    return fn_GetNumMembers(g_mm_iface, lobby);
-}
-
-uint64_t SteamNetworking::get_lobby_member_by_index(uint64_t lobby, int index) {
-    if (!fn_GetMemberByIndex || !g_mm_iface) return 0;
-    return fn_GetMemberByIndex(g_mm_iface, lobby, index);
-}
-
-uint64_t SteamNetworking::get_lobby_owner(uint64_t lobby) {
-    if (!fn_GetLobbyOwner || !g_mm_iface) return 0;
-    return fn_GetLobbyOwner(g_mm_iface, lobby);
 }
 
 std::string SteamNetworking::get_persona_name(uint64_t steam_id) {
@@ -135,36 +79,9 @@ std::string SteamNetworking::get_persona_name(uint64_t steam_id) {
     return (name && name[0]) ? name : std::to_string(steam_id);
 }
 
-// ── Legacy interface (kept for compatibility) ────────────────
-
-bool SteamNetworking::send(uint64_t, const uint8_t*, uint32_t, int, bool) {
-    // Not used in Lobby Data mode
-    return false;
-}
-
-void SteamNetworking::broadcast(const uint8_t*, uint32_t, int, bool) {}
-
-void SteamNetworking::poll() {
-    // Not used - lobby data is polled directly in MT2MP_Tick
-}
-
-void SteamNetworking::set_callback(PacketCallback cb) { callback_ = std::move(cb); }
-void SteamNetworking::accept_session(uint64_t) {}
-void SteamNetworking::add_peer(uint64_t steam_id) {
-    if (std::find(peers_.begin(), peers_.end(), steam_id) == peers_.end()) {
-        peers_.push_back(steam_id);
-    }
-}
-void SteamNetworking::remove_peer(uint64_t steam_id) {
-    peers_.erase(std::remove(peers_.begin(), peers_.end(), steam_id), peers_.end());
-}
-const std::vector<uint64_t>& SteamNetworking::peers() const { return peers_; }
-
 uint64_t SteamNetworking::local_steam_id() const {
     if (!fn_GetSteamID || !g_user_iface) return 0;
     return fn_GetSteamID(g_user_iface);
 }
-
-void* SteamNetworking::get_networking_ptr() const { return steam_networking_; }
 
 } // namespace mt2mp::net

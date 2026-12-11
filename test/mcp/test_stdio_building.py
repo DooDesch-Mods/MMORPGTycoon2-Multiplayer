@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "mcp"))
 from runtime import RuntimeErrorDetail, atomic_json, read_json
 from server import dispatch
 
-OPERATIONS = ("probe_building_placement", "place_test_building")
+OPERATIONS = ("probe_building_placement",)
 VALID = {"type": "Testhütte", "variant": "default", "x": 12.5, "z": -9}
 
 
@@ -71,7 +71,6 @@ class BuildingStdioTests(unittest.TestCase):
                         listed = {tool.name: tool for tool in (await client.list_tools()).tools}
                         self.assertTrue(listed["game_probe_building_placement"].annotations.readOnlyHint)
                         self.assertFalse(listed["game_probe_building_placement"].annotations.destructiveHint)
-                        self.assertFalse(listed["game_place_test_building"].annotations.readOnlyHint)
                         for operation in OPERATIONS:
                             definition = listed[f"game_{operation}"]
                             self.assertEqual(set(definition.inputSchema["required"]), {"type", "variant", "x", "z"})
@@ -101,8 +100,6 @@ class BuildingStdioTests(unittest.TestCase):
                                 self.assertEqual(request["op"], expected_operation)
                                 self.assertEqual(request["args"], VALID)
                                 result = {"diagnostic": True, "valid": True, "purchase_performed": False, "edit_performed": False}
-                                if expected_operation == "place_test_building":
-                                    result = {"diagnostic": True, "host_result": {"placed": True}, "local_replica": {"applied": True}}
                                 atomic_json(diagnostics / "response.json", {"schema_version": 1, "run_id": request["run_id"],
                                                                             "id": request["id"], "ok": True, "result": result})
                                 return request["id"]
