@@ -23,7 +23,7 @@
 
 Both players need Early Beta 33 and MT2 Mod Framework Runtime 0.6.3 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
 
-This release was checked with two local game instances on one PC: lobby, creating a new world (also with a finished-tutorial profile), loading a saved world together, rejoining, leaving, a host session failure, placing a monster and changing a service price. Separate-account online play was not retested for this release.
+This release was checked with two local game instances on one PC: lobby, creating a new world (also with a finished-tutorial profile), loading a saved world together, rejoining, leaving, placing a monster and changing a service price. Separate-account online play was not retested for this release.
 
 ## 0.1.0-beta.32
 
