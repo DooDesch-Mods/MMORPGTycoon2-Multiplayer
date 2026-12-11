@@ -1,0 +1,10 @@
+{
+  "name": "picker-click",
+  "description": "With the lobby open on the host, click Load together of saved-world row 0 through synthetic in-process input (no widget driver) and wait until both peers run. Coordinates are window pixels of a 1280x720 client area. Override with --set load_x=... --set load_y=....",
+  "steps": [
+    {"block": "click", "peer": "host", "x": "${load_x}", "y": "${load_y}"},
+    {"block": "wait_for_phase", "peer": "all", "phase": "selected", "timeout": 30, "since": "previous"},
+    {"block": "wait_for_phase", "peer": "all", "phase": "running", "timeout": 300, "since": "chain"},
+    {"block": "session_identity"}
+  ]
+}

@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a Multiplayer problem. Send Report a problem in game first and add its number here.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please send **Report a problem** from the Multiplayer window first. It attaches the technical details privately; this issue is public.
+  - type: input
+    id: multiplayer_version
+    attributes:
+      label: Multiplayer version
+      description: Shown in the Multiplayer window and in Vortex, for example 0.1.0-beta.32.
+    validations:
+      required: true
+  - type: input
+    id: runtime_version
+    attributes:
+      label: Framework Runtime version
+      description: The MT2 Mod Framework Runtime version in Vortex, for example 0.6.2.
+    validations:
+      required: true
+  - type: input
+    id: game_build
+    attributes:
+      label: Game build
+      description: Steam > MMORPG Tycoon 2 > Properties > Updates shows the build ID, for example 26719430.
+    validations:
+      required: true
+  - type: input
+    id: report_number
+    attributes:
+      label: Report number
+      description: The number shown after Send report privately. Write "none" if the report could not be sent.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Setup
+      options:
+        - Two PCs with separate Steam accounts
+        - Two game instances on one PC
+        - Single player with Multiplayer installed
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, and what happened?
+      description: Steps in order, what you expected and what each player saw. Keep passwords, private paths and account details out.
+    validations:
+      required: true

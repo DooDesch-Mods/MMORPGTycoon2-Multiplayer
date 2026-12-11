@@ -4,6 +4,7 @@
 #include "../tutorial_replication/staff_action.h"
 #include "action_session.h"
 #include "held_service_interruption.h"
+#include "ordered_building_family.h"
 #include "place_trace.h"
 #include "tick_wire.h"
 #include "zone_edit_codec.h"
@@ -2717,6 +2718,8 @@ bool Controller::submit_start_startingpoint(const std::string& id,uint64_t now,s
     request.canonical_record_key="tech:startingpoint";return submit(std::move(request),now,error);
 }
 bool Controller::submit(Request request,uint64_t now,std::string& error) {
+    if(ordered_&&tick_commands::ordered_unshared_action(request.action))
+        return fail("Ordered co-op does not share action "+std::to_string(unsigned(request.action))+" yet; the captured edit was discarded",error);
     if(ordered_&&busy_&&ordered_->capture_admission){
         bool admitted=false;
         if(!callback([&]{return ordered_->capture_admission(admitted,error);},error))return fail("Ordered UI scope admission: "+error,error,true);
