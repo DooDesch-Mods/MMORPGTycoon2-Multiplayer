@@ -1,8 +1,6 @@
 namespace membership=session_binding;
 uint64_t current_session=0,local_instance=0,pending_session=0,last_refresh_session=0;
-std::array<uint64_t,5> remote_instances{};
 bool refresh_allowed=false,restart_pending=false;
-uint64_t discarded_epoch_packets=0,discarded_unknown_packets=0;
 membership::Slots observed_slots{};
 // Membership as the last wire tick saw it. Game-thread readers use this view, so a lobby change
 // observed by a send or binding read in the middle of a native step reaches them only at a tick boundary.
@@ -36,8 +34,9 @@ membership::Slots actual_members(){
 void adopt(const membership::Binding& value,uint64_t physical_local){
     const auto mine=std::find(value.slots.begin()+1,value.slots.end(),physical_local);
     if(mine==value.slots.end())throw std::runtime_error("physical local Steam account absent from confirmed lobby");
+    // The previous epoch's session ends without a leave notice and keeps the Steam sessions for the next one.
+    stop_wire(false,false);
     ids=value.slots;lobby=value.lobby;current_session=value.session;own=uint64_t(mine-value.slots.begin());mask=membership::mask(ids);
-    hello_ack=0;hello_sent=false;hello_started={};remote_instances={};
     if(pending_session==value.session)last_refresh_session=value.session;
     refresh_allowed=restart_pending=false;pending_session=0;observed_slots=ids;
     auto& cfg=Config::instance();cfg.session_id=current_session;cfg.peer_id=own;cfg.is_host=own==1;
