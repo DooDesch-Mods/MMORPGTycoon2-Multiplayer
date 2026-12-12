@@ -6,7 +6,7 @@ if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 endif()
 enable_language(ASM_MASM)
 file(GLOB_RECURSE MP_SOURCES CONFIGURE_DEPENDS
-    src/core/*.cpp src/hooks/*.cpp src/net/*.cpp src/sync/*.cpp src/game/*.cpp)
+    src/core/*.cpp src/hooks/*.cpp src/lab/*.cpp src/net/*.cpp src/sync/*.cpp src/game/*.cpp)
 add_library(MT2MultiplayerPlugin SHARED ${MP_SOURCES}
     src/game/object_identity/native_lease/native_free/native_free_bridges.asm
     src/game/toon_time_fence/camera_gate.asm)
