@@ -16,7 +16,7 @@ inline constexpr const Family* registry[]{
     &legacy::general_project, &legacy::tutorial, &legacy::release, &legacy::character_rename, &legacy::ability_edit,
     &legacy::costume_edit, &legacy::character_membership, &legacy::ability_membership, &legacy::building_status,
     &legacy::dungeon_config, &legacy::dungeon_sound, &legacy::dungeon_palette, &legacy::dungeon_gizmo, &legacy::dungeon_light,
-    &legacy::economy, &legacy::subscribers, &legacy::time, &legacy::actors, &legacy::scenario,
+    &legacy::economy, &legacy::subscribers, &legacy::time, &legacy::actors, &legacy::scenario, &legacy::object_ids,
 };
 
 inline std::span<const Family* const> all() { return registry; }
