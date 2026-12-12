@@ -1,14 +1,14 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "../src/game/management_service_graph.h"
-#include "../src/game/management_service_graph_bounds.h"
-#include "../src/game/management_service_shape_read.h"
-#include "../src/game/management_service_graph_read.h"
-#include "../src/game/management_service_graph_transition.h"
-#include "../src/game/management_service_lock.h"
-#include "../src/game/management_service_sources.h"
-#include "../src/game/management_service_price_witness.h"
+#include "../src/game/families/management/service_graph.h"
+#include "../src/game/families/management/service_graph_bounds.h"
+#include "../src/game/families/management/service_shape_read.h"
+#include "../src/game/families/management/service_graph_read.h"
+#include "../src/game/families/management/service_graph_transition.h"
+#include "../src/game/families/management/service_lock.h"
+#include "../src/game/families/management/service_sources.h"
+#include "../src/game/families/management/service_price_witness.h"
 #include <cassert>
 #include <map>
 #include <tuple>

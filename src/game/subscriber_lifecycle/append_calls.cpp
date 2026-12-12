@@ -86,8 +86,10 @@ bool resolve_append_api(Memory& memory,uintptr_t image,AppendApi& out,std::strin
         if(actual!=c.bytes){
             const auto mismatch="Subscriber append native code mismatch RVA="+std::to_string(c.rva);
 #ifdef MT2MP_FRAMEWORK_PLUGIN
-            // Context.Lookup is also the owned private-link observer during normal gameplay.
-            if(c.rva==lookup_rva){
+            // The two entries other features hook during normal gameplay (Context.Lookup for the
+            // private-link observer, FindUID for the preview ID redirect) are checked against their
+            // authenticated original bytes; any other change is rejected outright.
+            if(c.rva==lookup_rva||c.rva==find_uid_rva){
                 std::string route_error;
                 if(hooks::framework::verify_code(image+c.rva,c.bytes.data(),c.bytes.size(),route_error))continue;
                 e=mismatch+"; "+route_error;return false;

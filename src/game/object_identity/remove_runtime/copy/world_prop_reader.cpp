@@ -1,4 +1,5 @@
 #include "world_prop_reader.h"
+#include "mt2mp/hooks/original_body.h"
 #include "saved_scenery_reader.h"
 #include "saved_scenery_batch.h"
 #include "live_host_state/memory_query_timing.h"
@@ -79,7 +80,8 @@ static bool resolve_lookup_raw(Memory& m,uintptr_t image,std::string_view hash,L
     const std::pair<uintptr_t,std::vector<uint8_t>> guards[]={
         {0x481f60,{0x53,0x45,0x31,0xc0,0x48,0x85,0xc9,0x74,0x31,0x48,0x83,0x3d,0x67,0xb4,0x5b,0x01}},
         {0x1270eb0,{0x41,0x54,0x55,0x57,0x56,0x53,0x48,0x83,0xec,0x70,0x48,0x89,0xcb,0x48,0x89,0xd5}}};
-    for(const auto& [pc,expected]:guards){std::vector<uint8_t> actual(expected.size());if(!m.copy(image+pc,actual.data(),actual.size(),e))return false;if(actual!=expected){e="remove_lookup_prologue_"+std::to_string(pc);return false;}}
+    for(const auto& [pc,expected]:guards){std::vector<uint8_t> actual(expected.size());if(!m.copy(image+pc,actual.data(),actual.size(),e))return false;std::string original;
+        if(!mt2mp::hooks::framework::verify_original_bytes(image+pc,actual.data(),expected.data(),expected.size(),original)){e="remove_lookup_prologue_"+std::to_string(pc)+" original="+original;return false;}}
     api={reinterpret_cast<FindUid>(image+0x481f60),reinterpret_cast<DynamicCast>(image+0x1270eb0)};return true;
 }
 bool resolve_lookup(Memory& m,uintptr_t image,std::string_view hash,LookupApi& api,std::string& e){

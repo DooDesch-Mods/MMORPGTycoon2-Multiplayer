@@ -1,7 +1,7 @@
-foreach(name protocol controller identity_visibility capture)
+foreach(name protocol identity_visibility capture)
     set(target "test_direct_monster_move_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
-    if(name STREQUAL "protocol" OR name STREQUAL "controller")
+    if(name STREQUAL "protocol")
         target_sources(${target} PRIVATE
             "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp"

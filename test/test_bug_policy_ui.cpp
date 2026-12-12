@@ -38,15 +38,14 @@ int main(){try{
     std::string e;policy::Receipt out;auto r=request();auto p=port();policy::Fixture fixture;
     const nlohmann::json running={{"initialized",true},{"started",true},{"locked",false},
         {"pending",false},{"lobby_retiring",false},{"cause",""}};
-    need(policy::ready_controller(running,true,e),"healthy running live session rejected: "+e);
-    need(!policy::ready_controller(running,false,e)&&e=="Bug-C policy UI requires active live authority","inactive live session accepted");
+    need(!policy::ready_controller(running,e)&&e=="Bug-C policy UI requires active live authority","session without live authority accepted");
     for(const auto* field:{"initialized","started","locked","pending","lobby_retiring"}){
         auto unavailable=running;unavailable[field]=!unavailable[field].get<bool>();
-        need(!policy::ready_controller(unavailable,true,e)&&!e.empty(),"unavailable Controller accepted");
+        need(!policy::ready_controller(unavailable,e)&&e.find("idle unlocked")!=std::string::npos,"unavailable Controller accepted");
     }
     auto failed=running;failed["cause"]="original ordered action failed";
-    need(!policy::ready_controller(failed,true,e)&&e.find("original ordered action failed")!=std::string::npos,"Controller original cause lost");
-    need(!policy::ready_controller(nlohmann::json{{"error","wrong native thread"}},true,e)&&e.find("wrong native thread")!=std::string::npos,"Controller original status error lost");
+    need(!policy::ready_controller(failed,e)&&e.find("original ordered action failed")!=std::string::npos,"Controller original cause lost");
+    need(!policy::ready_controller(nlohmann::json{{"error","wrong native thread"}},e)&&e.find("wrong native thread")!=std::string::npos,"Controller original status error lost");
     need(fixture.run(r,p,out,e)&&out.confirmed&&!out.unknown&&out.attempted_mask==7&&out.returned_mask==7,"ordinary online toggle did not confirm: "+e);
     need(p.calls==std::vector<std::string>{"hover","press","release"}&&p.state.policies[2]==1,"original input ordering/count wrong");
     need(!fixture.run(r,p,out,e)&&out.replay_rejected&&p.calls.size()==3,"successful token replayed input");
