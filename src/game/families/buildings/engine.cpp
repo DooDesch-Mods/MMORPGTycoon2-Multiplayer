@@ -1,3 +1,96 @@
+#include "engine.h"
+#include "../../typed_action/place_trace.h"
+#include "../../typed_action/tick_authority.h"
+#include "../../typed_action/ordered_building_family.h"
+#include "../../typed_action_runtime.h"
+#include "../../session_provider.h"
+#include "../../ui_remove/ui_capture.h"
+#include "../../ui_remove_runtime.h"
+#include "../../ui_build_runtime.h"
+#include "../../ui_move_runtime.h"
+#include "../../ui_region_runtime.h"
+#include "../../move_contract.h"
+#include "../../building_clearance_runtime.h"
+#include "../../building_history_slice/native_bridge.h"
+#include "../../building_history_slice/cash_effect.h"
+#include "../../selection_move_runtime.h"
+#include "../../duplicate_runtime.h"
+#include "../../group_runtime.h"
+#include "../../group_object_runtime.h"
+#include "../../scenery_stroke_runtime.h"
+#include "../../modular_runtime.h"
+#include "../../world_targets.h"
+#include "../../scenery_scene_identity.h"
+#include "../../scenery_kiss/native_catalog.h"
+#include "../../scenery_kiss/lifecycle_contract.h"
+#include "../../developer_staff/construction_native.h"
+#include "../../npc_probe.h"
+#include "../../dungeon_building_runtime.h"
+#include "../../dungeon_building_graph.h"
+#include "../../dungeon_scene_identity_runtime.h"
+#include "../../scene_clone/runtime.h"
+#include "../../live_host_state/bridge.h"
+#include "../../multiplayer_world/native_binding_adapter.h"
+#include "mt2mp/game/native_engine.h"
+#include "mt2mp/core/config.h"
+#include <algorithm>
+#include <map>
+#include <set>
+
+namespace mt2mp::game::families::buildings {
+namespace {
+using json=nlohmann::json;
+namespace action=mt2mp::action_session;
+class Store final:public Engine {
+public:
+    explicit Store(Services& services):services_(services),world_(services.table()),live_state_(services.live_state()){}
+    action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& error)override {
+        if(request.dungeon_building)return perform_dungeon_building(binding,request,host,error);
+        if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
+            return perform_building_history(binding,request,host,error);
+        if(request.action==action::Action::MoveSelection)return perform_selection_move(binding,request,host,error);
+        if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,host,error);
+        if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return perform_group_object(binding,request,host,error);
+        if(request.action==action::Action::SceneryBrushStroke||request.action==action::Action::SceneryEraseStroke)return perform_scenery_stroke(binding,request,host,error);
+        if(request.action==action::Action::EditGroup)return ui_move_runtime::group_edit::perform(binding,request,host,error);
+        if(request.action==action::Action::EditModularBuilding)return perform_modular(binding,request,host,error);
+        if(request.action==action::Action::MoveBuilding)return perform_move(binding,request,host,error);
+        if(request.action==action::Action::RemoveSnapshotBuilding)return host?apply_remove(binding,request,*host,error):execute_remove(binding,request,error);
+        if(request.action!=action::Action::PlaceBuilding){
+            error=host?"native action application unsupported":"native action execution unsupported";return action::Outcome::RejectedNoEffect;}
+        if(!host)return perform_place(binding,request,nullptr,error);
+        const auto result=perform_place(binding,request,host,error);
+        if(result!=action::Outcome::Confirmed)return result;
+        action::Ledger after;
+        if(!read_ledger(after,error)||after!=host->after){if(error.empty())error="native client building cost differs from Host";return action::Outcome::Unknown;}
+        return result;
+    }
+    bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error)override {
+        return request.dungeon_building?observe_dungeon_building(binding,request,out,error):observe_action_base(binding,request,out,error);
+    }
+    bool retire(const action::Binding& binding,const action::Request& request,std::string& error)override {
+        return request.dungeon_building?retire_dungeon_building(binding,request,error):retire_base(binding,request,error);
+    }
+    // History of a placed, moved or removed Building is ordered only against its exact retained source mutation.
+    bool admit(const action::Request& request,std::string& error)override {
+        const auto placed=buildings_.find(request.target_action_uuid);
+        const auto removed=operations_.find(request.target_action_uuid);
+        return action::tick_commands::ordered_building_family(request,
+            placed==buildings_.end()?nullptr:&placed->second.request,
+            removed==operations_.end()?nullptr:&removed->second.request,error);
+    }
+    bool scope(const action::Request& request,std::string& error)override {return dungeon_scope(request,error);}
+    void bind_loaded_construction(const action::Binding& binding,const std::string& snapshot,
+                                  std::vector<developer_staff::construction::LocalJob> jobs)override {
+        loaded_construction_binding_=binding;loaded_construction_snapshot_=snapshot;loaded_construction_=std::move(jobs);
+    }
+private:
+    Services& services_;
+    world_state::Table& world_;
+    live_host_state::Bridge* const& live_state_;
+    bool current(const action::Binding& binding,const std::string& snapshot,std::string& error){return services_.current(binding,snapshot,error);}
+    bool ledger(const action::Binding& binding,action::Ledger& out,std::string& error){return services_.ledger(binding,out,error);}
+    bool read_ledger(action::Ledger& out,std::string& error){return services_.read_ledger(out,error);}
     struct Operation {action::Request request;action::Binding binding;action::Ledger before;json removal,retirement;action::BuildingState object_before;uint64_t local_uid=0;bool normal_scenery=false,history_ready=false;int32_t refund=0;bool scene_scenery=false;};
     std::map<std::string,Operation> operations_;
     struct BuildOperation {action::Request request;action::Binding binding;action::Ledger before;action::BuildingState state;json receipt;bool retired=false;action::BuildingState object_before;bool normal_scenery=false;developer_staff::construction::LocalJob construction_job;bool construction_confirmed=false;
@@ -71,20 +164,20 @@
         if(captured) {
             if(active_ui_replay_){error="typed native authoritative UI replay is reentrant";return action::Outcome::RejectedNoEffect;}
             active_ui_replay_=&replay;active_host_evidence_=authority;
-            struct Reset {NativeEngine& engine;~Reset(){engine.active_ui_replay_=nullptr;engine.active_host_evidence_=nullptr;}} reset{*this};
+            struct Reset {Store& engine;~Reset(){engine.active_ui_replay_=nullptr;engine.active_host_evidence_=nullptr;}} reset{*this};
             removed=ui_remove_runtime::with_replay(replay,native_call,error);
         } else removed=native_call(error);
         if(!removed)return action::Outcome::Unknown;
         if(operation.removal.value("confirmed",false)!=true){error="typed native removal lacks confirmation";return action::Outcome::Unknown;}
         return action::Outcome::Confirmed;
     }
-    json building_move_receipt(const std::string& id)const{
+    json building_move_receipt(const std::string& id)const override{
         const auto found=buildings_.find(id);
         if(found==buildings_.end()||found->second.request.action!=action::Action::MoveBuilding||
            found->second.request.action_uuid!=id||!found->second.receipt.contains("terrain_settlement"))return nullptr;
         return found->second.receipt;
     }
-    bool dungeon_history_scene(const std::string& id,const std::string& key,std::string& scene,bool& matched,std::string& error){
+    bool dungeon_history_scene(const std::string& id,const std::string& key,std::string& scene,bool& matched,std::string& error)override{
         scene.clear();matched=false;const action::Request* request=nullptr;
         const auto placed=buildings_.find(id);const auto removed=operations_.find(id);
         if(placed!=buildings_.end())request=&placed->second.request;
@@ -120,7 +213,7 @@
         for(auto& [id,op]:modular_construction_){(void)id;if(op.confirmed)for(auto& job:op.jobs)retire(job);}
     }
     bool construction_jobs(const action::Binding& binding,const std::string& snapshot,
-                           std::vector<developer_staff::construction::LocalJob>& out,std::string& error){
+                           std::vector<developer_staff::construction::LocalJob>& out,std::string& error)override{
         out.clear();if(!current(binding,snapshot,error))return false;
         std::vector<developer_staff::construction::LocalJob> result;
         std::set<std::string> keys;
@@ -606,9 +699,6 @@
         if(!dungeon_scope(request,error))return action::Outcome::RejectedNoEffect;
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(request.canonical_record_key=="modular:"+request.target_action_uuid)return perform_modular(binding,request,authority,error);
-        if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,authority,error);
-        if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,authority,error);
-        if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,authority,error);
         if(request.canonical_record_key=="group-object:"+request.target_action_uuid)return perform_group_object(binding,request,authority,error);
         if(request.canonical_record_key=="scenery-stroke:"+request.target_action_uuid){
             uint64_t revision=0;std::map<uint64_t,std::string> targets;
@@ -635,12 +725,6 @@
         }
         if(request.canonical_record_key=="selection:"+request.target_action_uuid)
             return perform_selection_history(binding,request,authority,error);
-        if(request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_cells::perform_history(binding,request,authority,error);
-        if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,authority,error);
-        if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,authority,error);
-        if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,authority,error);
-        if(action::network_history(request))return network_history_runtime::perform(binding,request,authority,error);
-        if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,authority,error);
         const auto moved=buildings_.find(request.target_action_uuid);
         if(moved!=buildings_.end()&&moved->second.request.action==action::Action::MoveBuilding)
             return perform_move_history(binding,request,authority,error);
@@ -756,7 +840,7 @@
     }
     #include "dungeon_building_engine.inc"
     bool authorize_ui_replay(const action_session::ui_capture::Replay& replay,const action::Context& context,
-        const action::Status& controller,std::string& error) {
+        const action::Status& controller,std::string& error)override {
         if(!active_ui_replay_||replay.purpose!=active_ui_replay_->purpose||replay.intent.action_uuid!=active_ui_replay_->intent.action_uuid||
            replay.intent.snapshot_uuid!=active_ui_replay_->intent.snapshot_uuid||replay.intent.canonical_record_key!=active_ui_replay_->intent.canonical_record_key||
            replay.binding!=active_ui_replay_->binding) {error="typed UI replay has no exact active private bridge scope";return false;}
@@ -783,11 +867,11 @@
         } else {error="typed UI replay purpose invalid";return false;}
         return true;
     }
-    action::Outcome execute_remove(const action::Binding& binding,const action::Request& request,std::string& error)override {
+    action::Outcome execute_remove(const action::Binding& binding,const action::Request& request,std::string& error){
         return perform_remove(binding,request,action::tick_commands::authority::active()?
             action_session::ui_capture::ReplayPurpose::OrderedExecution:action_session::ui_capture::ReplayPurpose::HostExecution,nullptr,error);
     }
-    action::Outcome apply_remove(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error)override {
+    action::Outcome apply_remove(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error){
         action::Ledger before;
         if(!ledger(binding,before,error)||before!=host.before){if(error.empty())error="typed client before ledger differs from authority";return action::Outcome::RejectedNoEffect;}
         const auto outcome=perform_remove(binding,request,action_session::ui_capture::ReplayPurpose::ConfirmedHostApplication,&host,error);
@@ -796,7 +880,7 @@
         if(!ledger(binding,after,error)||after!=host.after){if(error.empty())error="typed client after ledger differs from authority";return action::Outcome::Unknown;}
         return outcome;
     }
-    bool observe_remove(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error)override {
+    bool observe_remove(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error){
         if(!current(binding,request.snapshot_uuid,error))return false;
         const auto found=operations_.find(request.action_uuid);
         if(found==operations_.end()||found->second.request!=request||found->second.binding!=binding) {
@@ -824,3 +908,156 @@
         }
         return true;
     }
+    bool observe_action_base(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error) {
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="group-object:"+request.target_action_uuid)
+            return ui_move_runtime::group_object::observe_history(binding,request,out,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="scenery-stroke:"+request.target_action_uuid)
+            return ui_move_runtime::scenery_stroke::observe_history(binding,request,out,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="duplicate:"+request.target_action_uuid)
+            return ui_move_runtime::duplicate_edit::observe_history(binding,request,out,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="groups:"+request.target_action_uuid)
+            return ui_move_runtime::group_edit::observe_history(binding,request,out,error);
+        if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding) {
+            if(request.canonical_record_key=="selection:"+request.target_action_uuid)
+                return current(binding,request.snapshot_uuid,error)&&ui_move_runtime::selection_move::observe_history(binding,request,out,error);
+            if(!current(binding,request.snapshot_uuid,error))return false;
+            if(request.canonical_record_key=="modular:"+request.target_action_uuid)return ui_move_runtime::modular::observe(binding,request,out,error);
+            const auto found=history_.find(request.action_uuid);
+            if(found==history_.end()||found->second.request!=request||found->second.binding!=binding||
+               !found->second.confirmed) {error="building history matching native receipt absent";return false;}
+            const auto& operation=found->second;
+            action::Ledger actual;
+            if(!read_ledger(actual,error)||actual!=operation.after) {
+                if(error.empty())error="building history actual ledger changed";return false;
+            }
+            const auto row=world_.rows().find(request.canonical_record_key);
+            if(!operation.scene_scenery&&(row==world_.rows().end()||row->second.state!=operation.object_after)) {
+                error="building history shared object state changed";return false;
+            }
+            if(operation.object_after.alive) {
+                world_targets::LocalTarget target;native::BuildingState native_state;
+                if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+                   target.uid!=operation.uid||!scenery_kiss::read_action_prop(target.uid,native_state,error)||
+                   world_state::building_state(native_state)!=operation.object_after)return false;
+            }
+            out={};out.before=operation.before;out.after=operation.after;
+            out.object_before=operation.object_before;out.object_after=operation.object_after;
+            if(!operation.object_after.alive&&!world_targets::history_target_absent(request.snapshot_uuid,request.canonical_record_key,operation.uid,error))return false;
+            if(operation.clearance_after.local){action::SceneryStrokeEffect effect;
+                if(!ui_move_runtime::building_clearance::observe(binding,request,operation.clearance_after,effect,error))return false;
+                out.building_clearance=std::move(effect);}
+            out.undo_confirmed=true;out.target_retired=!operation.object_after.alive;
+            out.retirement_confirmed=operation.retired;return true;
+        }
+        if(request.action==action::Action::MoveSelection)return ui_move_runtime::selection_move::observe(binding,request,out,error);
+        if(request.action==action::Action::DuplicateSelection)return ui_move_runtime::duplicate_edit::observe(binding,request,out,error);
+        if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return ui_move_runtime::group_object::observe(binding,request,out,error);
+        if(request.action==action::Action::SceneryBrushStroke||request.action==action::Action::SceneryEraseStroke)return ui_move_runtime::scenery_stroke::observe(binding,request,out,error);
+        if(request.action==action::Action::EditGroup)return ui_move_runtime::group_edit::observe(binding,request,out,error);
+        if(request.action==action::Action::EditModularBuilding)return ui_move_runtime::modular::observe(binding,request,out,error);
+        if(request.action==action::Action::RemoveSnapshotBuilding)return observe_remove(binding,request,out,error);
+        if(request.action!=action::Action::PlaceBuilding&&request.action!=action::Action::MoveBuilding){error="native action observation unsupported";return false;}
+        if(!current(binding,request.snapshot_uuid,error))return false;
+        const auto found=buildings_.find(request.action_uuid);
+        if(found==buildings_.end()||found->second.request!=request||found->second.binding!=binding||!found->second.receipt.value("confirmed",false)) {
+            error="native building observation has no matching confirmed action";return false;
+        }
+        const auto& operation=found->second;
+        world_targets::LocalTarget target;native::BuildingState actual;
+        if(!(request.action==action::Action::MoveBuilding?resolve_move_target(binding,request,target,error):world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error))||
+           !scenery_kiss::read_action_prop(target.uid,actual,error)||world_state::building_state(actual)!=operation.state) {
+            if(error.empty())error="native building observation differs from confirmed state";return false;
+        }
+        out={};out.before=operation.before;if(!read_ledger(out.after,error))return false;
+        out.object_before=operation.object_before;out.object_after=operation.state;out.undo_confirmed=operation.receipt.value("undo_confirmed",false);
+        if(operation.clearance_after.local){bool ordered_empty=false;
+            if(!ui_move_runtime::building_clearance::observe_ordered(binding,request,operation.clearance_after,ordered_empty,error))return false;
+            if(!ordered_empty){action::SceneryStrokeEffect effect;
+                if(!ui_move_runtime::building_clearance::observe(binding,request,operation.clearance_after,effect,error))return false;
+                out.building_clearance=std::move(effect);}}
+        if(request.action==action::Action::MoveBuilding) {
+            if(target.uid!=operation.receipt.at("native_uid").get<uint64_t>()){error="native Move observation local UID changed";return false;}
+            out.selection_confirmed=operation.receipt.value("selection_confirmed",false);
+        }
+        out.retirement_confirmed=operation.retired;return true;
+    }
+    bool retire_base(const action::Binding& binding,const action::Request& request,std::string& error) {
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&
+           request.canonical_record_key=="selection:"+request.target_action_uuid)
+            return current(binding,request.snapshot_uuid,error)&&ui_move_runtime::selection_move::retire_history(binding,request,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="group-object:"+request.target_action_uuid)
+            return ui_move_runtime::group_object::retire_history(binding,request,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="scenery-stroke:"+request.target_action_uuid)
+            return ui_move_runtime::scenery_stroke::retire_history(binding,request,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="duplicate:"+request.target_action_uuid)
+            return ui_move_runtime::duplicate_edit::retire_history(binding,request,error);
+        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="groups:"+request.target_action_uuid)
+            return ui_move_runtime::group_edit::retire_history(binding,request,error);
+        if(request.action==action::Action::MoveSelection)return ui_move_runtime::selection_move::retire(binding,request,error);
+        if(request.action==action::Action::DuplicateSelection)return ui_move_runtime::duplicate_edit::retire(binding,request,error);
+        if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return ui_move_runtime::group_object::retire(binding,request,error);
+        if(request.action==action::Action::SceneryBrushStroke||request.action==action::Action::SceneryEraseStroke)return ui_move_runtime::scenery_stroke::retire(binding,request,error);
+        if(request.action==action::Action::EditGroup)return ui_move_runtime::group_edit::retire(binding,request,error);
+        if(request.action==action::Action::EditModularBuilding||((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="modular:"+request.target_action_uuid))return ui_move_runtime::modular::retire(binding,request,error);
+        if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding) {
+            if(!current(binding,request.snapshot_uuid,error))return false;
+            const auto found=history_.find(request.action_uuid);
+            if(found==history_.end()||found->second.request!=request||found->second.binding!=binding||
+               !found->second.confirmed||found->second.retired) {
+                error="building history retirement lacks exact confirmed receipt";return false;
+            }
+            found->second.retired=true;return true;
+        }
+        if(!current(binding,request.snapshot_uuid,error))return false;
+        if(request.action==action::Action::MoveBuilding) {
+            const auto found=buildings_.find(request.action_uuid);
+            if(found==buildings_.end()||found->second.request!=request||found->second.binding!=binding||
+               !found->second.receipt.value("confirmed",false)||!found->second.receipt.value("cleanup_confirmed",false)||
+               found->second.receipt.value("exception",uint32_t(1))||found->second.receipt.value("cleanup_exception",uint32_t(1))) {
+                error="native Move retirement requires measured inverse Undo and original cleanup";return false;
+            }
+            found->second.retired=true;return true;
+        }
+        if(request.action==action::Action::PlaceBuilding) {
+            const auto found=buildings_.find(request.action_uuid);
+            if(found==buildings_.end()||found->second.request!=request||found->second.binding!=binding||
+               !found->second.receipt.value("confirmed",false)||!scenery_kiss::place_cleanup(found->second.receipt,found->second.normal_scenery,error)) {
+                if(error.empty())error="native building bookkeeping requires confirmed original cleanup";return false;
+            }
+            found->second.retired=true;return true;
+        }
+        const auto found=operations_.find(request.action_uuid);
+        if(found==operations_.end()||found->second.request!=request||found->second.binding!=binding) {
+            error="typed native retirement has no exact retained operation";return false;
+        }
+        if(!found->second.retirement.empty()){error="typed native retirement already attempted; no replay";return false;}
+        if(!world_targets::retire(json{{"token",request.action_uuid}},found->second.retirement,error))return false;
+        if(found->second.object_before.alive) {
+            auto after=found->second.object_before;after.alive=false;
+            const auto controller=typed_action_runtime::status();
+            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid) {
+                error="shared removal commit has no current Controller request";return false;
+            }
+            world_state::Change change{world_state::Kind::Remove,controller.at("host_revision").get<uint64_t>(),
+                request.action_uuid,request.canonical_record_key,found->second.object_before,after};
+            world_state::LocalBinding observed{world_.origin(),request.canonical_record_key,found->second.local_uid,after};
+            if(!request.dungeon_building&&!found->second.scene_scenery&&world_.commit(world_.origin(),change,observed,error)!=world_state::Admission::New)return false;
+            {
+                action::Ledger after_ledger,expected;if(!read_ledger(after_ledger,error))return false;
+                const int64_t refund=int64_t(after_ledger.cash)-found->second.before.cash;
+                if(refund<0||refund>INT32_MAX){error="building history Remove refund outside native int32 domain";return false;}
+                if(!building_history_slice::cash_effect(found->second.before,int32_t(refund),expected,error)||expected!=after_ledger) {
+                    if(error.empty())error="building history Remove refund full Ledger/category differs";return false;
+                }
+                uintptr_t graph=0;
+                if(!world_targets::confirmed_remove_graph(request.action_uuid,request.snapshot_uuid,request.canonical_record_key,
+                    found->second.local_uid,graph,error)||!building_history_slice::remember_remove(request.action_uuid,request.canonical_record_key,graph,error))return false;
+                found->second.refund=int32_t(refund);found->second.history_ready=true;
+            }
+        }
+        return true;
+    }
+};
+}
+std::unique_ptr<Engine> make(Services& services) {return std::make_unique<Store>(services);}
+}

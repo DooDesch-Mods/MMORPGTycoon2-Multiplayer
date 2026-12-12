@@ -16,6 +16,9 @@ namespace mt2mp::game::families {
 using action_session::Action;
 using action_session::Request;
 
+inline constexpr std::string_view no_executor = "no deterministic ordered executor yet; the Controller refuses it before ordering";
+inline constexpr std::string_view no_history = "its Undo/Redo has no deterministic ordered executor yet";
+
 enum class Executor : uint8_t {
     // Runs on the old per-action chains in typed_action_runtime.cpp until the family moves into its folder.
     Legacy,

@@ -128,7 +128,7 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
     if(authority)operation->before.value.random=authority->dungeon_building_effect->before.random;
     auto& saved=*dungeon_buildings_.emplace(request.action_uuid,std::move(operation)).first->second;
     active_dungeon_building_=&saved.request;
-    struct Reset {NativeEngine& engine;~Reset(){engine.active_dungeon_building_=nullptr;}} reset{*this};
+    struct Reset {const action::Request*& scope;~Reset(){scope=nullptr;}} reset{active_dungeon_building_};
     action::Outcome outcome=action::Outcome::RejectedNoEffect;
     if(request.action==A::PlaceBuilding)outcome=perform_place(binding,request,authority,error);
     else if(request.action==A::MoveBuilding)outcome=perform_move(binding,request,authority,error);
