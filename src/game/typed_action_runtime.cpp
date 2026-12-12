@@ -1,5 +1,6 @@
 #include "typed_action/original_go_scope.h"
 #include "typed_action/tick_authority.h"
+#include "typed_action/ordered_revision.h"
 #include "typed_action/place_trace.h"
 #include "typed_action/ordered_building_family.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
@@ -1123,10 +1124,20 @@ bool bug_parent_alive(const action::Context& expected,const action::Binding& bin
         error="Bug parent current Session/Controller Binding differs";return false;}
     return runtime->engine.bug_parent_alive(binding,context.snapshot_uuid,key,known,alive,error);
 }
-// The publication revision came from the removed state-copy publisher. The ordered session has no
-// such revision, so Bug authority and the co-op cursor see no active context.
-bool bug_context(action::Context& context,action::Binding& binding,uint64_t& publication,bool& active,std::string&){
-    active=false;context={};binding={};publication=0;return true;
+// Bug authority and the co-op cursor publish against the agreed tick of the ordered session, so
+// every peer sees the same context and revision at each tick boundary. No started ordered
+// Controller on this thread is the expected state outside a co-op world and reads as inactive.
+bool bug_context(action::Context& context,action::Binding& binding,uint64_t& publication,bool& active,std::string& error){
+    active=false;context={};binding={};publication=0;
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring)return true;
+    const auto state=runtime->controller.status();
+    if(!state.started||state.locked)return true;
+    const auto revision=action::ordered_revision::agreed(runtime->controller.ordered_state());
+    if(!revision)return true;
+    action::Context current;if(!runtime->session.current(current,error))return false;
+    if(current!=runtime->controller.bound_context()){error="Bug context actual Session differs from Controller";return false;}
+    context=current;binding=runtime->controller.bound_binding();publication=revision;active=true;error.clear();return true;
 }
 bool held_tutorial_session_read(action::Session& session,action::Context& context,std::string& error){
     if(session.current(context,error))return true;

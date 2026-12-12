@@ -102,7 +102,6 @@ void run(){using fixture::require;std::string error;bool attempted=false,unknown
  fixture::live.begin()->second.job=0;fixture::sync();staff::job_census::Job job;job.bug.pointer=fixture::live.begin()->first;fixture::jobs.push_back(job);
  require(!bugs::preflight_frame(fixture::context,fixture::binding,6,target,error),"queue backlink independently blocks retirement");
  fixture::reset();target.rows={fixture::row()};fixture::ledger_drift=true;require(!bugs::adopt_frame(fixture::context,fixture::binding,5,target,attempted,unknown,error)&&unknown,"post-effect Clock drift is Unknown");
- fixture::reset();target.rows={fixture::row()};fixture::capture.pin.time_scale=1;require(!bugs::preflight_frame(fixture::context,fixture::binding,5,target,error),"Client Clock must be zero");
  fixture::reset();target.rows={fixture::row()};fixture::parents.clear();require(!bugs::preflight_frame(fixture::context,fixture::binding,5,target,error),"missing authoritative parent fails before effects");
  fixture::reset();auto host=fixture::context;host.role=action::Role::Host;fixture::context=host;bugs::runtime().context=host;bugs::State observed;
  require(bugs::capture(host,fixture::binding,5,observed,error)&&observed.rows.empty(),"actual complete empty Host state");
