@@ -58,14 +58,13 @@ bool authorize_remove_replay(const ui::Replay& replay,std::string& e){
     ui::LocalBinding actual;return native_target(*r,found->second.binding,replay.binding.manager,replay.binding.object,actual,e)&&
         (actual==replay.binding||q::fail(e,"Group Destroy private replay full native binding changed"));
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
+    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||r->thread!=GetCurrentThreadId()||(request.action!=action::Action::MoveGroup&&request.action!=action::Action::RemoveGroup)||
-       request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !action::valid_group_object(moving(request),request.group_object)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Group exact pending current action or role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){e="Group action already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_group_object_effect(request,*authority)){e="Group Host complete evidence is invalid";return action::Outcome::RejectedNoEffect;}
     Sample before;move_kiss::Calls calls;
     if(!selection_move::calls(*r,calls,e)||!sample(*r,binding,request.group_object,before,e))return action::Outcome::RejectedNoEffect;
     const auto handle=before.props.handles.find(request.group_object.key);
@@ -74,8 +73,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         e="Group original current complete source differs from request";return action::Outcome::RejectedNoEffect;}
     for(size_t index=0;index<group->members.size();++index)if(group->members[index].key!=request.group_object.members[index]){
         e="Group original ordered source members differ from request";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(before.state!=authority->group_object_before||before.props.money!=authority->before)){
-        e="Group Client complete objects, ownership or Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     if(!group_object_calls::binding(r->memory,r->image,handle->second.object,e))return action::Outcome::RejectedNoEffect;
     Operation value;value.binding=binding;value.request=request;value.before=std::move(before);
     if(!native_target(*r,binding,value.before.props.world.selection,handle->second.object,value.remove_binding,e)||
@@ -100,7 +97,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         if(!group_object_move_reader::transform(request.group_object.after,pose,e)||!move_kiss::execute_once(calls,op.remove_binding.object,pose,op.move,e))return unknown(e);
         op.graph=op.move.graph;op.original_calls=1;
     }else{
-        ui::Replay replay{authority?ui::ReplayPurpose::ConfirmedHostApplication:ui::ReplayPurpose::HostExecution,
+        ui::Replay replay{ui::ReplayPurpose::HostExecution,
             {request.action_uuid,request.snapshot_uuid,request.group_object.key},op.remove_binding};
         if(remove_replay)return unknown("Group Destroy private replay is reentrant");
         const auto calls_before=ui_remove_runtime::status().value("replay_originals",uint64_t{});bool done=false;
@@ -121,8 +118,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!duplicate_edit::history_restore(*r,op.before.props,op.selection,op.filter,op.camera,op.owned,e))return unknown(e);op.selection_restored=true;
     op.evidence.after=op.after.props.money;op.evidence.group_object_after=op.after.state;op.evidence.duplicate_cash=op.inverse_cash;
     op.evidence.undo_confirmed=op.evidence.selection_confirmed=true;op.evidence.target_retired=!moving(request);
-    if(!action::valid_group_object_effect(request,op.evidence)||(authority&&(op.evidence.group_object_after!=authority->group_object_after||op.evidence.after!=authority->after||
-       !duplicate_history::cash_equal(op.evidence.duplicate_cash,authority->duplicate_cash))))return unknown("Group actual original complete result differs from Host/request");
+    if(!action::valid_group_object_effect(request,op.evidence))return unknown("Group actual original complete result differs from Host/request");
     if(moving(request))op.move_proofs.emplace(op.graph,op.stored_pose);else op.cash_proofs.emplace(op.graph,op.inverse_cash);
     trim(op.before);trim(op.after);op.confirmed=true;return action::Outcome::Confirmed;
 }

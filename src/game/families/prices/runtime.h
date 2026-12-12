@@ -14,8 +14,7 @@ constexpr HookGate hook_gate(bool attempted,bool ready,bool same_thread) noexcep
 }
 bool enable(std::string&);
 void tick();
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,
-                                const action_session::Evidence*,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
 bool pending_ui();

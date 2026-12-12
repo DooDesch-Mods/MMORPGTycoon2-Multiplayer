@@ -75,9 +75,8 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(e,"Ordered price actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+bool execution_admission(const action::Binding& binding,const action::Request& request,std::string& e){
     if(action::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered price execution forbids Host evidence adoption");
         return ordered_scope(binding,request,e);
     }
     return !ordered_mode()||fail(e,"Ordered price execution requires consumed command scope");
@@ -321,11 +320,10 @@ void tick() {
     if(ui)ui->submitted=true;
     ++r->submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,
-                        const action::Evidence* authority,std::string& e) {
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e) {
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||request.action!=action::Action::SetPrices){e="price native runtime unavailable or action differs";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return action::Outcome::RejectedNoEffect;
     if(r->operations.contains(request.action_uuid)){e="price action token already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){
@@ -333,12 +331,9 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     }
     action::PriceState before;action::Ledger money;
     if(!read(binding,request.snapshot_uuid,before,money,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(before!=authority->price_before||money!=authority->before)){
-        e="price Client full native before state differs from Host";return action::Outcome::RejectedNoEffect;
-    }
     const auto expected=action::PriceState{(request.price.fields&1)?request.price.purchase:before.purchase,
                                             (request.price.fields&2)?request.price.subscription:before.subscription};
-    if(expected==before||(authority&&(expected!=authority->price_after||authority->after!=money))){
+    if(expected==before){
         e="price requested/Host result has no exact native change";return action::Outcome::RejectedNoEffect;
     }
     action::Context context;if(!action::selected_session().current(context,e))return action::Outcome::RejectedNoEffect;
@@ -359,10 +354,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         operation.cause=e;return action::Outcome::Unknown;
     }
     if(operation.returned!=request.price.fields||operation.evidence.price_after!=expected||
-       operation.evidence.after!=money||
-       (authority&&(operation.evidence.price_before!=authority->price_before||
-                   operation.evidence.price_after!=authority->price_after||
-                   operation.evidence.before!=authority->before||operation.evidence.after!=authority->after))) {
+       operation.evidence.after!=money) {
         e=operation.cause="price original result, full Ledger or Host evidence differs";return action::Outcome::Unknown;
     }
     operation.confirmed=true;e.clear();return action::Outcome::Confirmed;

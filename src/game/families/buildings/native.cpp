@@ -6,8 +6,8 @@
 
 namespace mt2mp::game::families::buildings {
 namespace {
-a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    return world.buildings().perform(binding, request, host, error);
+a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, std::string& error) {
+    return world.buildings().perform(binding, request, error);
 }
 bool look(World& world, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
     return world.buildings().observe(binding, request, out, error);

@@ -44,7 +44,15 @@ action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::strin
 #include "time_integration.h"
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/session_wire.h"
-#include "live_host_state/bridge.h"
+#include "live_host_state/state.h"
+#include "live_host_state/vip_port.h"
+#include "live_host_state/marketing_port.h"
+#include "live_host_state/management_port.h"
+#include "live_host_state/release_port.h"
+#include "live_host_state/monster_port.h"
+#include "live_host_state/party_port.h"
+#include "live_host_state/day_rollover/sync.h"
+#include "live_host_state/day_rollover/economy/coupling.h"
 #include "live_host_state/apply_timing.h"
 #include "live_host_state/economic_fence.h"
 #include "live_host_state/day_rollover/native_day.h"
@@ -144,160 +152,103 @@ class NativeEngine final:public action::Engine,public families::buildings::Servi
     static bool research_action(action::Action value){
         return value==action::Action::StartResearch||value==action::Action::SetResearchWorkers||value==action::Action::CommitResearch;
     }
-    action::Outcome perform_research(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& error){
+    // Research is not shared in ordered co-op yet, so execute_action never admits it; its Commit also needs a
+    // Host publication owner that ordered co-op does not run.
+    action::Outcome perform_research(const action::Binding& binding,const action::Request& request,std::string& error){
         if(!research_action(request.action)||request.canonical_record_key!="tech:bridges"||!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(commits_.contains(request.action_uuid)){error="Research action already attempted; no replay";return action::Outcome::Unknown;}
         if(commits_.size()>=action::history_limit){error="Research retained action receipt limit reached";return action::Outcome::RejectedNoEffect;}
         action::Context context;if(!action::selected_session().current(context,error))return action::Outcome::RejectedNoEffect;
-        if((context.role==action::Role::Client)!=(host!=nullptr)){error="Research action role/authority differs";return action::Outcome::RejectedNoEffect;}
+        const bool ordered=action::tick_commands::authority::active();
+        if(!ordered&&context.role==action::Role::Client){error="Research action role/authority differs";return action::Outcome::RejectedNoEffect;}
         action::Evidence evidence;tutorial_replication::research::Row before;
         if(!read_ledger(evidence.before,error)||!tutorial_replication::read_research_row(context,binding,"bridges",before,error))return action::Outcome::RejectedNoEffect;
         evidence.research_before=before;
-        if(host&&(host->before!=evidence.before||!tutorial_replication::research::same_state(host->research_before,evidence.research_before)||!host->research_after)){
-            error="Research action differs from exact Host BEFORE";return action::Outcome::RejectedNoEffect;}
-        bug_authority::State bugs_before,bugs_after;
-        if(request.action==action::Action::CommitResearch&&!host){
-            if(!live_state_){error="Research Commit Host live publication owner absent";return action::Outcome::RejectedNoEffect;}
-            if(!bug_authority::capture(context,binding,live_state_->next_publication_revision(),bugs_before,error))return action::Outcome::RejectedNoEffect;
-        }
+        if(request.action==action::Action::CommitResearch){error="Research Commit Host live publication owner absent";return action::Outcome::RejectedNoEffect;}
         auto& receipt=commits_.emplace(request.action_uuid,CommitOperation{request,binding,evidence}).first->second;
-        bool attempted=false,unknown=false,applied=false;
+        bool attempted=false,applied=false;
         if(request.action==action::Action::StartResearch){
             action::Ledger expected;tutorial_replication::research::Row target;
-            applied=host?tutorial_replication::apply_research_start(context,binding,request.action_uuid,evidence.before,host->after,before,*host->research_after,attempted,unknown,error):
-                tutorial_replication::start_research(context,binding,evidence.before,before,expected,target,attempted,error);
-        }else if(request.action==action::Action::SetResearchWorkers){
-            applied=tutorial_replication::set_research_workers(context,binding,before,request.desired_workers,attempted,error);
-        }else{
-            applied=host?tutorial_replication::apply_research_commit(context,binding,before,*host->research_after,attempted,unknown,error):
-                tutorial_replication::commit_research(context,binding,before,attempted,error);
-        }
-        if(!applied)return attempted||unknown?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
+            applied=tutorial_replication::start_research(context,binding,evidence.before,before,expected,target,attempted,error);
+        }else applied=tutorial_replication::set_research_workers(context,binding,before,request.desired_workers,attempted,error);
+        if(!applied)return attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
         tutorial_replication::research::Row after;
         if(!read_ledger(receipt.evidence.after,error)||!tutorial_replication::read_research_row(context,binding,"bridges",after,error))return action::Outcome::Unknown;
         receipt.evidence.research_after=after;
-        if(host&&(host->after!=receipt.evidence.after||!tutorial_replication::research::same_state(host->research_after,receipt.evidence.research_after))){
-            error="Research Client actual result differs from Host";return action::Outcome::Unknown;}
         if(request.action==action::Action::StartResearch){
             if(int64_t(evidence.before.cash)-receipt.evidence.after.cash!=10000||
                !tutorial_replication::start_intent::payment(evidence.before,receipt.evidence.after,error)||
                !tutorial_replication::start_intent::rows(before.value,after.value,error)){
                 if(error.empty())error="Research original Start price/ledger/project result differs";return action::Outcome::Unknown;}
-        }else if(request.action==action::Action::SetResearchWorkers){
-            if(evidence.before!=receipt.evidence.after||!tutorial_replication::staff::rows(before.value,after.value,request.desired_workers,error)){
-                if(error.empty())error="Research Workers ledger/project result differs";return action::Outcome::Unknown;}
-        }else{
-            tutorial_replication::research::Plan operation=tutorial_replication::research::Plan::None;
-            if(evidence.before!=receipt.evidence.after||!tutorial_replication::research::plan(before,after,operation,error)||operation!=tutorial_replication::research::Plan::Deploy){
-                if(error.empty())error="Research Commit ledger/deployment result differs";return action::Outcome::Unknown;}
-            if(!host&&!bug_authority::capture(context,binding,live_state_->next_publication_revision(),bugs_after,error))return action::Outcome::Unknown;
-            if(!tutorial_replication::retain_research_commit_effect(context,binding,request.action_uuid,
-               host?nullptr:&bugs_before,host?nullptr:&bugs_after,error))return action::Outcome::Unknown;
-        }
+        }else if(evidence.before!=receipt.evidence.after||!tutorial_replication::staff::rows(before.value,after.value,request.desired_workers,error)){
+            if(error.empty())error="Research Workers ledger/project result differs";return action::Outcome::Unknown;}
         receipt.confirmed=true;return action::Outcome::Confirmed;
     }
-    action::Outcome perform_staff(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& error){
+    // The Startingpoint actions run only inside the consumed ordered command.
+    action::Outcome perform_staff(const action::Binding& binding,const action::Request& request,std::string& error){
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(commits_.contains(request.action_uuid)){error="startingpoint staff action already attempted; no replay";return action::Outcome::Unknown;}
         if(commits_.size()>=action::history_limit){error="startingpoint retained action receipt limit reached";return action::Outcome::RejectedNoEffect;}
         action::Context context;if(!action::selected_session().current(context,error))return action::Outcome::RejectedNoEffect;
-        const bool ordered=action::tick_commands::authority::active();
-        if(ordered){
-            if(host){error="Ordered Startingpoint must not adopt Host result state";return action::Outcome::RejectedNoEffect;}
-            if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
-        }else if(typed_action_runtime::controller_status().value("ordered",false)){
-            error="Ordered Startingpoint requires current consumed command scope";return action::Outcome::RejectedNoEffect;
-        }else if((context.role==action::Role::Client)!=(host!=nullptr)){error="startingpoint staff action role/authority differs";return action::Outcome::RejectedNoEffect;}
+        if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
         action::Evidence evidence;tutorial_replication::startingpoint::Row before;
-        if(!read_ledger(evidence.before,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error):tutorial_replication::read_startingpoint_row(context,binding,before,error)))return action::Outcome::RejectedNoEffect;
+        if(!read_ledger(evidence.before,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error))return action::Outcome::RejectedNoEffect;
         evidence.startingpoint_before=before;
-        if(host&&(host->before!=evidence.before||host->startingpoint_before!=evidence.startingpoint_before||!host->startingpoint_after)){
-            error="startingpoint native action differs from Host before receipt";return action::Outcome::RejectedNoEffect;}
         auto& receipt=commits_.emplace(request.action_uuid,CommitOperation{request,binding,evidence}).first->second;
-        receipt.ordered=ordered;
-        bool attempted=false,unknown=false;
-        const bool applied=ordered?
-            tutorial_replication::set_startingpoint_workers_ordered(context,binding,request,before,attempted,error):
-            tutorial_replication::set_startingpoint_workers(context,binding,before,request.desired_workers,attempted,error);
-        if(!applied)return attempted||unknown?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
+        receipt.ordered=true;
+        bool attempted=false;
+        if(!tutorial_replication::set_startingpoint_workers_ordered(context,binding,request,before,attempted,error))
+            return attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
         tutorial_replication::startingpoint::Row after;
-        if(!read_ledger(receipt.evidence.after,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error):tutorial_replication::read_startingpoint_row(context,binding,after,error)))return action::Outcome::Unknown;
+        if(!read_ledger(receipt.evidence.after,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error))return action::Outcome::Unknown;
         receipt.evidence.startingpoint_after=after;
         if(receipt.evidence.before!=receipt.evidence.after||
            !tutorial_replication::staff::rows(before,after,request.desired_workers,error)){
             if(error.empty())error="startingpoint native action result/ledger differs";return action::Outcome::Unknown;}
-        if(host&&(host->after!=receipt.evidence.after||host->startingpoint_after!=receipt.evidence.startingpoint_after)){
-            error="startingpoint Client native result differs from Host";return action::Outcome::Unknown;}
         receipt.confirmed=true;return action::Outcome::Confirmed;
     }
-    action::Outcome perform_commit(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& error){
+    action::Outcome perform_commit(const action::Binding& binding,const action::Request& request,std::string& error){
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(commits_.contains(request.action_uuid)){error="startingpoint action already attempted; no replay";return action::Outcome::Unknown;}
         if(commits_.size()>=action::history_limit){error="startingpoint retained action receipt limit reached";return action::Outcome::RejectedNoEffect;}
         action::Context context;if(!action::selected_session().current(context,error))return action::Outcome::RejectedNoEffect;
-        const bool ordered=action::tick_commands::authority::active();
-        if(ordered){
-            if(host){error="Ordered Startingpoint must not adopt Host result state";return action::Outcome::RejectedNoEffect;}
-            if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
-        }else if(typed_action_runtime::controller_status().value("ordered",false)){
-            error="Ordered Startingpoint requires current consumed command scope";return action::Outcome::RejectedNoEffect;
-        }else if((context.role==action::Role::Client)!=(host!=nullptr)){error="startingpoint action role/authority differs";return action::Outcome::RejectedNoEffect;}
+        if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
         action::Evidence evidence;tutorial_replication::startingpoint::Row before;
-        if(!read_ledger(evidence.before,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error):tutorial_replication::read_startingpoint_row(context,binding,before,error)))return action::Outcome::RejectedNoEffect;
+        if(!read_ledger(evidence.before,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error))return action::Outcome::RejectedNoEffect;
         evidence.startingpoint_before=before;
-        if(host&&(host->before!=evidence.before||host->startingpoint_before!=evidence.startingpoint_before||!host->startingpoint_after)){
-            error="startingpoint native action differs from Host before receipt";return action::Outcome::RejectedNoEffect;}
         auto& receipt=commits_.emplace(request.action_uuid,CommitOperation{request,binding,evidence}).first->second;
-        receipt.ordered=ordered;
-        bool attempted=false,unknown=false;
-        const bool applied=ordered?
-            tutorial_replication::commit_startingpoint_ordered(context,binding,request,before,attempted,error):host?
-            tutorial_replication::apply_startingpoint_commit(context,binding,before,*host->startingpoint_after,attempted,unknown,error):
-            tutorial_replication::commit_startingpoint(context,binding,before,attempted,error);
-        if(!applied)return attempted||unknown?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
+        receipt.ordered=true;
+        bool attempted=false;
+        if(!tutorial_replication::commit_startingpoint_ordered(context,binding,request,before,attempted,error))
+            return attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
         tutorial_replication::startingpoint::Row after;
-        if(!read_ledger(receipt.evidence.after,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error):tutorial_replication::read_startingpoint_row(context,binding,after,error)))return action::Outcome::Unknown;
+        if(!read_ledger(receipt.evidence.after,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error))return action::Outcome::Unknown;
         receipt.evidence.startingpoint_after=after;
         tutorial_replication::startingpoint::Plan operation;
         if(receipt.evidence.before!=receipt.evidence.after||
            !tutorial_replication::startingpoint::plan(before,after,operation,error)||operation!=tutorial_replication::startingpoint::Plan::Deploy){
             if(error.empty())error="startingpoint native action result/ledger differs";return action::Outcome::Unknown;}
-        if(host&&(host->after!=receipt.evidence.after||host->startingpoint_after!=receipt.evidence.startingpoint_after)){
-            error="startingpoint Client native result differs from Host";return action::Outcome::Unknown;}
         receipt.confirmed=true;return action::Outcome::Confirmed;
     }
-    action::Outcome perform_start(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& error){
+    action::Outcome perform_start(const action::Binding& binding,const action::Request& request,std::string& error){
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(commits_.contains(request.action_uuid)){error="startingpoint Start already attempted; no replay";return action::Outcome::Unknown;}
         if(commits_.size()>=action::history_limit){error="startingpoint retained action receipt limit reached";return action::Outcome::RejectedNoEffect;}
         action::Context context;if(!action::selected_session().current(context,error))return action::Outcome::RejectedNoEffect;
-        const bool ordered=action::tick_commands::authority::active();
-        if(ordered){
-            if(host){error="Ordered Startingpoint Start must not adopt Host result state";return action::Outcome::RejectedNoEffect;}
-            if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
-        }else if(typed_action_runtime::controller_status().value("ordered",false)){
-            error="Ordered Startingpoint Start requires current consumed command scope";return action::Outcome::RejectedNoEffect;
-        }else if((context.role==action::Role::Client)!=(host!=nullptr)){error="startingpoint Start role/authority differs";return action::Outcome::RejectedNoEffect;}
+        if(!action::tick_commands::authority::matches(context,binding,request,error))return action::Outcome::RejectedNoEffect;
         action::Evidence evidence;tutorial_replication::startingpoint::Row before;
-        if(!read_ledger(evidence.before,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error):tutorial_replication::read_startingpoint_row(context,binding,before,error)))return action::Outcome::RejectedNoEffect;
+        if(!read_ledger(evidence.before,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,before,error))return action::Outcome::RejectedNoEffect;
         evidence.startingpoint_before=before;
-        if(host&&(host->before!=evidence.before||host->startingpoint_before!=evidence.startingpoint_before||!host->startingpoint_after)){
-            error="startingpoint Start differs from exact Host BEFORE";return action::Outcome::RejectedNoEffect;}
         auto& receipt=commits_.emplace(request.action_uuid,CommitOperation{request,binding,evidence}).first->second;
-        receipt.ordered=ordered;
+        receipt.ordered=true;
         bool attempted=false,unknown=false;action::Ledger expected;tutorial_replication::startingpoint::Row target;
-        const bool applied=ordered?
-            tutorial_replication::start_startingpoint_ordered(context,binding,request,evidence.before,before,expected,target,attempted,unknown,error):host?
-            tutorial_replication::apply_startingpoint_start(context,binding,request.action_uuid,evidence.before,host->after,before,*host->startingpoint_after,attempted,unknown,error):
-            tutorial_replication::start_startingpoint(context,binding,evidence.before,before,expected,target,attempted,error);
-        if(!applied)return attempted||unknown?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
+        if(!tutorial_replication::start_startingpoint_ordered(context,binding,request,evidence.before,before,expected,target,attempted,unknown,error))
+            return attempted||unknown?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
         tutorial_replication::startingpoint::Row after;
-        if(!read_ledger(receipt.evidence.after,error)||!(ordered?tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error):tutorial_replication::read_startingpoint_row(context,binding,after,error)))return action::Outcome::Unknown;
+        if(!read_ledger(receipt.evidence.after,error)||!tutorial_replication::read_ordered_startingpoint_row(context,binding,request,after,error))return action::Outcome::Unknown;
         receipt.evidence.startingpoint_after=after;
         if(!tutorial_replication::start_intent::rows(before,after,error)||
            !tutorial_replication::start_intent::payment(evidence.before,receipt.evidence.after,error))return action::Outcome::Unknown;
-        if(host&&(host->after!=receipt.evidence.after||host->startingpoint_after!=receipt.evidence.startingpoint_after)){
-            error="startingpoint Start Client actual result differs from Host";return action::Outcome::Unknown;}
         receipt.confirmed=true;return action::Outcome::Confirmed;
     }
     bool observe_commit(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error){
@@ -323,10 +274,7 @@ class NativeEngine final:public action::Engine,public families::buildings::Servi
     }
     world_state::Table world_;
     uint32_t thread_=0;
-    live_host_state::Bridge* live_state_=nullptr;
-    live_host_state::NativePort* live_port_=nullptr;
-    std::optional<action::Message> live_result_;
-    // Receipts of the building families; declared after the table and live bridge it reads.
+    // Receipts of the building families; declared after the table they read.
     std::unique_ptr<families::buildings::Engine> buildings_=families::buildings::make(*this);
 public:
     json startingpoint_operations()const{
@@ -355,11 +303,11 @@ public:
         if(row!=world_.rows().end()){known=true;alive=row->second.state.alive;}
         error.clear();return true;
     }
-    action::Outcome perform_boss_placement(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
+    action::Outcome perform_boss_placement(const action::Binding& binding,const action::Request& request,std::string& error){
         uint64_t revision=0;
         if(!current(binding,request.snapshot_uuid,error)||!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)||revision<=world_.revision()){
             if(error.empty())error="Boss shared native revision must advance once";return action::Outcome::RejectedNoEffect;}
-        const auto result=ui_move_runtime::boss_placement::perform(binding,request,authority,error);
+        const auto result=ui_move_runtime::boss_placement::perform(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{},error)?action::Outcome::Confirmed:action::Outcome::Unknown;
     }
@@ -376,17 +324,13 @@ public:
                !world_state::bind_root_readback(world_.origin(),key,target,actual,row,error))return false;restored.push_back(std::move(row));}
         return world_.restore_native_buildings(world_.origin(),revision,request.action_uuid,restored,error);
     }
-    // families::buildings::Services: the world table, live bridge and Ledger the building engine reads.
+    // families::buildings::Services: the world table and Ledger the building engine reads.
     world_state::Table& table()override {return world_;}
-    live_host_state::Bridge* const& live_state()override {return live_state_;}
     bool read_ledger(action::Ledger& out,std::string& error)override {return typed_action_runtime::read_ledger(out,error);}
     families::buildings::Engine& buildings()override {return *buildings_;}
     // Remove keeps its action::Engine entry points; the building family runs it.
     action::Outcome execute_remove(const action::Binding& binding,const action::Request& request,std::string& error)override {
-        return buildings_->perform(binding,request,nullptr,error);
-    }
-    action::Outcome apply_remove(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error)override {
-        return buildings_->perform(binding,request,&host,error);
+        return buildings_->perform(binding,request,error);
     }
     bool observe_remove(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error)override {
         return buildings_->observe(binding,request,out,error);
@@ -452,190 +396,85 @@ public:
         return current(binding,{},error)&&read_ledger(out,error);
     }
     // Undo/Redo of the families that still run here; families::native() routes every other record key.
-    action::Outcome perform_history(const action::Binding& binding,const action::Request& request,
-                                    const action::Evidence* authority,std::string& error) {
+    action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error) {
         if(!scope(request,error))return action::Outcome::RejectedNoEffect;
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
-        if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,authority,error);
-        if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,authority,error);
-        if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,authority,error);
+        if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,error);
+        if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,error);
+        if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,error);
         if(request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding) {
             error="building history direction invalid";return action::Outcome::RejectedNoEffect;
         }
-        if(request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_cells::perform_history(binding,request,authority,error);
-        if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,authority,error);
-        if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,authority,error);
-        if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,authority,error);
-        if(action::network_history(request))return network_history_runtime::perform(binding,request,authority,error);
-        if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,authority,error);
+        if(request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_cells::perform_history(binding,request,error);
+        if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,error);
+        if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,error);
+        if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,error);
+        if(action::network_history(request))return network_history_runtime::perform(binding,request,error);
+        if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,error);
         error="Undo/Redo record key has no family runtime";return action::Outcome::RejectedNoEffect;
     }
     action::Outcome execute_action_native(const action::Binding& binding,const action::Request& request,std::string& error) {
-        if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,nullptr,error);
-        if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,nullptr,error);
+        if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,error);
+        if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,error);
         if(request.action==action::Action::TutorialAcknowledge)return tutorial_replication::perform_ordered_tutorial(binding,request,error);
-        if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,nullptr,error);
-        if(research_action(request.action))return perform_research(binding,request,nullptr,error);
-        if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonPalette)return npc_probe::monster_action_runtime::dungeon_palette::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::DungeonInput)return npc_probe::monster_action_runtime::dungeon_input::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonAtmosphere)return npc_probe::monster_action_runtime::dungeon_sound::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::ConfigureDungeonInstances)return npc_probe::monster_action_runtime::dungeon_config::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterCostume)return npc_probe::monster_action_runtime::costume_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterAbility)return npc_probe::monster_action_runtime::ability_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditAbilityMembership)return npc_probe::monster_action_runtime::ability_membership::perform(binding,request,nullptr,error);
-        if((request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed))return npc_probe::monster_action_runtime::character_rename::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterMembership)return npc_probe::monster_action_runtime::character_membership::perform(binding,request,nullptr,error);
-        if((request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest))return npc_probe::monster_action_runtime::quest_list::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,nullptr,error);
-        if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,nullptr,error);
-        if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,nullptr,error);
-        if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,nullptr,error);
-        if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,nullptr,error);
+        if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,error);
+        if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,error);
+        if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,error);
+        if(research_action(request.action))return perform_research(binding,request,error);
+        if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,error);
+        if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,error);
+        if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonPalette)return npc_probe::monster_action_runtime::dungeon_palette::perform(binding,request,error);
+        if(request.action==action::Action::DungeonInput)return npc_probe::monster_action_runtime::dungeon_input::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonAtmosphere)return npc_probe::monster_action_runtime::dungeon_sound::perform(binding,request,error);
+        if(request.action==action::Action::ConfigureDungeonInstances)return npc_probe::monster_action_runtime::dungeon_config::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterCostume)return npc_probe::monster_action_runtime::costume_edit::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterAbility)return npc_probe::monster_action_runtime::ability_edit::perform(binding,request,error);
+        if(request.action==action::Action::EditAbilityMembership)return npc_probe::monster_action_runtime::ability_membership::perform(binding,request,error);
+        if((request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed))return npc_probe::monster_action_runtime::character_rename::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterMembership)return npc_probe::monster_action_runtime::character_membership::perform(binding,request,error);
+        if((request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest))return npc_probe::monster_action_runtime::quest_list::perform(binding,request,error);
+        if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::perform(binding,request,error);
+        if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,error);
+        if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,error);
+        if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,error);
+        if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,error);
+        if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,error);
+        if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,error);
         if(request.action==action::Action::PlaceNPC||request.action==action::Action::RemoveNPC||
            request.action==action::Action::MoveNPC||request.action==action::Action::EditNpcProperty)
-            return npc_probe::action_runtime::perform(binding,request,nullptr,error);
+            return npc_probe::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::HireDeveloper||request.action==action::Action::FireDeveloper)
-            return developer_staff::action_runtime::perform(binding,request,nullptr,error);
+            return developer_staff::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
-            return perform_history(binding,request,nullptr,error);
-        if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,nullptr,error);
-        if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,nullptr,error);
+            return perform_history(binding,request,error);
+        if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,error);
+        if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,error);
+        if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,error);
+        if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,error);
+        if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,error);
+        if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,error);
+        if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,error);
+        if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,error);
+        if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,error);
+        if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,error);
         return action::Engine::execute_action(binding,request,error);
     }
-    action::Outcome apply_action_native(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error) {
-        if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,&host,error);
-        if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,&host,error);
-        if(research_action(request.action))return perform_research(binding,request,&host,error);
-        if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetDungeonPalette)return npc_probe::monster_action_runtime::dungeon_palette::perform(binding,request,&host,error);
-        if(request.action==action::Action::DungeonInput)return npc_probe::monster_action_runtime::dungeon_input::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetDungeonAtmosphere)return npc_probe::monster_action_runtime::dungeon_sound::perform(binding,request,&host,error);
-        if(request.action==action::Action::ConfigureDungeonInstances)return npc_probe::monster_action_runtime::dungeon_config::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditCharacterCostume)return npc_probe::monster_action_runtime::costume_edit::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditCharacterAbility)return npc_probe::monster_action_runtime::ability_edit::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditAbilityMembership)return npc_probe::monster_action_runtime::ability_membership::perform(binding,request,&host,error);
-        if((request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed))return npc_probe::monster_action_runtime::character_rename::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditCharacterMembership)return npc_probe::monster_action_runtime::character_membership::perform(binding,request,&host,error);
-        if((request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest))return npc_probe::monster_action_runtime::quest_list::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::perform(binding,request,&host,error);
-        if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,&host,error);
-        if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,&host,error);
-        if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,&host,error);
-        if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,&host,error);
-        if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,&host,error);
-        if(request.action==action::Action::PlaceNPC||request.action==action::Action::RemoveNPC||
-           request.action==action::Action::MoveNPC||request.action==action::Action::EditNpcProperty)
-            return npc_probe::action_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::HireDeveloper||request.action==action::Action::FireDeveloper)
-            return developer_staff::action_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
-            return perform_history(binding,request,&host,error);
-        if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,&host,error);
-        if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,&host,error);
-        if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,&host,error);
-        if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,&host,error);
-        if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,&host,error);
-        return action::Engine::apply_action(binding,request,host,error);
-    }
-    void bind_live_state(live_host_state::Bridge& state,live_host_state::NativePort& port) {live_state_=&state;live_port_=&port;}
+    // Every peer executes each ordered command itself; native execution exists only inside the consumed command.
     action::Outcome execute_action(const action::Binding& binding,const action::Request& request,std::string& error)override {
-        if(action::tick_commands::authority::active()) {
-            if(!action::tick_commands::authority::matches(binding,request,error))return action::Outcome::RejectedNoEffect;
-            if(live_state_||live_port_||live_result_){error="Ordered native execution requires inactive authoritative state-copy bridge";return action::Outcome::RejectedNoEffect;}
-            // The family register decides ordered admission; a family whose admission reads its retained state admits
-            // through its runtime.
-            const auto* family=families::find(request);
-            const auto* runtime_family=families::native(request);
-            const bool admitted=runtime_family&&runtime_family->admit?runtime_family->admit(*this,binding,request,error):families::ordered(request);
-            if(!admitted){
-                if(error.empty())error=std::string("Ordered ")+(family?std::string(family->name):std::string("unknown"))+" family does not admit this request";
-                return action::Outcome::RejectedNoEffect;
-            }
-            return execute_action_native(binding,request,error);
-        }
-        if(live_state_&&live_host_state::economic_fence().locked()){error=live_host_state::economic_fence().cause();return action::Outcome::RejectedNoEffect;}
-        action::Context bug_context;if(live_state_&&(!action::selected_session().current(bug_context,error)||!bug_authority::begin_action(bug_context,binding,request.action_uuid,error)))return action::Outcome::RejectedNoEffect;
-        if(live_state_&&!interventions::actors::live::begin_ordered(bug_context,binding,request.action_uuid,error)){
-            const auto original=error;std::string teardown;if(!bug_authority::end_action(false,teardown))error=teardown+" original="+original;return action::Outcome::RejectedNoEffect;
-        }
-        if(live_state_&&!dungeon_instance_native::begin_action(request.action_uuid,error)){
-            const auto original=error;std::string cleanup;
-            if(!interventions::actors::live::end_ordered(false,cleanup))error=cleanup+" original="+original;
-            std::string bug_cleanup;if(!bug_authority::end_action(false,bug_cleanup))error=bug_cleanup+" original="+error;
+        if(!action::tick_commands::authority::active()){error="Native action execution requires the current ordered command";return action::Outcome::RejectedNoEffect;}
+        if(!action::tick_commands::authority::matches(binding,request,error))return action::Outcome::RejectedNoEffect;
+        // The family register decides ordered admission; a family whose admission reads its retained state admits
+        // through its runtime.
+        const auto* family=families::find(request);
+        const auto* runtime_family=families::native(request);
+        const bool admitted=runtime_family&&runtime_family->admit?runtime_family->admit(*this,binding,request,error):families::ordered(request);
+        if(!admitted){
+            if(error.empty())error=std::string("Ordered ")+(family?std::string(family->name):std::string("unknown"))+" family does not admit this request";
             return action::Outcome::RejectedNoEffect;
         }
-        action::Outcome outcome=action::Outcome::Unknown;
-        try{outcome=execute_action_native(binding,request,error);}
-        catch(const std::exception& e){error=std::string("Original ordered action: ")+e.what();}
-        catch(...){error="Original ordered action nonstandard exception";}
-        if(live_state_){std::string instance_error;if(!dungeon_instance_native::end_action(request.action_uuid,outcome==action::Outcome::Confirmed,instance_error)){error=instance_error+" original="+error;outcome=action::Outcome::Unknown;}}
-        if(live_state_){std::string actor_error;if(!interventions::actors::live::end_ordered(outcome==action::Outcome::Confirmed,actor_error)){error=actor_error+" original="+error;outcome=action::Outcome::Unknown;}}
-        if(live_state_){std::string bug_error;if(!bug_authority::end_action(outcome==action::Outcome::Confirmed,bug_error)){error=bug_error+" original="+error;return action::Outcome::Unknown;}}
-        if(live_state_&&live_host_state::economic_fence().locked()){error=live_host_state::economic_fence().cause();return action::Outcome::Unknown;}return outcome;
-    }
-    bool receive_authority_state(uint64_t sender,const uint8_t* bytes,size_t size,bool& handled,std::string& error)override {
-        handled=false;if(!live_state_)return true;return live_state_->route_receive(sender,bytes,size,handled,error);
-    }
-    bool capture_host_authority_before(const action::Binding&,const action::Request& r,const action::Ledger& before,uint64_t previous,std::string& error)override {
-        if(!live_state_)return true;return live_state_->capture_before(r,before,previous,error);
-    }
-    bool publish_host_authority_before(const action::Message& m,std::string& error)override {
-        if(!live_state_)return true;return live_state_->publish_before(m,error);
-    }
-    action::AuthorityReadiness client_authority_before_ready(const action::Message& m,uint64_t previous,std::string& error)override {
-        if(!live_state_)return action::AuthorityReadiness::Ready;return live_state_->before_ready(1,m,previous,error);
-    }
-    bool apply_client_authority_before(const action::Binding&,const action::Message& m,uint64_t previous,std::string& error)override {
-        if(!live_state_)return true;if(!live_state_->before_result(1,m,previous,error))return false;live_result_=m;return true;
-    }
-    action::Outcome apply_action(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error)override {
-        if(!live_state_)return apply_action_native(binding,request,host,error);
-        if(!live_result_||live_result_->request!=request||live_result_->evidence!=host||!live_port_) {error="live native action lacks exact validated HostResult";return action::Outcome::RejectedNoEffect;}
-        live_host_state::Pin pin;auto& fence=live_host_state::economic_fence();
-        if(!live_port_->read(pin,error)||!fence.begin_action(*live_result_,pin,error))return action::Outcome::RejectedNoEffect;
-        const auto authority=*live_result_;live_result_.reset();action::Outcome outcome=action::Outcome::Unknown;
-        action::Context bug_context;bool bug_scope=false,actor_scope=false,instance_scope=false;
-        if(action::selected_session().current(bug_context,error))bug_scope=bug_authority::begin_action(bug_context,binding,request.action_uuid,error);
-        if(bug_scope)actor_scope=interventions::actors::live::begin_ordered(bug_context,binding,request.action_uuid,error);
-        if(actor_scope)instance_scope=dungeon_instance_native::begin_action(request.action_uuid,error);
-        try {if(bug_scope&&actor_scope&&instance_scope)outcome=apply_action_native(binding,request,host,error);}
-        catch(const std::exception& failure){error="live native action original exception: "+std::string(failure.what());}
-        catch(...){error="live native action original nonstandard exception";}
-        if(instance_scope){std::string instance_error;if(!dungeon_instance_native::end_action(request.action_uuid,outcome==action::Outcome::Confirmed,instance_error)){error=instance_error+" original="+error;outcome=action::Outcome::Unknown;}}
-        if(actor_scope){std::string actor_error;if(!interventions::actors::live::end_ordered(outcome==action::Outcome::Confirmed,actor_error)){error=actor_error+" original="+error;outcome=action::Outcome::Unknown;}}
-        if(bug_scope){std::string bug_error;if(!bug_authority::end_action(outcome==action::Outcome::Confirmed,bug_error)){error=bug_error+" original="+error;outcome=action::Outcome::Unknown;}}
-        const auto original=error;std::string readback;
-        if(!fence.end_action(readback)){error="live native cash scope: "+readback+" original="+original;return action::Outcome::Unknown;}
-        if(outcome==action::Outcome::Confirmed&&!live_state_->after_action(authority,readback)){error="live actual Day after-action receipt: "+readback+" original="+original;return action::Outcome::Unknown;}
-        error=original;return outcome;
+        return execute_action_native(binding,request,error);
     }
     bool observe_action(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error)override {
         return observe_action_base(binding,request,out,error);
@@ -859,31 +698,18 @@ struct Runtime {
     action::Session& session;
     action::Transport& transport;
     action::Controller controller;
-    uint32_t thread=GetCurrentThreadId();bool attempted=false,live_attempted=false,lobby_retiring=false;
+    uint32_t thread=GetCurrentThreadId();bool attempted=false,lobby_retiring=false;
     // Set once the ordered session has failed for good; its Leave then abandons instead of draining.
     bool terminal=false;
     bool can_leave()const{return terminal?controller.can_abandon_lobby():controller.can_retire_lobby();}
     std::optional<uint64_t> recovery_retirement_tick;
-    std::unique_ptr<live_host_state::NativePort> live_port;
-    std::unique_ptr<live_host_state::PartyPort> parties;
-    std::unique_ptr<scenario_vip_authority::FrameAdapter> vip_presentation;
-    std::unique_ptr<families::management::LivePort> management;
-    std::unique_ptr<release_runtime::LivePort> release;
-    std::unique_ptr<marketing_authority::NativePort> marketing;
-    std::unique_ptr<live_host_state::Bridge> live_state;
-    std::unique_ptr<live_host_state::day::economy::NativePort> economy_port;
-    std::unique_ptr<live_host_state::day::economy::Coupling> economy_state;
-    std::unique_ptr<live_host_state::day::NativePort> day_port;
-    std::unique_ptr<live_host_state::day::Sync> day_state;
-    std::string live_error,live_publication_wait;
-    bool live_failure_terminal=false;
+    // First failure cause of a Client visual or time owner; it locks the economic fence once.
+    std::string live_error;
     bool bug_context_inactive_logged=false,bug_context_active_logged=false;
     toon_weapon_visual::Receipt weapon_receipt;
     uintptr_t weapon_toon=0;
     toon_weapon_visual::Receipt weapon_hook_receipt;
     uintptr_t weapon_hook_toon=0;
-    std::optional<action::Context> weapon_bootstrap_context;
-    action::Binding weapon_bootstrap_binding;
     toon_time_fence::Receipt toon_time_receipt,toon_time_discarded;
     uintptr_t toon_time_receiver=0,toon_time_discarded_receiver=0;
     uint64_t toon_time_confirmed=0;
@@ -905,7 +731,6 @@ std::atomic<Runtime*> published_runtime{nullptr};
 #include "toon_weapon_visual/animation_probe_runtime.inc"
 #include "toon_time_fence/runtime.inc"
 #include "scenario_vip_authority/runtime.inc"
-#include "scenario_vip_authority/alert_runtime.inc"
 namespace {
 bool vip_initialized=false,vip_initialize_attempted=false;
 std::string vip_initialize_error;
@@ -934,34 +759,22 @@ bool enable_action_features(std::string& error){
     if(!weapon_initialize(error))return false;
     if(!toon_time_initialize(error))return false;
     if(!vip_initialize(error))return false;
-    if(!vip_alert_initialize(error))return false;
     if(!release_runtime::enable(error)||!general_project_runtime::enable(error)||!logo_runtime::enable(error)||!families::enable(error)||!npc_probe::action_runtime::enable(error)||!developer_staff::action_runtime::enable(error)||!npc_probe::zone_action_runtime::enable(error)||!npc_probe::zone_edit_runtime::enable(error)||!npc_probe::monster_action_runtime::enable(error)||!npc_probe::monster_action_runtime::quest_authoring::enable(error)||!npc_probe::monster_action_runtime::quest_list::enable(error)||!npc_probe::monster_action_runtime::character_membership::enable(error)||!npc_probe::monster_action_runtime::character_rename::enable(error)||!npc_probe::monster_action_runtime::ability_membership::enable(error)||!npc_probe::monster_action_runtime::ability_edit::enable(error)||!npc_probe::monster_action_runtime::costume_edit::enable(error)||!npc_probe::monster_action_runtime::dungeon_config::enable(error)||!npc_probe::monster_action_runtime::dungeon_sound::enable(error)||!npc_probe::monster_action_runtime::dungeon_gizmo::enable(error)||!npc_probe::monster_action_runtime::dungeon_palette::enable(error)||!npc_probe::monster_action_runtime::dungeon_input::enable(error)||!npc_probe::monster_action_runtime::dungeon_light::enable(error)||!npc_probe::monster_action_runtime::building_status::enable(error)||!bug_authority::manual_action::enable(error))return false;
     return true;
     };
     return startup_timing::run("feature_family_enable",error,enable_features);
 }
 }
-bool start(std::string& error) {
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime){runtime=new Runtime;published_runtime.store(runtime,std::memory_order_release);}
-    if(runtime->thread!=GetCurrentThreadId()){error="typed action start requires bound Mainthread";return false;}
-    if(runtime->lobby_retiring){error="typed lobby owner is retiring; no start";return false;}
-    if(runtime->ordered_steps){error="ordered mode selected; legacy start is unavailable";return false;}
-    if(runtime->attempted){error="typed action start already attempted; no restart";return false;}
-    runtime->attempted=true;
-    if(!enable_action_features(error))return false;
-    return startup_timing::run("controller_start",error,[&]{return runtime->controller.start(GetTickCount64(),error);});
-}
 bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action::Context& context,
     uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,action::tick_commands::OrderedRuntime::Maintain maintain,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime){runtime=new Runtime;published_runtime.store(runtime,std::memory_order_release);}
-    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||runtime->live_attempted||
-       runtime->live_state||runtime->live_port||runtime->ordered_steps||!proof||!maintain){error="Ordered binding requires unused Runtime and held transport maintenance";return false;}
+    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
+       runtime->ordered_steps||!proof||!maintain){error="Ordered binding requires unused Runtime and held transport maintenance";return false;}
     runtime->ordered_steps=std::make_unique<action::tick_commands::OrderedRuntime>(runtime->session,runtime->engine,runtime->controller,
         []{return GetTickCount64();},[]{return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());},
         &run_original_go,[runtime,maintain=std::move(maintain)](std::string& cause){
-            if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){cause="Ordered held service conflicts with Runtime ownership";return false;}
+            if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){cause="Ordered held service conflicts with Runtime ownership";return false;}
             MT2FW_MT2_StepReceipt before{};before.size=sizeof(before);
             if(!runtime->ordered_steps->read(before,cause))return false;
             if(runtime->ordered_steps->ordinary_save_pending()||runtime->ordered_steps->snapshot_active()||before.phase==MT2FW_MT2_STEP_FAILED)mt2mp::ordered_snapshot_diagnostics();
@@ -1020,8 +833,7 @@ bool start_ordered(const action::tick_commands::Config& config,const shared_time
     const MT2FW_MT2_StepActivation& activation,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
-       runtime->live_attempted||runtime->live_state||runtime->live_port||!runtime->ordered_steps||
-       !runtime->ordered_steps->lease()||!runtime->ordered_steps->failure().empty()){
+       !runtime->ordered_steps||!runtime->ordered_steps->lease()||!runtime->ordered_steps->failure().empty()){
         error="Ordered start requires an armed Framework driver and inactive legacy ownership";return false;}
     runtime->attempted=true;time_runtime::Native clock;
     if(!time_runtime::production_backend(clock_config,clock,error)||!enable_action_features(error)||
@@ -1051,7 +863,7 @@ bool recovery_retirement_ready(const MT2FW_MT2_RecoveryReceipt& receipt,std::str
 bool recovery_idle(const MT2FW_MT2_RecoveryReceipt& receipt,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->ordered_steps||
-       !runtime->ordered_steps->failure().empty()||runtime->live_state||runtime->live_port||
+       !runtime->ordered_steps->failure().empty()||
        runtime->ordered_steps->snapshot_active()||runtime->ordered_steps->ordinary_save_pending()){
         error="Recovery retirement retains pending, unknown or conflicting native work";
         if(!runtime){error+=" runtime_present=0";return false;}
@@ -1059,7 +871,6 @@ bool recovery_idle(const MT2FW_MT2_RecoveryReceipt& receipt,std::string& error){
         const auto* steps=runtime->ordered_steps.get();
         error+=" guards="+nlohmann::json{{"owner_thread",true},{"lobby_retiring",runtime->lobby_retiring},
             {"ordered_steps",steps!=nullptr},{"ordered_failure",steps?steps->failure():std::string{}},
-            {"legacy_live_state",bool(runtime->live_state)},{"legacy_live_port",bool(runtime->live_port)},
             {"snapshot_active",steps&&steps->snapshot_active()},{"ordinary_save_pending",steps&&steps->ordinary_save_pending()},
             {"controller_can_retire",runtime->controller.can_retire_lobby()},
             {"controller",nlohmann::json::parse(runtime->controller.retirement_diagnostic())}}.dump();
@@ -1136,7 +947,7 @@ bool read_ordered_retirement(OrderedRetirementState& out,std::string& error){
     if(!runtime){error.clear();return true;}
     if(runtime->thread!=GetCurrentThreadId()){error="Ordered retirement read requires Runtime owner thread";return false;}
     if(!runtime->ordered_steps){
-        if(runtime->attempted||runtime->live_attempted||runtime->live_state||runtime->live_port){error="Ordered retirement conflicts with legacy Runtime owner";return false;}
+        if(runtime->attempted){error="Ordered retirement conflicts with legacy Runtime owner";return false;}
         error.clear();return true;
     }
     out.present=true;out.failure=runtime->ordered_steps->failure();
@@ -1181,7 +992,7 @@ bool ordered_snapshot_active(){auto* runtime=published_runtime.load(std::memory_
 bool ordered_admission_ready(){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     return runtime&&runtime->thread==GetCurrentThreadId()&&runtime->ordered_steps&&
-        !runtime->lobby_retiring&&!runtime->live_failure_terminal&&runtime->ordered_steps->admission_ready();
+        !runtime->lobby_retiring&&runtime->ordered_steps->admission_ready();
 }
 nlohmann::json ordered_snapshot_status(){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -1215,7 +1026,7 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
         const auto& state=runtime->controller.status_view();
         out.context=runtime->controller.bound_context();out.binding=runtime->controller.bound_binding();
         out.ordered=runtime->controller.ordered_mode();out.started=state.started;out.locked=state.locked;
-        out.retiring=runtime->lobby_retiring;out.state_copy=bool(runtime->live_state)||bool(runtime->live_port);
+        out.retiring=runtime->lobby_retiring;
         return true;
     };
     const auto camera_scoped_next=[&](std::string& cause){
@@ -1258,7 +1069,7 @@ bool ordered_time_current(ordered_time_input::Current& out,std::string& error){
     if(!runtime){error.clear();return true;}
     out.ordered=runtime->controller.ordered_mode();
     if(!out.ordered){error.clear();return true;}
-    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){error="Ordered time requires current Mainthread and inactive state-copy ownership";return false;}
+    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){error="Ordered time requires current Mainthread";return false;}
     const auto status=runtime->controller.status();
     if(!status.started||status.locked){error="Ordered time requires started unlocked Controller: "+status.cause;return false;}
     if(!runtime->session.current(out.context,error)||out.context!=runtime->controller.bound_context()){
@@ -1298,79 +1109,6 @@ void tick_ordered_time_input(){
     if(!runtime->time_input.flush(&ordered_time_current,&submit_ordered_time,error))LOG_ERROR("[OrderedTime] {}",error);
 }
 
-bool enable_live_state(std::string& error) {
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->ordered_steps||!runtime->controller.status().started||runtime->controller.status().locked||runtime->controller.status().pending||runtime->live_attempted) {error="live state requires idle actual bound Controller; no restart";return false;}
-    runtime->live_attempted=true;action::Context context;
-    startup_timing::Phase measured("live_state_setup",error);
-    struct KeepFailure {Runtime& runtime;std::string& cause;~KeepFailure(){if(!cause.empty())runtime.live_error=cause;}} keep{*runtime,error};
-    if(!runtime->session.current(context,error))return false;if(context!=runtime->controller.bound_context()){error="live actual Session differs from Controller";return false;}
-    const auto binding=runtime->controller.bound_binding();const auto epoch=net::current_world_epoch();uint64_t time=0;
-    if(!epoch){error="live actual common Sidecar epoch absent";return false;}if(!live_host_state::read_time_authority(context,time,error))return false;
-    auto& fence=live_host_state::economic_fence();
-    if(!fence.arm(context,binding,[](const char* level,const std::string& cause){if(std::string_view(level)=="error")LOG_ERROR("[LiveState] {}",cause);else LOG_WARN("[LiveState] {}",cause);},error))return false;
-    if(context.role==action::Role::Client){
-        if(!runtime->engine.current(binding,context.snapshot_uuid,error))return false;
-        bool movement_attempted=false;
-        if(!startup_timing::run("loaded_client_movement",error,[&]{return developer_staff::construction::settle_loaded_client(context,binding,movement_attempted,error);}))return false;
-    }
-    runtime->live_port=std::make_unique<live_host_state::NativePort>(context,binding,&fence);
-    auto live_state=std::make_unique<live_host_state::Bridge>(context,binding,epoch,*runtime->live_port,runtime->transport,[context](uint64_t& revision,std::string& cause){return live_host_state::read_time_authority(context,revision,cause);});
-    runtime->day_port=std::make_unique<live_host_state::day::NativePort>(context,binding,fence);runtime->day_state=std::make_unique<live_host_state::day::Sync>(*runtime->day_port,*runtime->live_port,context,binding);if(!startup_timing::run("day_bootstrap",error,[&]{return runtime->day_state->bootstrap(error);}))return false;live_state->bind_day(*runtime->day_state);runtime->economy_port=std::make_unique<live_host_state::day::economy::NativePort>(*runtime->day_port,fence,live_host_state::day::Target{});runtime->economy_state=std::make_unique<live_host_state::day::economy::Coupling>(*runtime->day_state,*runtime->economy_port);live_state->bind_economy(*runtime->economy_state);
-    runtime->parties=party_frame::make_native(*runtime->live_port);
-    if(!startup_timing::run("party_bind",error,[&]{return live_state->bind_parties(*runtime->parties,error);}))return false;
-    runtime->vip_presentation=std::make_unique<scenario_vip_authority::FrameAdapter>(&vip_alert_authorize);
-    if(!startup_timing::run("vip_bind",error,[&]{return live_state->bind_vip(*runtime->vip_presentation,error);}))return false;
-    runtime->release=std::make_unique<release_runtime::LivePort>();
-    if(!startup_timing::run("release_bind",error,[&]{return live_state->bind_release(*runtime->release,error);}))return false;
-    runtime->management=std::make_unique<families::management::LivePort>();
-    if(!startup_timing::run("management_bind",error,[&]{return live_state->bind_management(*runtime->management,error);}))return false;
-    runtime->marketing=std::make_unique<marketing_authority::NativePort>();
-    if(!startup_timing::run("marketing_bind",error,[&]{return live_state->bind_marketing(*runtime->marketing,error);}))return false;
-    if(!startup_timing::run("monster_bind",error,[&]{return live_state->bind_monsters(npc_probe::monster_action_runtime::live_port(),error);}))return false;
-    runtime->live_state=std::move(live_state);
-    if(context.role==action::Role::Host)live_host_state::day::bind_host_journal(runtime->day_state.get());runtime->engine.bind_live_state(*runtime->live_state,*runtime->live_port);return measured.complete(true);
-}
-bool read_character_membership_actors(const action::Binding& binding,const action::Request& request,json& economy,json& monsters,std::string& error){
-    economy=monsters=nullptr;auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->economy_state||!runtime->live_state||!runtime->live_state->last()){
-        error="Character membership current actor read requires active bound native providers and Frame lineage";return false;}
-    const auto controller=runtime->controller.status();action::Context context;
-    if(!controller.started||controller.locked||!controller.pending||controller.action_uuid!=request.action_uuid||(request.action!=action::Action::EditCharacterMembership&&request.action!=action::Action::EditAbilityMembership)){
-        error="Character/Ability actor read requires its exact pending authoring action";return false;}
-    if(!runtime->session.current(context,error))return false;
-    if(context!=runtime->controller.bound_context()||binding!=runtime->controller.bound_binding()||context.snapshot_uuid!=request.snapshot_uuid){
-        error="Character membership current actor Session/Binding/snapshot differs";return false;}
-    if(!runtime->engine.current(binding,request.snapshot_uuid,error))return false;
-    live_host_state::day::economy::State actual;std::vector<uint8_t> bytes;
-    if(!runtime->economy_state->read_current(*runtime->live_state->last(),actual,error)||!live_host_state::day::economy::encode(actual,bytes,error))return false;
-    live_host_state::monsters::State current;
-    if(!npc_probe::monster_action_runtime::live_port().read_current(context,binding,net::current_world_epoch(),current,error))return false;
-    try{economy=json::parse(bytes);monsters=live_host_state::monsters::encode(current);}
-    catch(const std::exception& exception){error=std::string("Character membership actual actor serialization: ")+exception.what();return false;}
-    return runtime->engine.current(binding,request.snapshot_uuid,error);
-}
-bool read_intervention_live(const action::Context& expected,const action::Binding& binding,json& economy,json& monsters,json& marketing,std::string& error){
-    economy=monsters=marketing=nullptr;auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->economy_state||!runtime->marketing||!runtime->live_state||!runtime->live_state->last()){
-        error="Intervention current values require bound native providers and actual Frame lineage";return false;}
-    const auto controller=runtime->controller.status();action::Context context;
-    if(!controller.started||controller.locked){error="Intervention current values require a started unlocked Controller";return false;}
-    if(!runtime->session.current(context,error))return false;
-    if(context!=expected||context!=runtime->controller.bound_context()||binding!=runtime->controller.bound_binding()){
-        error="Intervention current Session/Controller Binding differs";return false;}
-    if(!runtime->engine.current(binding,context.snapshot_uuid,error))return false;
-    live_host_state::day::economy::State actual;std::vector<uint8_t> bytes;
-    if(!runtime->economy_state->read_current(*runtime->live_state->last(),actual,error)||!live_host_state::day::economy::encode(actual,bytes,error))return false;
-    live_host_state::monsters::State current;
-    if(!npc_probe::monster_action_runtime::live_port().read_current(context,binding,net::current_world_epoch(),current,error))return false;
-    marketing_authority::State current_marketing;
-    if(!runtime->marketing->read_current(context,binding,*runtime->live_state->last(),current_marketing,error))return false;
-    try{economy=json::parse(bytes);monsters=live_host_state::monsters::encode(current);marketing=current_marketing.values;}
-    catch(const std::exception& exception){error=std::string("Intervention actual actor serialization: ")+exception.what();return false;}
-    return runtime->engine.current(binding,context.snapshot_uuid,error);
-}
-bool live_state_active() {auto* runtime=published_runtime.load(std::memory_order_acquire);return runtime&&runtime->live_state!=nullptr;}
 bool construction_jobs(const action::Context& expected,const action::Binding& binding,
                        std::vector<developer_staff::construction::LocalJob>& out,std::string& error){
     out.clear();auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -1454,41 +1192,12 @@ bool network_binding_with_mode(const std::string& snapshot,action::Binding& out,
     const auto state=runtime->controller.status();
     if(!state.started||state.locked||state.pending||runtime->lobby_retiring){error="network admission requires idle unlocked Controller";return false;}
     if(!read_binding(snapshot,out,error))return false;
-    if(ordered&&runtime->controller.ordered_mode()){
-        if(runtime->live_state||runtime->live_port){error="Ordered input requires inactive state-copy bridge";return false;}
-        *ordered=true;
-    }
+    if(ordered&&runtime->controller.ordered_mode())*ordered=true;
     return true;
-}
-bool observe_startingpoint_submission(const action::Context& expected_context,const action::Binding& expected_binding,
-                                     const std::string& id,std::string& error){
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()){error="startingpoint submission observation requires bound Controller Mainthread";return false;}
-    const auto state=runtime->controller.status();
-    if(!state.started||state.locked||!state.pending||runtime->lobby_retiring||state.outcome!=action::Outcome::Pending||
-       id.empty()||state.action_uuid!=id||!state.cause.empty()){
-        error="startingpoint submission observation requires exact pending unlocked action: "+state.cause;return false;}
-    if(!runtime->live_state){error="startingpoint submission observation live authority unavailable";return false;}
-    const auto receipt=runtime->live_state->receipt();const auto& fence=live_host_state::economic_fence();
-    if(runtime->live_state->locked()||receipt.unknown||fence.locked()||!runtime->live_error.empty()){
-        error="startingpoint submission observation live authority locked/Unknown: "+runtime->live_error+
-            " receipt="+receipt.cause+" fence="+fence.cause();return false;}
-    action::Context actual;if(!runtime->session.current(actual,error))return false;
-    if(expected_context.role!=action::Role::Client||actual!=expected_context||actual!=runtime->controller.bound_context()||
-       expected_binding!=runtime->controller.bound_binding()){
-        error="startingpoint submission observation immutable Controller Context/binding differs";return false;}
-    return runtime->engine.current(expected_binding,expected_context.snapshot_uuid,error);
-}
-bool live_state_available(std::string& error) {
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||!runtime->controller.status().started||runtime->controller.status().locked||runtime->controller.status().pending||runtime->live_attempted){error="live state actual Controller unavailable/pending/attempted";return false;}
-    action::Context context;if(!runtime->session.current(context,error))return false;if(context!=runtime->controller.bound_context()){error="live actual Session differs from Controller";return false;}
-    uint64_t time=0;if(!live_host_state::read_time_authority(context,time,error)||!live_host_state::economic_fence().can_arm(error))return false;
-    live_host_state::NativePort reader(context,runtime->controller.bound_binding(),nullptr);live_host_state::Pin actual;return reader.read(actual,error);
 }
 bool tick_ordered_ui_capture(std::string& error,bool held_service){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){error="Ordered UI capture requires held current Runtime without state-copy ownership";return false;}
+    if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){error="Ordered UI capture requires held current Runtime";return false;}
     bool inside=false;if(!original_go_admission(inside,error))return false;
     if(inside){error="Ordered UI capture flush cannot run inside original Go";return false;}
     std::vector<void(*)()> pumps{(held_service?tutorial_replication::tick_ordered_tutorial_held:tutorial_replication::tick_ordered_tutorial),ui_move_runtime::tick};
@@ -1525,42 +1234,6 @@ void tick() {
     // Ordered captures and Controller maintenance run at the held service boundary.
     if(runtime&&runtime->ordered_steps)return;
     if(!runtime||runtime->lobby_retiring||!runtime->controller.status().started)return;
-    if(runtime->live_state&&!net::current_world_epoch()){
-        const auto failure=net::snapshot_progress().value("first_failure",std::string{});
-        if(!failure.empty()&&!runtime->live_failure_terminal){
-            runtime->live_failure_terminal=true;runtime->live_error=failure;
-            LOG_ERROR("[LiveState] Shared world ended: {}",failure);
-        }
-    }
-    if(runtime->live_failure_terminal){
-        return;
-    }
-    if(runtime->live_state&&!runtime->controller.status().locked) {
-        live_host_state::apply_timing::Scope measured_inner_TypedLiveState(live_host_state::apply_timing::Part::TypedLiveState);
-        std::string cause;const auto state=runtime->controller.status();auto& fence=live_host_state::economic_fence();
-        const bool applied=!fence.locked()&&runtime->live_state->tick(state.host_revision,state.pending,cause);
-        if(!applied||fence.locked()){
-            if(cause.empty())cause=fence.cause();
-            if(cause.empty())cause="live authoritative state failed without cause";
-            runtime->live_failure_terminal=true;runtime->live_error=cause;
-            LOG_ERROR("[LiveState] Shared world failed: {}",cause);
-            const auto context=runtime->controller.bound_context();
-            if(context.role==action::Role::Host){
-                std::string notice;
-                if(!net::fail_host_world(context.snapshot_uuid,cause,notice))LOG_ERROR("[LiveState] Host failure notification not confirmed: {}; retained_failure={}",notice,cause);
-            }
-            return;
-        }
-    }
-    if(runtime->live_state){
-        const auto& wait=runtime->live_state->publication_wait();
-        if(wait!=runtime->live_publication_wait){
-            if(!wait.empty())LOG_INFO("[LiveState] {}",wait);
-            else if(!runtime->live_publication_wait.empty())LOG_INFO("[LiveState] Native frame wait ended");
-            runtime->live_publication_wait=wait;
-        }
-    }
-    {live_host_state::apply_timing::Scope measured_inner_TypedWeaponBootstrap(live_host_state::apply_timing::Part::TypedWeaponBootstrap);weapon_bootstrap(*runtime);}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiMove(live_host_state::apply_timing::Part::TypedUiMove);ui_move_runtime::tick();}
     families::tick();
     {live_host_state::apply_timing::Scope measured_inner_TypedUiRelease(live_host_state::apply_timing::Part::TypedUiRelease);release_runtime::tick();}
@@ -1596,23 +1269,13 @@ void tick_after_transport() {
     live_host_state::apply_timing::Scope measured(live_host_state::apply_timing::Part::TypedController);
     if(!runtime->controller.tick(GetTickCount64(),error)&&error.empty())LOG_ERROR("[Action] Tick failed without cause");
 }
-bool resolve_held_dungeon_destination(uintptr_t pointer,std::string& key,bool& matched,std::string& error,std::string* scene){
-    if(scene)scene->clear();
-    key.clear();matched=false;
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->live_state){error.clear();return true;}
-    if(runtime->thread!=GetCurrentThreadId()){
-        error="Held Dungeon destination requires the bound Mainthread";return false;
-    }
-    return runtime->live_state->resolve_held_dungeon_destination(pointer,key,matched,error,scene);
-}
 json controller_status() {
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime)return {{"initialized",false}};
     if(runtime->thread!=GetCurrentThreadId())return {{"initialized",false},{"error","typed action status requires bound Mainthread"}};
     const auto s=runtime->controller.status();
     // Frame guards need Controller receipts, not a diagnostic rescan of the whole economy.
-    return {{"initialized",true},{"ordered",runtime->controller.ordered_mode()},{"ack_timeout_ms",runtime->controller.ack_timeout_ms()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},
+    return {{"initialized",true},{"ordered",runtime->controller.ordered_mode()},{"ack_timeout_ms",runtime->controller.ack_timeout_ms()},{"lobby_retiring",runtime->lobby_retiring},{"started",s.started},{"locked",s.locked},
         {"pending",s.pending||runtime->lobby_retiring},{"host_revision",s.host_revision},{"action_uuid",s.action_uuid},
         {"outcome",int(s.outcome)},{"cause",s.cause},{"live_error",runtime->live_error}};
 }
@@ -1625,61 +1288,22 @@ json ordered_completed_actions() {
         {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",1},{"confirmed",true}};
     return result;
 }
-json status() {return status(true);}
-json status(bool inspect_native_economy) {
+json status() {
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime)return {{"initialized",false}};
     if(runtime->thread!=GetCurrentThreadId())return {{"initialized",false},{"error","typed action status requires bound Mainthread"}};
     const auto s=runtime->controller.status();
-    const auto receipt=runtime->live_state?runtime->live_state->receipt():live_host_state::ApplyReceipt{};
-    nlohmann::json native_economy=nlohmann::json::object();std::string economy_read_error;
-    std::string economy_source="unavailable";uint64_t economy_revision=0;
-    if(runtime->economy_state&&runtime->live_state&&runtime->live_state->last()){
-        live_host_state::day::economy::State actual;std::vector<uint8_t> encoded;
-        const live_host_state::day::economy::State* selected=nullptr;
-        if(inspect_native_economy){
-            economy_source="current_native";
-            if(runtime->economy_state->read_current(*runtime->live_state->last(),actual,economy_read_error))selected=&actual;
-        }else{
-            // Periodic diagnostics report the accepted frame without another native capture.
-            selected=runtime->live_state->committed_economy();
-            if(selected)economy_source="committed_frame";
-        }
-        if(selected){
-            economy_revision=selected->day.frame.revision;
-            if(live_host_state::day::economy::encode(*selected,encoded,economy_read_error))native_economy=nlohmann::json::parse(encoded);
-        }
-    }
-    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
+    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
         {"host_revision",s.host_revision},{"attempted",s.attempted},{"confirmed",s.confirmed},{"failed",s.failed},
         {"duplicates",s.duplicates},{"suppressed_errors",s.suppressed_errors},{"required_mask",s.required_mask},{"ack_mask",s.ack_mask},
         {"outcome",int(s.outcome)},{"action_uuid",s.action_uuid},{"cause",s.cause},{"last_packet_accepted",s.last_packet_accepted},
-        {"subscriber_additions",runtime->economy_state?runtime->economy_state->addition_receipt():nlohmann::json(nullptr)},
-        {"frame_transport",runtime->live_state?runtime->live_state->frame_transport_status():nlohmann::json(nullptr)},
         {"toon_time",toon_time_status(*runtime)},
         {"vip_authority",vip_status(*runtime)},
-        {"release_frame",runtime->live_state?runtime->live_state->release_status():nlohmann::json(nullptr)},
-        {"management_frame",runtime->live_state?runtime->live_state->management_status():nlohmann::json(nullptr)},
-        {"marketing_frame",runtime->live_state?runtime->live_state->marketing_status():nlohmann::json(nullptr)},
-        {"monster_frame",runtime->live_state?runtime->live_state->monster_status():nlohmann::json(nullptr)},
-        {"vip_frame",runtime->live_state?runtime->live_state->vip_status():nlohmann::json(nullptr)},
-        {"vip_presentation",runtime->vip_presentation?runtime->vip_presentation->status():nlohmann::json(nullptr)},
-        {"network_receipt",runtime->live_state?live_host_state::network::encode_receipt(runtime->live_state->network_receipt()):nlohmann::json::object()},
-        {"network_activation_receipt",runtime->live_state?runtime->live_state->network_activation_receipt().status():nlohmann::json(nullptr)},
-        {"network_frame_revision",runtime->live_state&&runtime->live_state->last()?runtime->live_state->last()->revision:0},
-        {"network_target",runtime->live_state&&runtime->live_state->last()&&runtime->live_state->last()->network?live_host_state::network::encode(*runtime->live_state->last()->network):nlohmann::json(nullptr)},
-        {"native_economy",native_economy},{"native_economy_read_error",economy_read_error},
-        {"native_economy_source",economy_source},{"native_economy_revision",economy_revision},
         {"quest_completion",live_host_state::day::economy::quest_completion_status()},
-        {"economy_receipt",runtime->economy_state?nlohmann::json{{"attempted",runtime->economy_state->receipt().attempted},{"confirmed",runtime->economy_state->receipt().confirmed},{"unknown",runtime->economy_state->receipt().unknown},{"attempted_stores",runtime->economy_state->receipt().attempted_stores},{"completed_stores",runtime->economy_state->receipt().stores},{"cause",runtime->economy_state->receipt().cause}}:nlohmann::json::object()},
-        {"live_state",{{"requested",runtime->live_attempted},{"active",runtime->live_state!=nullptr},{"locked",(runtime->live_state&&runtime->live_state->locked())||live_host_state::economic_fence().locked()},
-            {"publication_wait",runtime->live_state?runtime->live_state->publication_wait():std::string{}},
-            {"publication_wait_receipt",runtime->live_state?runtime->live_state->publication_wait_status():nlohmann::json(nullptr)},
-            {"application_wait_receipt",runtime->live_state?runtime->live_state->application_wait_status():nlohmann::json(nullptr)},
-            {"day_record_sequence",runtime->day_state?runtime->day_state->sequence():0},{"day_receipt",runtime->day_state?nlohmann::json{{"attempted",runtime->day_state->day_receipt().attempted},{"confirmed",runtime->day_state->day_receipt().confirmed},{"unknown",runtime->day_state->day_receipt().unknown},{"created",runtime->day_state->day_receipt().created_records},{"appended",runtime->day_state->day_receipt().appended_records},{"pruned",runtime->day_state->day_receipt().pruned_records},{"cause",runtime->day_state->day_receipt().cause}}:nlohmann::json::object()},
+        // Lab fixtures read active and unknown; without a state-copy session both stay false.
+        {"live_state",{{"active",false},{"unknown",false},{"locked",live_host_state::economic_fence().locked()},
             {"economic_fence_locked",live_host_state::economic_fence().locked()},{"economic_fence_cause",live_host_state::economic_fence().cause()},{"economic_retired_cause",live_host_state::economic_fence().retired_cause()},{"economic_suppressed",live_host_state::economic_fence().suppressed()},
-            {"attempted",receipt.attempted},{"confirmed",receipt.confirmed},{"unknown",receipt.unknown},{"attempted_stores",receipt.attempted_stores},{"completed_stores",receipt.completed_stores},
-            {"cause",runtime->live_error.empty()?receipt.cause:runtime->live_error}}}};
+            {"cause",runtime->live_error}}}};
     families::status(out);return out;
 }
 bool request_remove(const json& args,json& out,std::string& error) {
@@ -1962,8 +1586,8 @@ static bool read_ordered_tutorial_capture_impl(action::Context& context,action::
     ready=false;context={};binding={};
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||
-       runtime->live_state||runtime->live_port||!runtime->controller.ordered_mode()){
-        error="Tutorial capture requires current ordered Mainthread without state-copy or retirement";return false;
+       !runtime->controller.ordered_mode()){
+        error="Tutorial capture requires current ordered Mainthread without retirement";return false;
     }
     const auto initial=runtime->controller.status();
     if(!initial.started||initial.locked){error="Tutorial capture Controller unavailable: "+initial.cause;return false;}
@@ -2167,11 +1791,6 @@ static bool begin_retirement(bool leave_lobby,std::string& e,const MT2FW_MT2_Rec
         // in normal teardown GameUpdate, outside the service callback.
         if(recovery)r->recovery_retirement_tick=recovery->completed_tick;
         r->lobby_retiring=true;net::session_wire::suspend_actions();
-        if(r->live_state){
-            if(!r->live_state->suspend_lobby(e)){if(r->live_error.empty())r->live_error=e;return false;}
-            if(!e.empty()){LOG_WARN("[VIPPresentation] {}",e);e.clear();}
-        }
-        if(r->live_port&&!live_host_state::economic_fence().suspend_lobby(e)){if(r->live_error.empty())r->live_error=e;return false;}
     }else net::session_wire::suspend_actions();
     time_integration::Status time;
     if(time_integration::instance().status(time,e)){
@@ -2220,7 +1839,6 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
        !npc_probe::monster_action_runtime::dungeon_gizmo::retire_lobby(e))return false;
     dungeon_scene_identity_runtime::invalidate();
     ui_path_runtime::retire_world();
-    if(r&&r->vip_presentation)r->vip_presentation->retire_lobby();
     live_host_state::day::bind_host_journal(nullptr);published_runtime.store(nullptr,std::memory_order_release);delete r;
     ready=true;e.clear();return true;
 }

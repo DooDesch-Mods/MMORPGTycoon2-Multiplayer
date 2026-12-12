@@ -37,9 +37,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Zone actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& e){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered Zone execution forbids Host evidence and RNG adoption");
         return ordered_scope(binding,request,e);
     }
     return !ordered_mode()||fail(e,"Ordered Zone execution requires consumed command scope");
@@ -376,10 +375,10 @@ json status(){
     return {{"last_ordered_receipt",receipt},{"enabled",state.ready},{"pending_ui",pending_ui()},{"capture_active",bool(state.capture)},{"capture_fault",state.capture_fault},{"captured",state.captures},{"submitted",state.submits},
         {"rejected",state.rejections},{"last_action",state.last_action},{"cause",state.cause},{"operations",std::move(operations)},{"ui_jobs",state.ui_jobs}};
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
     if(request.action!=a::Action::PlaceMonsterZone||!a::valid_zone_intent(request.zone)||
        !state.ready||state.thread!=GetCurrentThreadId()){e="Zone runtime/Mainthread/typed intent unavailable";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     if(state.operations.contains(request.action_uuid)){e="Zone action already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="Zone lacks exact pending Controller request";return a::Outcome::RejectedNoEffect;}
@@ -398,17 +397,9 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         failed.binding=binding;failed.request=request;failed.pin=before;failed.attempted=true;failed.cause=e;
         return a::Outcome::Unknown;
     }
-    const auto local_region_random=value.region_random;
-    if(authority&&(!a::zone_shared_content(value,authority->zone_before)||ledger(sample.money)!=authority->before)){
-        e="Zone Client before native census/shape/Undo/Release/counters/full Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     if(!npc_quest_target_runtime::begin_zone_append(request.zone.region,request.action_uuid,e))return a::Outcome::RejectedNoEffect;
     auto& op=state.operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=before;op.ordered=a::tick_commands::authority::active();
     const auto unknown=[&](const std::string& cause){e=op.cause=cause;return a::Outcome::Unknown;};
-    if(authority){const auto seh=action_runtime::seed(state.image,authority->zone_before.global_random);
-        if(!native_ok(seh,"Host global RNG adoption",e))return unknown(e);
-        if(!effect(m,before,sample,value,e))return unknown(e);
-        if(value.region_random!=local_region_random)return unknown("Zone Host global RNG adoption changed local Region RNG");
-        if(!a::zone_shared_state(value,authority->zone_before)||ledger(sample.money)!=authority->before)return unknown("Zone Host global RNG adoption/shared readback differs");}
     op.evidence.before=ledger(sample.money);op.evidence.zone_before=value;op.attempted=true;
     if(!native_ok(construct(op),"private brush/graph construction",e))return unknown(e);
     for(const auto& stamp:request.zone.stamps)if(!paint_private(op,stamp,e))return unknown(e);
@@ -432,7 +423,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!a::zone_transition(value,final)||op.evidence.before!=op.evidence.after||result.undo.active_graph||
        result.undo.undo.empty()||result.undo.undo.back()!=op.graph)return unknown("Zone original shape/spawn/counter/Release/Undo/full Ledger transition differs");
     op.evidence.undo_confirmed=true;
-    if(authority&&(!a::zone_shared_state(op.evidence.zone_after,authority->zone_after)||op.evidence.after!=authority->after))return unknown("Zone Client original result differs from Host exact shape/spawn/RNG/Release/Undo/full Ledger");
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;
 }catch(const std::exception& x){e=std::string("Zone native action boundary: ")+x.what();const auto found=state.operations.find(request.action_uuid);if(found!=state.operations.end())found->second.cause=e;return a::Outcome::Unknown;}
  catch(...){e="Zone native action non-standard boundary exception";const auto found=state.operations.find(request.action_uuid);if(found!=state.operations.end())found->second.cause=e;return a::Outcome::Unknown;}

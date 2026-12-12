@@ -170,10 +170,4 @@ inline uint32_t finish(Finish original,uintptr_t receiver,bool& entered,bool& re
     __try{entered=true;original(reinterpret_cast<void*>(receiver));returned=true;return 0;}
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-inline uint32_t seed(uintptr_t global,uintptr_t region,const action_session::SceneryStrokeState& state){
-    __try{
-        std::memcpy(reinterpret_cast<void*>(global),state.random.data(),32);
-        std::memcpy(reinterpret_cast<void*>(region),state.region_random.data(),32);return 0;
-    }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
-}
 }

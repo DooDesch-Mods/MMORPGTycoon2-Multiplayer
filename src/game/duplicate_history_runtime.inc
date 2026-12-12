@@ -105,11 +105,11 @@ bool history_survivors(const Sample& before,const Sample& after,const HistorySou
         if(found==after.handles.end()||found->second!=handle)return q::fail(e,"Duplicate history replaced unrelated full UID key="+key);}
     return true;
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;bool ordered=false;
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||request.snapshot_uuid!=net::current_snapshot_id()||
        (request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding)||
-       request.canonical_record_key!="duplicate:"+request.target_action_uuid||!selection_move::command_scope(binding,request,authority,ordered,e)||
+       request.canonical_record_key!="duplicate:"+request.target_action_uuid||!selection_move::command_scope(binding,request,ordered,e)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Duplicate history exact pending direction/role/current snapshot unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){e="Duplicate history already attempted; no replay";return action::Outcome::Unknown;}
@@ -144,9 +144,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if((!building||undo)&&!history_graph(*r,graph,undo,source,birth.request.duplicate,e))return action::Outcome::RejectedNoEffect;
     const auto cash=duplicate_history::cash(birth.request.duplicate,undo);auto projected=before.state;
     if(undo)projected.created.clear();else projected.created=source.last_live.created;
-    if(authority&&(!action::valid_duplicate_history_effect(request,*authority)||authority->before!=before.money||
-       authority->duplicate_before!=before.state||authority->duplicate_cash!=cash)){
-        e="Duplicate history Client complete prior/cash differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::duplicate_history_wire_fits(request,before.state,projected,cash,before.money,e))return action::Outcome::RejectedNoEffect;
     std::vector<Handle> selection;std::array<uint8_t,9> filter{};uintptr_t camera=0;
     if(!history_local_selection(*r,before,selection,filter,camera,e))return action::Outcome::RejectedNoEffect;
@@ -212,7 +209,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(!history_restore(*r,before,selection,filter,camera,source,e,ordered?&request:nullptr)){op.cause=e;return action::Outcome::Unknown;}op.selection_restored=true;
     op.evidence.before=before.money;op.evidence.after=op.after.money;op.evidence.undo_confirmed=true;
     op.evidence.duplicate_before=before.state;op.evidence.duplicate_after=op.after.state;op.evidence.duplicate_cash=cash;
-    if(!action::valid_duplicate_history_effect(request,op.evidence)||(authority&&(authority->after!=op.evidence.after||authority->duplicate_after!=op.evidence.duplicate_after))){
+    if(!action::valid_duplicate_history_effect(request,op.evidence)){
         e=op.cause="Duplicate history complete original result differs from Host";return action::Outcome::Unknown;}
     if(building){source.buildings=std::move(plan);source.quest_previous=op.quests;}
     op.confirmed=true;return action::Outcome::Confirmed;

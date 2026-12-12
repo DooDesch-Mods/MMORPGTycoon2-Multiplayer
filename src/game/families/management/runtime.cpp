@@ -101,20 +101,20 @@ bool intervention_subscribers(Runtime&,subscriber_intervention::State&,subscribe
 bool intervention_adopt_subscribers(Runtime&,const a::Context&,const a::Binding&,const subscriber_intervention::State&,live::ManagementReceipt&,std::string&);
 bool intervention_enable(Runtime&,std::string&);bool intervention_pending();void intervention_reset();void intervention_tick(Runtime&);
 nlohmann::json intervention_status();
-a::Outcome intervention_perform(const a::Binding&,const a::Request&,const a::Evidence*,std::string&);
+a::Outcome intervention_perform(const a::Binding&,const a::Request&,std::string&);
 bool intervention_observe(const a::Binding&,const a::Request&,a::Evidence&,std::string&);bool intervention_retire(const a::Binding&,const a::Request&,std::string&);
 bool rules_enable(Runtime&,std::string&);bool rules_pending();void rules_reset();void rules_tick(Runtime&);
 nlohmann::json rules_status();
 bool rules_values(Runtime&,game_rules::State&,game_rules::Pin&,std::string&);bool rules_routes(Runtime&,std::string&);
 bool rules_adopt(Runtime&,const game_rules::State&,live::ManagementReceipt&,std::string&);
 bool rules_checkbox(Runtime&,uintptr_t,bool,bool&,std::string&);
-a::Outcome rules_perform(const a::Binding&,const a::Request&,const a::Evidence*,std::string&);
+a::Outcome rules_perform(const a::Binding&,const a::Request&,std::string&);
 bool rules_observe(const a::Binding&,const a::Request&,a::Evidence&,std::string&);bool rules_retire(const a::Binding&,const a::Request&,std::string&);
 bool policy_enable(Runtime&,std::string&);bool policy_pending();void policy_reset();void policy_tick(Runtime&);
 nlohmann::json policy_status();
 bool policy_values(Runtime&,gm_policy::State&,uintptr_t&,std::string&);bool policy_route_code(Runtime&,std::string&);
 bool policy_adopt(Runtime&,const gm_policy::State&,live::ManagementReceipt&,std::string&);
-a::Outcome policy_perform(const a::Binding&,const a::Request&,const a::Evidence*,std::string&);
+a::Outcome policy_perform(const a::Binding&,const a::Request&,std::string&);
 bool policy_observe(const a::Binding&,const a::Request&,a::Evidence&,std::string&);bool policy_retire(const a::Binding&,const a::Request&,std::string&);
 bool fail(std::string& e,const std::string& s){e=s;return false;}
 template<class T>bool at(Runtime& r,uintptr_t p,size_t offset,T& value,std::string& e){
@@ -418,10 +418,10 @@ void tick_pending(){auto* r=published.load(std::memory_order_acquire);if(!r||!r-
     a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||c!=pending.context||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||b!=pending.binding||ordered!=pending.ordered||(ordered&&!a::ordered_management(pending.intent))||!typed_action_runtime::submit_management(pending.id,pending.intent,e)){reject(*r,e.empty()?"Management captured native binding changed":e);return;}++r->submitted;
 }
 void tick(){auto* r=published.load(std::memory_order_acquire);if(!r)return;control_input::runtime::tick();intervention_tick(*r);rules_tick(*r);policy_tick(*r);tick_pending();}
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* host,std::string& e){
-    if(request.action==a::Action::Intervention)return interventions::control_command(request.intervention.command)?control_input::runtime::perform(binding,request,host,e):intervention_perform(binding,request,host,e);
-    if(request.action==a::Action::GameRules)return rules_perform(binding,request,host,e);
-    if(request.action==a::Action::GmPolicy)return policy_perform(binding,request,host,e);
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e){
+    if(request.action==a::Action::Intervention)return interventions::control_command(request.intervention.command)?control_input::runtime::perform(binding,request,e):intervention_perform(binding,request,e);
+    if(request.action==a::Action::GameRules)return rules_perform(binding,request,e);
+    if(request.action==a::Action::GmPolicy)return policy_perform(binding,request,e);
     auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||request.action!=a::Action::ManagementCommand||!a::management_valid(request.management)){e="Management runtime/action unavailable";return a::Outcome::RejectedNoEffect;}
     if(r->operations.contains(request.action_uuid)){e="Management token already attempted; no replay";return a::Outcome::Unknown;}
     if(r->operations.size()>=a::history_limit){auto oldest=r->operations.end();for(auto it=r->operations.begin();it!=r->operations.end();++it)
@@ -429,7 +429,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         if(oldest==r->operations.end()){e="Management retained unretired original capacity reached";return a::Outcome::RejectedNoEffect;}r->operations.erase(oldest);}
     const auto controller=typed_action_runtime::controller_status();a::Context c;const bool ordered=a::tick_commands::authority::active();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=request.snapshot_uuid||
-       (ordered?(!a::ordered_management(request.management)||host||Config::instance().is_host!=(c.role==a::Role::Host)||!a::tick_commands::authority::matches(c,binding,request,e)):(controller.value("ordered",false)||(c.role==a::Role::Client)!=(host!=nullptr)))){if(e.empty())e="Management requires exact pending Controller/role/snapshot/authority";return a::Outcome::RejectedNoEffect;}
+       (ordered?(!a::ordered_management(request.management)||Config::instance().is_host!=(c.role==a::Role::Host)||!a::tick_commands::authority::matches(c,binding,request,e)):(controller.value("ordered",false)||c.role==a::Role::Client))){if(e.empty())e="Management requires exact pending Controller/role/snapshot/authority";return a::Outcome::RejectedNoEffect;}
     Local local;a::ManagementState state;a::Ledger money,expected;
     if(!read(*r,c,binding,local,state,money,e,&request.management)||!expected_money(request.management,state,money,expected,e,ordered))return a::Outcome::RejectedNoEffect;
     if(ordered&&request.management.op==a::ManagementOp::SetServicePrice){
@@ -449,7 +449,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         if(campaigns.size()>=4||duplicate){e="Management original advertisement capacity/type prerequisite failed";return a::Outcome::RejectedNoEffect;}
     }
     if(request.management.op==a::ManagementOp::SetServiceSync&&request.management.value&&!state.services->rows[size_t(request.management.service_ordinal)].allow_sync){e="Management original service prototype disables price sync";return a::Outcome::RejectedNoEffect;}
-    if(host&&(!host->management_before||!host->management_after||state!=*host->management_before||money!=host->before||expected!=host->after)){e="Management Client actual before/Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     if((request.management.op==a::ManagementOp::HireGameMaster&&local.lounge_count>=50)||(request.management.op==a::ManagementOp::FireGameMaster&&local.lounge_count<=0)){e="Management original Lounge employment prerequisite failed";return a::Outcome::RejectedNoEffect;}
     auto& op=r->operations.emplace(request.action_uuid,Receipt{binding,request}).first->second;op.ordered=ordered;op.evidence.before=money;op.evidence.management_before=state;
     Call call{r,request.management,local};r->replay=true;op.attempted=true;const auto seh=original(call);r->replay=false;op.returned=call.returned;
@@ -466,7 +465,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         if(!price_graph::topology_transition(*local.price_graph,*final.price_graph,rebuild,e)||!price_graph::services_transition(*local.price_graph,*final.price_graph,*state.services,*after.services,request.management.key,ordinal,desired,rebuild,e))return unknown(e);
         op.price_changed_destinations=price_graph::changed_selected_destination_prices(*local.price_graph,*final.price_graph);
     }
-    if(!a::management_transition(request.management,state,after)||(ordered&&!a::ordered_campaign_effect(request.management,state,after,money))||op.evidence.after!=expected||(host&&after!=*host->management_after))return unknown("Management original state or full Ledger differs from intent/Host");
+    if(!a::management_transition(request.management,state,after)||(ordered&&!a::ordered_campaign_effect(request.management,state,after,money))||op.evidence.after!=expected)return unknown("Management original state or full Ledger differs from intent/Host");
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;
 }
 bool observe(const a::Binding& b,const a::Request& q,a::Evidence& out,std::string& e){

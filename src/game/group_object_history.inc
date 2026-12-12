@@ -60,13 +60,12 @@ bool history_graph(Runtime& r,const Operation& source,uintptr_t graph,bool move_
     return group_object_graph::destroy_restore(r.memory,r.image,graph,destroying,source.request.group_object.key,owned.known,proof->second,find,text,checked,e);
 }
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);Operation* source=nullptr;uint64_t revision=0;
-    if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
+    auto* r=published.load(std::memory_order_acquire);Operation* source=nullptr;uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
+    if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !history_source(binding,request,source,e)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Group history requires its exact pending action and current role";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)||history_quarantined.contains(request.action_uuid)){e="Group history already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_group_object_effect(request,*authority)){e="Group history Host complete evidence is invalid";return action::Outcome::RejectedNoEffect;}
     const bool move_kind=moving(source->request),undo=request.action==action::Action::UndoBuilding,restoring=!move_kind&&undo;
     Sample before;uintptr_t graph=0;
     if(!sample(*r,binding,source->request.group_object,before,e)||!building_history_slice::graph_for(request.action,request.target_action_uuid,graph,e))return action::Outcome::RejectedNoEffect;
@@ -76,8 +75,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
         e="Group history complete live source pose differs";return action::Outcome::RejectedNoEffect;}
     if(!move_kind&&!restoring&&!live_known(*r,before,source->owned,e))return action::Outcome::RejectedNoEffect;
     if(!history_graph(*r,*source,graph,move_kind,!restoring,source->owned,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(before.state!=authority->group_object_before||before.props.money!=authority->before)){
-        e="Group history Client complete before state differs from Host";return action::Outcome::RejectedNoEffect;}
     Operation scratch;scratch.binding=binding;scratch.request=source->request;scratch.request.action_uuid=request.action_uuid;scratch.before=std::move(before);scratch.owned=source->owned;
     scratch.remove_binding=source->remove_binding;
     if(!duplicate_edit::history_local_selection(*r,scratch.before.props,scratch.selection,scratch.filter,scratch.camera,e))return action::Outcome::RejectedNoEffect;
@@ -106,8 +103,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(!same_binding(scratch.before,op.after)||!duplicate_edit::history_survivors(scratch.before.props,op.after.props,scratch.owned,e))return unknown(e.empty()?"Group history current World or unrelated native identity changed":e);
     if(!duplicate_edit::history_restore(*r,scratch.before.props,scratch.selection,scratch.filter,scratch.camera,scratch.owned,e))return unknown(e);op.selection_restored=true;
     op.evidence.after=op.after.props.money;op.evidence.group_object_after=op.after.state;op.evidence.undo_confirmed=op.evidence.selection_confirmed=true;op.evidence.target_retired=!move_kind&&!restoring;
-    if(!action::valid_group_object_effect(request,op.evidence)||!action::group_object_wire_fits(request,op.evidence,e)||
-       (authority&&(op.evidence.group_object_after!=authority->group_object_after||op.evidence.after!=authority->after||!duplicate_history::cash_equal(op.evidence.duplicate_cash,authority->duplicate_cash))))
+    if(!action::valid_group_object_effect(request,op.evidence)||!action::group_object_wire_fits(request,op.evidence,e))
         return unknown(e.empty()?"Group history complete native result differs from Host":e);
     trim(op.after);op.confirmed=true;return action::Outcome::Confirmed;
 }

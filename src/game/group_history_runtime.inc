@@ -115,12 +115,12 @@ bool history_restore(Port& port,const Sample& before,const Sample& after,std::st
     return (raw==desired&&actual_filter==port.old_filter&&camera==port.camera_shard)||q::fail(e,"Group history restored Selection/filter/camera differs");
 }
 
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;bool ordered=false;
     if(!r||!r->ready||!installed||GetCurrentThreadId()!=r->thread||
        (request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding)||
        request.canonical_record_key!="groups:"+request.target_action_uuid||request.snapshot_uuid!=net::current_snapshot_id()||
-       !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||!command_scope(binding,request,authority,ordered,e)){
+       !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||!command_scope(binding,request,ordered,e)){
         if(e.empty())e="Group history exact pending direction/role/current snapshot unavailable";return action::Outcome::RejectedNoEffect;}
     if(!history_admitted(binding,request,e))return action::Outcome::RejectedNoEffect;
     if(history_operations.contains(request.action_uuid)){e="Group history already attempted; no replay";return action::Outcome::Unknown;}
@@ -137,10 +137,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     auto nodes=history_values(local);action::GroupState projected;
     if(!group_history::same_nodes(expected,nodes)||!group_history::project(before.local.state,nodes,projected,e)){
         if(e.empty())e="Group history exact original ordered node members differ";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_group_history_effect(request,*authority)||authority->before!=before.money||
-       authority->group_before!=group_history::canonical(before.local.state)||
-       !group_history::effect(before.local.state,*authority->group_after,nodes,e))){
-        if(e.empty())e="Group history Client complete prior/effect differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::group_history_wire_fits(request,group_history::canonical(before.local.state),group_history::canonical(projected),before.money,e))return action::Outcome::RejectedNoEffect;
     Port port{*r,binding,before};if(!history_ready(port,before,e))return action::Outcome::RejectedNoEffect;
     action::Context context;if(ordered&&(!action::selected_session().current(context,e)||!action::tick_commands::authority::matches(context,binding,request,e)))return action::Outcome::RejectedNoEffect;
@@ -176,7 +172,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
        settled.undo!=op.after.undo||settled.money!=before.money){op.cause=e.empty()?"Group history complete result changed during local Selection restoration":e;e=op.cause;return action::Outcome::Unknown;}
     op.after=std::move(settled);op.evidence.before=op.evidence.after=before.money;op.evidence.undo_confirmed=true;
     op.evidence.group_before=group_history::canonical(before.local.state);op.evidence.group_after=group_history::canonical(op.after.local.state);
-    if(!action::valid_group_history_effect(request,op.evidence)||(authority&&op.evidence.group_after!=authority->group_after)){
+    if(!action::valid_group_history_effect(request,op.evidence)){
         e=op.cause="Group history complete original result differs from Host";return action::Outcome::Unknown;}
     (undo?source.redo_nodes:source.undo_nodes)=inverse_values;op.confirmed=true;return action::Outcome::Confirmed;
 }

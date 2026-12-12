@@ -45,27 +45,6 @@
 namespace mt2mp::action_session {
 namespace {
 using json=nlohmann::json;
-// Measure native work separately from waiting for a remote acknowledgement.
-class ActionMeasurement {
-public:
-    explicit ActionMeasurement(const Request& request):request_(request) {}
-    void checkpoint(const char* phase) {
-#ifdef MT2MP_FRAMEWORK_PLUGIN
-        const auto end=std::chrono::steady_clock::now();
-        const auto micros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(end-started_).count());
-        reporting::event(phase,{{"action_type",uint64_t(request_.action)},{"duration_us",micros}},request_.action_uuid);
-        if(micros>=100000)LOG_WARN("[ActionTiming] phase={} action_type={} action={} duration_us={}",phase,unsigned(request_.action),request_.action_uuid,micros);
-        started_=std::chrono::steady_clock::now();
-#else
-        (void)phase;
-#endif
-    }
-private:
-    const Request& request_;
-#ifdef MT2MP_FRAMEWORK_PLUGIN
-    std::chrono::steady_clock::time_point started_=std::chrono::steady_clock::now();
-#endif
-};
 template<class Function>bool callback(Function fn,std::string& cause) {
     try{const bool accepted=fn();if(!accepted&&cause.empty())cause="callback rejected without original cause";return accepted;}
     catch(const std::exception& e){cause=std::string("callback exception: ")+e.what();return false;}
@@ -876,55 +855,6 @@ bool execution(const Request& r,const Evidence& e) {
     return r.action==Action::RemoveSnapshotBuilding?e.target_retired&&e.undo_confirmed&&e.selection_confirmed:
         !e.target_retired&&e.undo_confirmed;
 }
-bool authority_evidence(const Request& request,const Evidence& local,const Evidence& host){
-    if(monster_history(request)){
-        if(!monster_history_effect(request,local)||!monster_history_effect(request,host)||
-           !monster_shared_state(local.monster_before,host.monster_before)||!monster_shared_state(local.monster_after,host.monster_after))return false;
-        auto left=local,right=host;left.monster_before={};left.monster_after={};right.monster_before={};right.monster_after={};return left==right;
-    }
-    if(research_action(request.action)){
-        namespace research=game::tutorial_replication::research;
-        if(!execution(request,local)||!execution(request,host)||
-           !research::same_state(local.research_before,host.research_before)||
-           !research::same_state(local.research_after,host.research_after))return false;
-        // Retain each peer's actual local call receipt, including its exact stamp
-        // delta. Only cross-peer comparison excludes the process-local stamp.
-        auto left=local,right=host;
-        left.research_before.reset();left.research_after.reset();
-        right.research_before.reset();right.research_after.reset();
-        return left==right;
-    }
-    if(request.action==Action::RemoveMonster){
-        if(!monster_remove_transition(local.monster_before,local.monster_after)||
-           !monster_remove_transition(host.monster_before,host.monster_after)||
-           !monster_shared_state(local.monster_before,host.monster_before)||
-           !monster_shared_state(local.monster_after,host.monster_after))return false;
-        auto left=local,right=host;left.monster_before={};left.monster_after={};right.monster_before={};right.monster_after={};
-        return left==right;
-    }
-    if(request.action==Action::MoveMonster){
-        if(!monster_move_transition(request.monster_move,local.monster_before,local.monster_after)||
-           !monster_move_transition(request.monster_move,host.monster_before,host.monster_after)||
-           !monster_shared_state(local.monster_before,host.monster_before)||
-           !monster_shared_state(local.monster_after,host.monster_after))return false;
-        auto left=local,right=host;left.monster_before={};left.monster_after={};right.monster_before={};right.monster_after={};
-        return left==right;
-    }
-    if(request.action==Action::PlaceMonster){
-        if(!monster_transition(request.monster,local.monster_before,local.monster_after)||
-           !monster_transition(request.monster,host.monster_before,host.monster_after)||
-           !monster_shared_state(local.monster_before,host.monster_before)||
-           !monster_shared_state(local.monster_after,host.monster_after))return false;
-        auto left=local,right=host;left.monster_before={};left.monster_after={};right.monster_before={};right.monster_after={};
-        return left==right;
-    }
-    if(request.action!=Action::PlaceMonsterZone)return local==host;
-    if(!zone_transition(local.zone_before,local.zone_after)||!zone_transition(host.zone_before,host.zone_after)||
-       !zone_shared_state(local.zone_before,host.zone_before)||!zone_shared_state(local.zone_after,host.zone_after))return false;
-    // Compare every remaining field without replacing the actual per-peer receipt.
-    auto left=local,right=host;left.zone_before={};left.zone_after={};right.zone_before={};right.zone_after={};
-    return left==right;
-}
 bool complete(const Request& r,const Evidence& e) {return execution(r,e)&&e.retirement_confirmed;}
 bool extended(const Message& m) {
     return m.request.action!=Action::RemoveSnapshotBuilding||m.request.canonical_record_key.starts_with("action:")||
@@ -952,9 +882,7 @@ BuildingState building_read(const json& j,bool npc_transform=false) {
     return v;
 }
 bool valid_ledger(const Ledger& v) {return v.record_present>=0&&v.record_present<=1;}
-bool same_action(const Message& a,const Message& b) {return a.session==b.session&&a.request==b.request;}
 uint8_t bit(uint64_t p) {return uint8_t(1u<<(p-1));}
-std::string identity(const Request& r) {return std::to_string(r.peer)+":"+r.action_uuid;}
 #include "dungeon_building_codec.inc"
 bool valid_message(const Message& m,std::string& error) {
     if(m.evidence.building_clearance){
@@ -962,7 +890,7 @@ bool valid_message(const Message& m,std::string& error) {
         const bool history=request.action==Action::UndoBuilding||request.action==Action::RedoBuilding;
         if(request.dungeon_building||!(request.action==Action::PlaceBuilding||history)||
            request.canonical_record_key!="action:"+(history?request.target_action_uuid:request.action_uuid)||
-           m.kind==Kind::Request||m.kind==Kind::RequestRejected||m.outcome==Outcome::RejectedNoEffect){
+           m.kind==Kind::Request||m.outcome==Outcome::RejectedNoEffect){
             error="Building clearance proof is outside its exact original placement/history owner";return false;}
         auto forward=proof;
         if(history&&!m.evidence.object_after.alive){
@@ -977,7 +905,7 @@ bool valid_message(const Message& m,std::string& error) {
     if(m.request.dungeon_building){
         if(!dungeon_building_request(m.request)||(m.evidence.dungeon_building_effect&&!dungeon_building_execution(m.request,m.evidence))){
             error="Dungeon Building request/effect Scene, mapping or original authored state differs";return false;}
-        if((m.kind==Kind::Request||m.kind==Kind::RequestRejected||m.outcome==Outcome::RejectedNoEffect)&&m.evidence.dungeon_building_effect){
+        if((m.kind==Kind::Request||m.outcome==Outcome::RejectedNoEffect)&&m.evidence.dungeon_building_effect){
             error="Dungeon Building no-effect/request packet carries an original mutation proof";return false;}
         if(m.outcome==Outcome::Confirmed&&!m.evidence.dungeon_building_effect){error="Dungeon Building confirmed result omitted original Scene proof";return false;}
         auto base=std::make_unique<Message>(m);base->request.dungeon_building=false;base->request.dungeon_scene.clear();base->evidence.dungeon_building_effect.reset();
@@ -1167,7 +1095,7 @@ bool valid_message(const Message& m,std::string& error) {
     if(!valid_ledger(m.evidence.before)||!valid_ledger(m.evidence.after)) {
         error="ledger record_present requires 0 or 1";return false;
     }
-    if(m.kind<Kind::Request||m.kind>Kind::RequestRejected||!valid_request(m.request)||
+    if(m.kind<Kind::Request||m.kind>Kind::Completion||!valid_request(m.request)||
        m.outcome>Outcome::Unknown||!m.session||m.request.peer<1||m.request.peer>4||!m.request.sequence||
        !uuid(m.request.snapshot_uuid)||!valid_region(m.evidence.region_before)||!valid_region(m.evidence.region_after)||!valid_property_state(m.evidence.property_before)||!valid_property_state(m.evidence.property_after)||!valid_building(m.evidence.object_before)||!valid_building(m.evidence.object_after)||
        m.cause.size()>1024||m.required_mask>15||m.ack_peer>4) {
@@ -1202,7 +1130,7 @@ bool valid_message(const Message& m,std::string& error) {
     if(m.kind==Kind::Request&&(m.revision||m.ack_peer||m.required_mask||m.outcome!=Outcome::Pending||m.evidence!=empty||!m.cause.empty())) {
         error="request carries result fields";return false;
     }
-    if(m.kind!=Kind::Request&&((m.kind!=Kind::RequestRejected&&!m.revision)||!m.required_mask||!(m.required_mask&bit(m.request.peer)))) {
+    if(m.kind!=Kind::Request&&(!m.revision||!m.required_mask||!(m.required_mask&bit(m.request.peer)))) {
         error="result revision or immutable participant mask invalid";return false;
     }
     if((m.kind==Kind::ApplyAck)!=(m.ack_peer!=0)) {error="ACK peer field invalid";return false;}
@@ -1213,7 +1141,6 @@ bool valid_message(const Message& m,std::string& error) {
     if(m.kind==Kind::Completion&&m.outcome==Outcome::Confirmed&&!complete(m.request,m.evidence)) {error="confirmed completion lacks native evidence";return false;}
     if(m.kind==Kind::Completion&&m.outcome==Outcome::RejectedNoEffect&&m.evidence!=empty) {error="no-effect completion carries native evidence";return false;}
     if(m.outcome==Outcome::Confirmed&&!m.cause.empty()) {error="confirmed outcome carries failure cause";return false;}
-    if(m.kind==Kind::RequestRejected&&(m.outcome!=Outcome::RejectedNoEffect||m.evidence!=empty)) {error="request rejection carries native effects";return false;}
     if((m.outcome==Outcome::RejectedNoEffect||m.outcome==Outcome::Unknown)&&m.cause.empty()) {error="failed outcome requires original cause";return false;}
     error.clear();return true;
 }
@@ -2331,11 +2258,6 @@ bool Controller::update_time(uint64_t fallback,std::string& error) {
     }
     now_=actual;return true;
 }
-bool Controller::arm_deadline(uint64_t& deadline,std::string& error) {
-    if(!update_time(now_,error))return false;
-    if(now_>UINT64_MAX-timeout_)return fail("ACK deadline timestamp exhausted",error,true);
-    deadline=now_+timeout_;return true;
-}
 bool Controller::invoke(const std::function<bool()>& fn,std::string& cause) {
     const bool was_locked=status_.locked;busy_=true;
     const bool accepted=callback(fn,cause);busy_=false;
@@ -2346,15 +2268,15 @@ std::string Controller::retirement_diagnostic() const {
     const bool owner=thread_==std::thread::id{}||thread_==std::this_thread::get_id();
     if(!owner)return "{\"owner_thread\":false}";
     return nlohmann::json{{"owner_thread",owner},{"busy",busy_},{"ordered",bool(ordered_)},
-        {"status_pending",status_.pending},{"pending",pending_.has_value()},{"local_request",local_request_.has_value()},
-        {"authority_waiting",authority_waiting_.has_value()},{"locked",status_.locked},{"idle_lock",idle_lock_},
+        {"status_pending",status_.pending},
+        {"locked",status_.locked},{"idle_lock",idle_lock_},
         {"waiting",ordered_?ordered_->waiting.size():0},{"captured",ordered_&&ordered_->captured.has_value()},
         {"ordered_local",ordered_&&ordered_->local.has_value()},{"boundaries",ordered_?ordered_->boundaries.size():0},
         {"queue",ordered_?nlohmann::json::parse(ordered_->queue.retirement_diagnostic()):nlohmann::json(nullptr)}}.dump();
 }
 bool Controller::can_retire_recovery(uint64_t completed_tick) const {
     if(thread_!=std::this_thread::get_id()||!status_.started||busy_||status_.locked||status_.pending||
-       pending_||local_request_||authority_waiting_||!ordered_||ordered_->captured||ordered_->local||
+       !ordered_||ordered_->captured||ordered_->local||
        ordered_->snapshot_hold||!ordered_->waiting.empty()||!ordered_->queue.can_retire_recovery(completed_tick))return false;
     if(context_.role==Role::Host){
         if(ordered_->boundaries.size()!=ordered_->queue.state().in_flight)return false;
@@ -2366,7 +2288,7 @@ bool Controller::can_retire_recovery(uint64_t completed_tick) const {
 bool Controller::can_retire_lobby() const {
     return (thread_==std::thread::id{}||thread_==std::this_thread::get_id())&&!busy_&&
         (!ordered_||(!ordered_->queue.state().queued&&!ordered_->queue.state().in_flight&&ordered_->waiting.empty()))&&
-        !status_.pending&&!pending_&&!local_request_&&!authority_waiting_&&(!status_.locked||idle_lock_);
+        !status_.pending&&(!status_.locked||idle_lock_);
 }
 bool Controller::can_abandon_lobby() const {
     // A failed session never orders, executes or acknowledges anything again, so its queued,
@@ -2382,10 +2304,10 @@ bool Controller::fail(const std::string& cause,std::string& out,bool lock,bool l
         if(ordered_){ordered_->captured.reset();ordered_->capture_deadline=0;}
         // A lost session or a rejected peer packet may retire the owner, but never resume it.
         // The local world is intact only when no native execution was running at the lock:
-        // an ordered peer has completed every command it started, a legacy peer has no
-        // action of its own in flight. Later failures of the locked owner keep the first verdict.
+        // an ordered peer has completed every command it started, a peer before ordered
+        // start has none. Later failures of the locked owner keep the first verdict.
         if(!status_.locked)idle_lock_=local_intact&&!busy_&&
-            (ordered_?!ordered_->queue.executing():(!status_.pending&&!pending_&&!local_request_&&!authority_waiting_));
+            (ordered_?!ordered_->queue.executing():!status_.pending);
         status_.locked=true;status_.outcome=Outcome::Unknown;
     }
     if(last_logged_error_!=out){last_logged_error_=out;
@@ -2428,25 +2350,6 @@ bool Controller::start(uint64_t now,std::string& error) {
         std::string cause;status_.last_packet_accepted=receive(peer,bytes,size,now_,cause);
     },error);},error))return fail("exclusive action channel claim: "+error,error);
     status_.started=true;error.clear();if(logger_)logger_("info","start","immutable action session bound");return true;
-}
-bool Controller::send(uint64_t target,const Message& m,std::string& error) {
-    std::vector<uint8_t> bytes;
-    if(!encode(m,bytes,error))return fail(error,error,true);
-    if(!invoke([&]{return transport_.send(target,bytes,error);},error))return fail("action send target="+std::to_string(target)+": "+error,error,true);
-#ifdef MT2MP_FRAMEWORK_PLUGIN
-    reporting::event("action.sent."+std::to_string(unsigned(m.kind)),{{"action_sequence",m.request.sequence},{"action_type",uint64_t(m.request.action)},
-        {"revision",m.revision},{"peer_slot",target},{"required_mask",m.required_mask},{"ack_mask",uint64_t(status_.ack_mask)},
-        {"bytes",uint64_t(bytes.size())}},m.request.action_uuid);
-#endif
-    return true;
-}
-Controller::Cached& Controller::remember(const std::string& id,const Message& request) {
-    // Cache records hold several complete messages. Construct them in the map
-    // so the growing action DTO does not produce large native stack copies.
-    auto [entry,inserted]=history_.try_emplace(id);
-    if(inserted){entry->second.request=request;history_order_.push_back(id);}
-    if(history_order_.size()>history_limit){history_.erase(history_order_.front());history_order_.pop_front();}
-    return entry->second;
 }
 bool Controller::submit_building_history(Action action,const std::string& id,const std::string& target,uint64_t now,std::string& error) {
     return submit_building_history(action,id,target,"action:"+target,now,error);
@@ -2727,22 +2630,9 @@ bool Controller::submit(Request request,uint64_t now,std::string& error) {
         if(admitted)return ordered_capture(std::move(request),now,error);
     }
     if(!guard(error)||!update_time(now,error))return false;
-    if(ordered_){
-        if(!valid_request(request))return fail("typed action UUID, object key or building payload invalid",error);
-        return ordered_submit(tick_commands::Input{context_.session,context_.snapshot_uuid,std::move(request)},now,error);
-    }
-    if(pending_||local_request_)return fail("one action already pending; no queue",error);
+    if(!ordered_)return fail("typed actions require the ordered co-op session",error);
     if(!valid_request(request))return fail("typed action UUID, object key or building payload invalid",error);
-    for(const auto& [other,entry]:history_)if(entry.request.request.action_uuid==request.action_uuid)return fail("action UUID already used; no resubmission",error);
-    if(local_sequence_==UINT64_MAX)return fail("request sequence exhausted",error,true);
-    if(now_>UINT64_MAX-timeout_)return fail("ACK deadline timestamp exhausted",error,true);
-    request.peer=context_.local_peer;request.sequence=++local_sequence_;request.host_revision=status_.host_revision;request.snapshot_uuid=context_.snapshot_uuid;
-    Message m;m.session=context_.session;m.request=std::move(request);
-    pending_=m;deadline_=now_+timeout_;status_.pending=true;status_.action_uuid=m.request.action_uuid;status_.outcome=Outcome::Pending;
-    if(context_.role==Role::Host)return this->request(m,context_.local_peer,error);
-    local_request_=m;remember(identity(m.request),m);
-    if(!send(context_.host_peer,m,error)||!arm_deadline(local_deadline_,error))return false;
-    deadline_=local_deadline_;return true;
+    return ordered_submit(tick_commands::Input{context_.session,context_.snapshot_uuid,std::move(request)},now,error);
 }
 namespace {
 bool observation_failure(const std::string& cause,std::string& error) {error=cause;return false;}
@@ -2765,252 +2655,11 @@ bool observe_completed(Engine& engine_,const Binding& binding_,const Request& r,
     if(*retired!=*expected)return observation_failure("native retirement receipt changed after retirement",error);
     evidence=std::move(*retired);return true;
 }
-bool Controller::observe(const Request& r,const Ledger& before,Evidence& evidence,std::string& error) {
-    if(!invoke([&]{return engine_.observe_action(binding_,r,evidence,error);},error))return fail("native execution observation: "+error,error,true);
-    Ledger actual;
-    if(!execution(r,evidence)||evidence.before!=before||!invoke([&]{return engine_.ledger(binding_,actual,error);},error)||actual!=evidence.after)
-        return fail("native execution receipt/ledger differs: "+error,error,true);
-    if(!invoke([&]{return engine_.retire(binding_,r,error);},error))return fail("native receipt retirement: "+error,error,true);
-    auto expected=std::make_unique<Evidence>(evidence);
-    expected->retirement_confirmed=true;
-    auto retired=std::make_unique<Evidence>();
-    if(!invoke([&]{return engine_.observe_action(binding_,r,*retired,error);},error))
-        return fail("native retirement observation: "+error,error,true);
-    if(!complete(r,*retired))return fail("native retirement acknowledgment lacks complete execution evidence",error,true);
-    // Retirement acknowledges the receipt; it must not change any action family.
-    if(*retired!=*expected)return fail("native retirement receipt changed after retirement",error,true);
-    evidence=std::move(*retired);return true;
-}
-bool Controller::request(const Message& m,uint64_t sender,std::string& error) {
-    if(context_.role!=Role::Host||sender!=m.request.peer)return fail("action request role/sender mismatch",error);
-    const auto id=identity(m.request);auto old=history_.find(id);
-    if(old!=history_.end()) {
-        if(old->second.request!=m)return reject_request(m,"conflicting duplicate action request",false,error);
-        ++status_.duplicates;
-        if(old->second.has_completion)return send(sender,old->second.completion,error);
-        if(old->second.has_result)return send(sender,old->second.result,error);
-        error.clear();return true;
-    }
-    for(const auto& [other,c]:history_)if(c.request.request.action_uuid==m.request.action_uuid)return reject_request(m,"action UUID already belongs to another peer",false,error);
-    if(high_water_[sender]==UINT64_MAX||m.request.sequence!=high_water_[sender]+1)return reject_request(m,"request sequence gap, expired or reordered",false,error);
-    if(pending_&&!same_action(*pending_,m)) {
-        high_water_[sender]=m.request.sequence;
-        return reject_request(m,"host action pending; no queue",true,error);
-    }
-    if(now_>UINT64_MAX-timeout_)return fail("ACK deadline timestamp exhausted",error,true);
-    high_water_[sender]=m.request.sequence;remember(id,m);pending_=m;status_.pending=true;deadline_=now_+timeout_;
-    status_.action_uuid=m.request.action_uuid;status_.required_mask=context_.peer_mask;status_.ack_mask=0;
-    if(status_.host_revision==UINT64_MAX)return fail("host world revision exhausted",error,true);
-    const bool revision_conflict=m.request.host_revision!=status_.host_revision;
-    ++status_.host_revision;
-    if(revision_conflict)return finish(Outcome::RejectedNoEffect,"request host revision conflict",error);
-    ActionMeasurement measurement(m.request);
-    Ledger before;
-    if(!invoke([&]{return engine_.ledger(binding_,before,error);},error))return finish(status_.locked?Outcome::Unknown:Outcome::RejectedNoEffect,"host before ledger: "+error,error);
-    if(!valid_ledger(before))return finish(Outcome::RejectedNoEffect,"host before ledger record_present requires 0 or 1",error);
-    if(!invoke([&]{return engine_.capture_host_authority_before(binding_,m.request,before,status_.host_revision-1,error);},error))return finish(Outcome::RejectedNoEffect,"host authority before capture: "+error,error);
-    measurement.checkpoint("action.host.capture");
-    ++status_.attempted;busy_=true;Outcome outcome;
-    try {outcome=engine_.execute_action(binding_,m.request,error);}catch(const std::exception& e){outcome=Outcome::Unknown;error=e.what();}
-    catch(...){outcome=Outcome::Unknown;error="nonstandard native execution exception";}
-    busy_=false;
-    measurement.checkpoint("action.host.execute");
-    if(status_.locked)return finish(Outcome::Unknown,status_.cause,error);
-    if(outcome!=Outcome::Confirmed&&error.empty())error="native execution returned failure without original cause";
-    if(outcome!=Outcome::Confirmed)return finish(outcome==Outcome::RejectedNoEffect?outcome:Outcome::Unknown,"host native action: "+error,error);
-    Message result=m;result.kind=Kind::HostResult;result.revision=status_.host_revision;result.required_mask=context_.peer_mask;result.outcome=Outcome::Confirmed;
-    if(!observe(m.request,before,result.evidence,error))return finish(Outcome::Unknown,error,error);
-    measurement.checkpoint("action.host.observe");
-    if(!invoke([&]{return engine_.publish_host_authority_before(result,error);},error))return finish(Outcome::Unknown,"host authority before publication: "+error,error);
-    measurement.checkpoint("action.host.publish");
-    auto& cached=history_.at(id);cached.result=result;cached.has_result=true;status_.ack_mask=bit(context_.local_peer);
-    for(uint64_t peer=1;peer<=4;++peer)if(peer!=context_.local_peer&&(context_.peer_mask&bit(peer)))if(!send(peer,result,error))return finish(Outcome::Unknown,error,error);
-    if(status_.ack_mask==status_.required_mask)return finish(Outcome::Confirmed,"",error);
-    return arm_deadline(deadline_,error);
-}
-bool Controller::result(const Message& m,std::string& error) {
-    if(context_.role!=Role::Client)return fail("host result delivered to Host",error);
-    const auto id=identity(m.request);auto old=history_.find(id);
-    if(old!=history_.end()&&old->second.has_result) {
-        if(old->second.result!=m)return fail("conflicting duplicate host result",error,true);
-        ++status_.duplicates;if(old->second.has_ack)return send(context_.host_peer,old->second.ack,error);
-        return fail("duplicate result lacks retained native ACK",error,true);
-    }
-    if(last_result_revision_==UINT64_MAX||m.revision!=last_result_revision_+1)return fail("host result revision gap or replay",error,true);
-    if(pending_&&!same_action(*pending_,m)&&pending_->kind!=Kind::Request)return fail("different host action arrived while native application pending",error,true);
-    if(now_>UINT64_MAX-timeout_)return fail("ACK deadline timestamp exhausted",error,true);
-    if(pending_&&m.request.peer==context_.local_peer&&!same_action(*pending_,m))return fail("host result differs from submitted action",error,true);
-    if(old!=history_.end()&&!same_action(old->second.request,m))return fail("host result conflicts with cached request",error,true);
-    if(authority_waiting_&&*authority_waiting_!=m)return fail("different HostResult while exact Time authority is pending",error,true);
-    if(!authority_waiting_){
-        // A matching HostResult supersedes the request wait, even when its
-        // BEFORE authority needs a separate finite wait before native apply.
-        if(!arm_deadline(deadline_,error))return false;
-        if(local_request_&&same_action(*local_request_,m))local_deadline_=0;
-    }
-    AuthorityReadiness ready=AuthorityReadiness::Rejected;
-    if(!invoke([&]{ready=engine_.client_authority_before_ready(m,m.revision-1,error);return true;},error))return fail("client authority readiness: "+error,error,true);
-    if(ready==AuthorityReadiness::Rejected)return fail("client authority before rejected: "+error,error,true);
-    if(ready==AuthorityReadiness::Wait) {
-        if(!authority_waiting_) {authority_waiting_=m;pending_=m;status_.pending=true;status_.action_uuid=m.request.action_uuid;status_.required_mask=context_.peer_mask;}
-        if(status_.cause!=error&&logger_)logger_("info","ActionSession",error);status_.cause=error;return true;
-    }
-    authority_waiting_.reset();status_.cause.clear();
-    Message original=m;original.kind=Kind::Request;original.revision=0;original.required_mask=0;original.outcome=Outcome::Pending;original.evidence={};
-    auto& cached=remember(id,original);cached.result=m;cached.has_result=true;
-    last_result_revision_=m.revision;status_.host_revision=m.revision;status_.required_mask=context_.peer_mask;
-    pending_=m;status_.pending=true;status_.action_uuid=m.request.action_uuid;
-    Message ack=m;ack.kind=Kind::ApplyAck;ack.ack_peer=context_.local_peer;
-    ActionMeasurement measurement(m.request);
-    Ledger before;
-    if(!invoke([&]{return engine_.apply_client_authority_before(binding_,m,m.revision-1,error);},error)){ack.outcome=Outcome::Unknown;ack.cause="client authority before apply: "+error;}
-    else if(!invoke([&]{return engine_.ledger(binding_,before,error);},error)||before!=m.evidence.before){ack.outcome=Outcome::Unknown;ack.cause="client before ledger differs from authority: "+error;}
-    else {
-        measurement.checkpoint("action.client.authority");
-        ++status_.attempted;busy_=true;Outcome applied;
-        try{applied=engine_.apply_action(binding_,m.request,m.evidence,error);}catch(const std::exception& e){applied=Outcome::Unknown;error=e.what();}
-        catch(...){applied=Outcome::Unknown;error="nonstandard native apply exception";}
-        busy_=false;
-        measurement.checkpoint("action.client.apply");
-        if(status_.locked){applied=Outcome::Unknown;error=status_.cause;}
-        if(applied!=Outcome::Confirmed&&error.empty())error="native apply returned failure without original cause";
-        if(applied!=Outcome::Confirmed){ack.outcome=Outcome::Unknown;ack.cause="client native apply: "+error;}
-        else {
-            Evidence local;
-            if(!observe(m.request,before,local,error)||!authority_evidence(m.request,local,m.evidence)){ack.outcome=Outcome::Unknown;ack.cause="client after ledger/native receipt differs from authority: "+error;}
-            else ack.evidence=local;
-            measurement.checkpoint("action.client.observe");
-        }
-    }
-    history_.at(id).ack=ack;history_.at(id).has_ack=true;
-    const bool sent=send(context_.host_peer,ack,error);
-    if(ack.outcome!=Outcome::Confirmed)return fail(ack.cause,error,true);
-    if(!sent)return false;
-    return arm_deadline(deadline_,error);
-}
-bool Controller::ack(const Message& m,uint64_t sender,std::string& error) {
-    if(context_.role!=Role::Host||m.ack_peer!=sender)return fail("native ACK role/sender mismatch",error);
-    const auto id=identity(m.request);auto old=history_.find(id);
-    if(old==history_.end()||!old->second.has_result||!same_action(old->second.result,m)||old->second.result.revision!=m.revision)
-        return fail("unexpected native apply ACK",error);
-    const auto& retained=old->second.peer_acks[sender];
-    if(retained) {
-        if(*retained!=m)return fail("conflicting duplicate native apply ACK",error);
-        ++status_.duplicates;error.clear();return true;
-    }
-    if(old->second.has_completion)return fail("native apply ACK arrived after completion without retained ACK",error);
-    if(!pending_||!same_action(*pending_,m))return fail("native ACK has no matching pending action",error);
-    old->second.peer_acks[sender]=m;
-    if(m.outcome!=Outcome::Confirmed)return finish(Outcome::Unknown,"peer="+std::to_string(sender)+" native application: "+m.cause,error);
-    if(!authority_evidence(m.request,m.evidence,old->second.result.evidence))return finish(Outcome::Unknown,"peer="+std::to_string(sender)+" ledger/native receipt differs from Host",error);
-    if(status_.ack_mask&bit(sender)){++status_.duplicates;error.clear();return true;}
-    status_.ack_mask|=bit(sender);
-    if(status_.ack_mask==status_.required_mask)return finish(Outcome::Confirmed,"",error);
-    return true;
-}
-bool Controller::finish(Outcome outcome,const std::string& cause,std::string& error) {
-    if(!pending_)return fail("completion lacks pending action",error,true);
-    const auto id=identity(pending_->request);auto& c=history_.at(id);
-    Message m=c.has_result?c.result:*pending_;m.kind=Kind::Completion;m.ack_peer=0;m.revision=status_.host_revision;
-    if(!m.revision)m.revision=1;
-    m.required_mask=context_.peer_mask;m.outcome=outcome;m.cause=cause;c.completion=m;c.has_completion=true;
-    pending_.reset();status_.pending=false;status_.outcome=outcome;status_.cause=cause;
-    if(outcome==Outcome::Confirmed)++status_.confirmed;
-    else {++status_.failed;if(logger_)logger_("error","completion",cause);}
-    if(outcome==Outcome::Unknown)status_.locked=true;
-    bool sent=true;
-    for(uint64_t peer=1;peer<=4;++peer)if(peer!=context_.local_peer&&(context_.peer_mask&bit(peer)))if(!send(peer,m,error))sent=false;
-    if(logger_&&outcome==Outcome::Confirmed)logger_("info","completion","all required native execution and retirement ACKs received");
-    return sent;
-}
-bool Controller::completion(const Message& m,std::string& error) {
-    if(context_.role!=Role::Client)return fail("completion delivered to Host",error);
-    const auto id=identity(m.request);auto old=history_.find(id);
-    if(old!=history_.end()&&old->second.has_completion) {
-        if(old->second.completion!=m)return fail("conflicting duplicate completion",error,true);
-        ++status_.duplicates;return true;
-    }
-    if(old!=history_.end()&&!same_action(old->second.request,m))return fail("completion request differs",error,true);
-    const bool had_result=old!=history_.end()&&old->second.has_result;
-    const bool matching_pending=pending_&&same_action(*pending_,m);
-    const bool matching_local=local_request_&&same_action(*local_request_,m);
-    if(had_result) {
-        if(!matching_pending||pending_->kind!=Kind::HostResult||m.revision!=last_result_revision_||
-           m.revision!=status_.host_revision||old->second.result.revision!=m.revision||old->second.result.evidence!=m.evidence)
-            return fail("completion differs from current native application flow/revision",error,true);
-        if(m.outcome==Outcome::RejectedNoEffect)return fail("no-effect completion follows native application",error,true);
-        if(m.outcome==Outcome::Confirmed&&(!old->second.has_ack||old->second.ack.outcome!=Outcome::Confirmed))
-            return fail("success completion lacks actual native local apply ACK",error,true);
-    } else {
-        if(m.outcome==Outcome::Confirmed||last_result_revision_==UINT64_MAX||m.revision!=last_result_revision_+1||
-           m.request.host_revision>last_result_revision_||(pending_&&pending_->kind==Kind::HostResult))
-            return fail("completion without native result is stale, reordered or overlaps native application",error,true);
-        if(m.request.peer==context_.local_peer&&(!matching_local||!matching_pending||old==history_.end()))
-            return fail("completion has no associated local request flow",error,true);
-        if(m.outcome==Outcome::RejectedNoEffect&&m.evidence!=Evidence{})
-            return fail("no-effect completion carries native evidence",error,true);
-    }
-    if(old==history_.end()) {
-        Message original=m;original.kind=Kind::Request;original.revision=0;original.required_mask=0;original.outcome=Outcome::Pending;original.evidence={};original.cause.clear();
-        remember(id,original);old=history_.find(id);
-    }
-    old->second.completion=m;old->second.has_completion=true;
-    if(matching_pending)pending_.reset();
-    if(local_request_&&same_action(*local_request_,m))local_request_.reset();
-    if(!pending_&&local_request_){pending_=local_request_;deadline_=local_deadline_;}
-    status_.pending=pending_.has_value();status_.outcome=m.outcome;status_.cause=m.cause;
-    status_.host_revision=m.revision;last_result_revision_=m.revision;
-    if(m.outcome==Outcome::Confirmed){++status_.confirmed;return true;}
-    if(m.outcome==Outcome::Unknown)return fail("Host completion Unknown: "+m.cause,error,true);
-    ++status_.failed;if(logger_)logger_("error","completion",m.cause);return true;
-}
-bool Controller::reject_request(const Message& request,const std::string& cause,bool cache,std::string& error) {
-    Message rejected=request;rejected.kind=Kind::RequestRejected;rejected.revision=status_.host_revision;
-    rejected.required_mask=context_.peer_mask;rejected.outcome=Outcome::RejectedNoEffect;rejected.cause=cause;
-    if(cache){auto& entry=remember(identity(request.request),request);entry.completion=rejected;entry.has_completion=true;}
-    fail(cause,error);
-    return send(request.request.peer,rejected,error);
-}
-bool Controller::rejection(const Message& rejected,std::string& error) {
-    if(context_.role!=Role::Client||rejected.request.peer!=context_.local_peer)return fail("request rejection role/peer mismatch",error);
-    auto old=history_.find(identity(rejected.request));
-    if(old==history_.end()||!same_action(old->second.request,rejected))return fail("request rejection does not match local request",error,true);
-    if(old->second.has_completion) {
-        if(old->second.completion!=rejected)return fail("conflicting duplicate request rejection",error,true);
-        ++status_.duplicates;return true;
-    }
-    if(old->second.has_result)return fail("Host rejects request after native execution",error,true);
-    old->second.completion=rejected;old->second.has_completion=true;
-    if(local_request_&&same_action(*local_request_,rejected))local_request_.reset();
-    if(pending_&&same_action(*pending_,rejected))pending_.reset();
-    status_.pending=pending_.has_value();status_.outcome=rejected.outcome;status_.cause=rejected.cause;++status_.failed;
-    if(logger_)logger_("error","request rejection",rejected.cause);
-    error.clear();return true;
-}
 bool Controller::receive(uint64_t sender,const uint8_t* bytes,size_t size,uint64_t now,std::string& error) {
     if(!guard(error)||!update_time(now,error))return false;
     if(sender<1||sender>4||sender==context_.local_peer||!(context_.peer_mask&bit(sender)))return fail("untrusted transport sender",error);
-    if(ordered_)return ordered_receive(sender,bytes,size,error);
-    bool state_handled=false;if(!invoke([&]{return engine_.receive_authority_state(sender,bytes,size,state_handled,error);},error))return fail("authority state receive: "+error,error);
-    if(state_handled)return true;
-    Message m;if(!decode(bytes,size,m,error))return fail(error,error);
-    if(sender<1||sender>4||sender==context_.local_peer||!(context_.peer_mask&bit(sender)))return fail("untrusted transport sender",error);
-    if(m.session!=context_.session||m.request.snapshot_uuid!=context_.snapshot_uuid)return fail("packet session or snapshot differs",error);
-    if(m.kind!=Kind::Request&&m.required_mask!=context_.peer_mask)return fail("packet immutable participant mask differs",error,true);
-    if(m.kind!=Kind::Request&&m.kind!=Kind::ApplyAck&&sender!=context_.host_peer)return fail("result/completion sender is not Host",error);
-#ifdef MT2MP_FRAMEWORK_PLUGIN
-    reporting::event("action.received."+std::to_string(unsigned(m.kind)),{{"action_sequence",m.request.sequence},{"action_type",uint64_t(m.request.action)},
-        {"revision",m.revision},{"peer_slot",sender},{"required_mask",m.required_mask},{"ack_mask",uint64_t(status_.ack_mask)},
-        {"bytes",uint64_t(size)}},m.request.action_uuid);
-#endif
-    switch(m.kind) {
-    case Kind::Request:return request(m,sender,error);
-    case Kind::HostResult:return result(m,error);
-    case Kind::ApplyAck:return ack(m,sender,error);
-    case Kind::Completion:return completion(m,error);
-    case Kind::RequestRejected:return rejection(m,error);
-    }
-    return fail("unsupported action packet",error);
+    if(!ordered_)return fail("action packets require the ordered co-op session",error);
+    return ordered_receive(sender,bytes,size,error);
 }
 bool Controller::tick_held_service(uint64_t now,std::string& error,const std::function<bool(std::string&)>& interruption) {
     if(!guard(error,ordered_?&interruption:nullptr))return false;
@@ -3020,16 +2669,7 @@ bool Controller::tick_held_service(uint64_t now,std::string& error,const std::fu
 }
 bool Controller::tick(uint64_t now,std::string& error) {
     if(!guard(error)||!update_time(now,error))return false;
-    if(ordered_)return ordered_tick(error);
-    if(authority_waiting_&&now_<deadline_) {const auto waiting=*authority_waiting_;if(!result(waiting,error))return false;}
-    if(!update_time(now_,error))return false;
-    if((pending_&&now_>=deadline_)||(local_request_&&local_deadline_&&now_>=local_deadline_)) {
-        const auto expired_deadline=local_request_&&local_deadline_?std::min(deadline_,local_deadline_):deadline_;
-        const auto cause="native apply ACK observation timeout now_ms="+std::to_string(now_)+" deadline_ms="+std::to_string(expired_deadline)+
-            " actual_mask="+std::to_string(status_.ack_mask)+" required_mask="+std::to_string(status_.required_mask)+"; no native retry";
-        if(context_.role==Role::Host)return finish(Outcome::Unknown,cause,error);
-        return fail(cause,error,true);
-    }
-    error.clear();return true;
+    if(!ordered_)return fail("action tick requires the ordered co-op session",error);
+    return ordered_tick(error);
 }
 }

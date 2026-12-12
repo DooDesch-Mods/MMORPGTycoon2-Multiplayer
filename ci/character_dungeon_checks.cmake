@@ -1,4 +1,4 @@
-foreach(name protocol controller)
+foreach(name protocol)
     set(target "test_npc_quest_edit_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp"
         "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
@@ -13,10 +13,10 @@ foreach(name protocol controller)
     add_test(NAME npc_quest_edit_${name} COMMAND ${target})
     set_tests_properties(npc_quest_edit_${name} PROPERTIES TIMEOUT 60)
 endforeach()
-foreach(name character_membership_reader character_npc_completion character_actor_records character_membership_protocol character_membership_controller character_remove_origin character_boss_retirement quest_cascade character_catalogue_proof)
+foreach(name character_membership_reader character_npc_completion character_actor_records character_membership_protocol character_remove_origin character_boss_retirement quest_cascade character_catalogue_proof)
     set(target "test_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
-    if(name STREQUAL "character_membership_protocol" OR name STREQUAL "character_membership_controller")
+    if(name STREQUAL "character_membership_protocol")
         target_sources(${target} PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp")
@@ -33,7 +33,7 @@ foreach(name character_membership_reader character_npc_completion character_acto
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endforeach()
 foreach(family rename stat)
-    foreach(name protocol controller)
+    foreach(name protocol)
         set(target "test_character_${family}_${name}")
         add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
@@ -50,13 +50,13 @@ foreach(family rename stat)
     endforeach()
 endforeach()
 foreach(family ability_edit costume_edit dungeon_config dungeon_light dungeon_sound dungeon_palette dungeon_gizmo building_status)
-    foreach(name protocol controller)
+    foreach(name protocol)
         set(target "test_${family}_${name}")
         add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp")
-        if(family STREQUAL "dungeon_gizmo" AND name STREQUAL "controller")
+        if(family STREQUAL "dungeon_gizmo")
             target_sources(${target} PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/live_host_state/network/node_state.cpp")
         endif()
         target_include_directories(${target} PRIVATE "${MT2MP_SOURCE_ROOT}/src/game" "${MT2MP_SOURCE_ROOT}/include")
@@ -203,10 +203,10 @@ if(MSVC)
 endif()
 add_test(NAME building_npc_protocol COMMAND test_building_npc_protocol)
 set_tests_properties(building_npc_protocol PROPERTIES TIMEOUT 60)
-foreach(name dungeon_cells_native dungeon_scene_records dungeon_zone_cascade dungeon_cells_protocol dungeon_cells_controller dungeon_cells_history)
+foreach(name dungeon_cells_native dungeon_scene_records dungeon_zone_cascade dungeon_cells_protocol dungeon_cells_history)
     set(target "test_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
-    if(name STREQUAL "dungeon_cells_protocol" OR name STREQUAL "dungeon_cells_controller")
+    if(name STREQUAL "dungeon_cells_protocol")
         target_sources(${target} PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp")
@@ -220,7 +220,7 @@ foreach(name dungeon_cells_native dungeon_scene_records dungeon_zone_cascade dun
     add_test(NAME ${name} COMMAND ${target})
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endforeach()
-foreach(name ability_membership_protocol ability_membership_controller ability_receiver_cleanup)
+foreach(name ability_membership_protocol ability_receiver_cleanup)
     set(target "test_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
     if(NOT name STREQUAL "ability_receiver_cleanup")

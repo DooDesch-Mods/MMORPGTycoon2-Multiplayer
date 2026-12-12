@@ -8,11 +8,10 @@ bool enable(std::string&);
 void tick();
 bool enabled() noexcept;
 nlohmann::json status();
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,
-    const action_session::Evidence* authority,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
-action_session::Outcome perform_history(const action_session::Binding&,const action_session::Request&,const action_session::Evidence*,std::string&);
+action_session::Outcome perform_history(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe_history(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire_history(const action_session::Binding&,const action_session::Request&,std::string&);
 bool retired_keys(const action_session::Binding&,const action_session::Request&,std::vector<std::string>&,std::string&);

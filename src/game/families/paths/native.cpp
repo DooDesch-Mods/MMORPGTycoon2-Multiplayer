@@ -7,10 +7,10 @@ namespace rt = ui_path_runtime;
 namespace {
 void (*const pumps[])(){rt::tick};
 
-a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    if (!history(request)) return rt::perform(binding, request, host, error);
+a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, std::string& error) {
+    if (!history(request)) return rt::perform(binding, request, error);
     if (!world.scope(request, error) || !world.current(binding, request.snapshot_uuid, error)) return a::Outcome::RejectedNoEffect;
-    return rt::perform_history(binding, request, host, error);
+    return rt::perform_history(binding, request, error);
 }
 bool look(World& world, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
     if (!history(request)) return rt::observe(binding, request, out, error);

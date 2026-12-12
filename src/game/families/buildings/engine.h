@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace mt2mp::world_state { class Table; }
-namespace mt2mp::game::live_host_state { class Bridge; }
 namespace mt2mp::action_session::ui_capture { struct Replay; }
 
 namespace mt2mp::game::families::buildings {
@@ -16,8 +15,6 @@ class Services : public World {
 public:
     // Shared world rows of the bound snapshot.
     virtual world_state::Table& table() = 0;
-    // Live state-copy bridge; nullptr until the live session binds it and in the ordered session.
-    virtual live_host_state::Bridge* const& live_state() = 0;
     // current(), then the full Ledger.
     virtual bool ledger(const a::Binding&, a::Ledger&, std::string& error) = 0;
     virtual bool read_ledger(a::Ledger&, std::string& error) = 0;
@@ -28,8 +25,8 @@ public:
 class Engine {
 public:
     virtual ~Engine() = default;
-    // Runs the request; host is the Host evidence when a Client applies a Host result.
-    virtual a::Outcome perform(const a::Binding&, const a::Request&, const a::Evidence* host, std::string& error) = 0;
+    // Runs the request inside its consumed ordered command.
+    virtual a::Outcome perform(const a::Binding&, const a::Request&, std::string& error) = 0;
     virtual bool observe(const a::Binding&, const a::Request&, a::Evidence& out, std::string& error) = 0;
     virtual bool retire(const a::Binding&, const a::Request&, std::string& error) = 0;
     // Ordered admission of a Building request; its history needs the exact retained source mutation.

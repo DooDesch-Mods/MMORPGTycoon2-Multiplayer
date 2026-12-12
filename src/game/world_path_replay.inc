@@ -89,16 +89,15 @@ uint32_t replay_pass(uintptr_t image,const action::WorldPathIntent& intent,
         return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,
-                        const action::Evidence* authority,std::string& error){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* r=runtime(error);
     if(!r||!capture.ready||!action::world_path_valid(request.world_path)||
        (request.action!=action::Action::PlaceWall&&request.action!=action::Action::PlacePass&&request.action!=action::Action::RemoveWorldPath)){
         if(error.empty())error="Wall/Pass original native runtime or intent unavailable";
         return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     const bool ordered=action::tick_commands::authority::active();
-    if(GetCurrentThreadId()!=r->thread||(!ordered&&bool(authority)==Config::instance().is_host)){
+    if(GetCurrentThreadId()!=r->thread||(!ordered&&!Config::instance().is_host)){
         error="Wall/Pass Mainthread or authority role differs";return action::Outcome::RejectedNoEffect;}
     uint64_t revision=0;
     if(!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error))
@@ -115,10 +114,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         return action::Outcome::RejectedNoEffect;
     if(undo_before.active_graph||before.wire.complete_sha256!=intent.graph_before_sha256){
         error="Wall/Pass idle Undo or complete World before witness differs";
-        return action::Outcome::RejectedNoEffect;}
-    if(authority&&(authority->before!=money||!authority->world_path_before||
-                   *authority->world_path_before!=before.wire)){
-        error="Wall/Pass Client full World/ledger before differs from Host";
         return action::Outcome::RejectedNoEffect;}
     if(intent.kind==action::WorldPathKind::Wall&&!wall_private_ready(*r,error))
         return action::Outcome::RejectedNoEffect;
@@ -218,10 +213,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     operation.evidence.undo_confirmed=true;
     if(!action::valid_world_path_effect(request,operation.evidence)){
         error=operation.cause="Pass complete native effect changed outside typed receipt";
-        return action::Outcome::Unknown;}
-    if(authority&&(authority->after!=operation.evidence.after||
-                   authority->world_path_after!=operation.evidence.world_path_after)){
-        error=operation.cause="Pass Client full World/ledger after differs from Host";
         return action::Outcome::Unknown;}
     operation.confirmed=true;return action::Outcome::Confirmed;
 }

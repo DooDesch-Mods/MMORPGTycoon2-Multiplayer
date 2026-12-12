@@ -17,8 +17,7 @@ struct Port {
     action::Evidence evidence;
     scenery_alias_order::Receipt settled_aliases;
     int32_t category=-1,variant=-1,seen_births=0;
-    bool no_effect=false,rng_attempted=false,history_started=false;
-    std::optional<action::SceneryStrokeState> authority_before;
+    bool no_effect=false,history_started=false;
     bool ready(const action::SceneryStrokeIntent& intent,std::string& e){
         if(!installed||!r.ready||r.thread!=GetCurrentThreadId()||!action::valid_scenery_stroke(intent)||!verify_routes(r,true,e)||
            !resolve_catalog(r,intent,category,variant,e))return q::fail(e,e.empty()?"Scenery original replay input/routes/catalog are unavailable":e);
@@ -36,15 +35,6 @@ struct Port {
         return true;
     }
     bool prepare(const action::SceneryStrokeIntent& intent,std::string& e){
-        if(authority_before){
-            rng_attempted=true;
-            if(!fault(calls::seed(before.props.random,before.region_random,*authority_before),"authority RNG seed",e))return false;
-            std::array<uint64_t,4> global{},regional{};
-            if(!q::at(r.memory,before.props.random,0,global,e)||!q::at(r.memory,before.region_random,0,regional,e)||
-               global!=authority_before->random||regional!=authority_before->region_random)
-                return q::fail(e,e.empty()?"Scenery authority RNG seed readback differs":e);
-            before.state.random=global;before.state.region_random=regional;before.props.state.random=global;
-        }
         cursor.image=r.image;
         if(!fault(calls::construct(cursor,intent,before.region,category,variant),"cursor/options construction",e)||!cursor.constructed)return false;
         for(const auto& stamp:intent.stamps){auto shape=std::make_unique<Shape>();shape->transfer.image=r.image;shapes.push_back(std::move(shape));auto& owned=*shapes.back();

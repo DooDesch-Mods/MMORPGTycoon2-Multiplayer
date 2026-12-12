@@ -348,11 +348,6 @@ bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_du
         in_dungeon=shard!=uintptr_t(actual.map)+0x1c0;
         if(!in_dungeon&&!q::at(memory,region,0x834,id,error))return false;
     }
-    if(in_dungeon){
-        bool held=false;
-        if(!typed_action_runtime::resolve_held_dungeon_destination(destination,key,held,error))return false;
-        if(held)return true;
-    }
     return in_dungeon?bind_scene_destination(destination,key,error):bind_destination(id,destination,key,error);
 }
 bool initialize(std::string& error) {

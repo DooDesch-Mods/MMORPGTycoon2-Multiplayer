@@ -99,7 +99,7 @@ bool level_inverse(Runtime& r,const LocalView& view,const action::RegionProperty
        !at(r,op,0xb8,region,e)||!at(r,op,0xc0,type,e)||!at(r,op,0xc4,range,e))return fail(e,e.empty()?"region level Undo requires one DoConfigureRegion":e);
     return (ap==r.image+0x17295d0&&region==view.region&&type==before.type&&range==std::array<int32_t,2>{before.level,before.max_level})||fail(e,"region level original Undo inverse Region/type/range differs");
 }
-action::Outcome level_perform(Runtime& r,const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome level_perform(Runtime& r,const action::Binding& binding,const action::Request& request,std::string& e){
     const auto& intent=request.region_property;LocalView view;action::RegionPropertyState before;action::Ledger money;action::RegionLevelState actors;uintptr_t global=0;
     uintptr_t cursor=0,collision=0,window=0,widget=0,map=0,found=0;std::array<int32_t,3> prior{},domain{};undo::UndoWitness undo_before;
     if(!property_read(r,intent.id,0,before,view,e)||!bound(view,binding,request.snapshot_uuid,e)||!ledger(money,e)||
@@ -110,14 +110,10 @@ action::Outcome level_perform(Runtime& r,const action::Binding& binding,const ac
     if(!at(r,r.image,0x13eb8c0,map,e))return action::Outcome::RejectedNoEffect;
     const auto hit=property_hit_region(r.image,map,intent.hit.data(),found);
     if(hit||found!=view.region){e="region level hit resolves another Region SEH="+std::to_string(hit);return action::Outcome::RejectedNoEffect;}
-    if(authority&&(authority->before!=money||!property_same_before(before,authority->property_before))){e="region level Client actor roster/levels/Region/Ledger differs from Host before";return action::Outcome::RejectedNoEffect;}
-    PropertyOperation operation;operation.binding=binding;operation.request=request;operation.ordered=action::tick_commands::authority::active();operation.evidence.before=money;operation.evidence.property_before=authority?authority->property_before:before;
+    PropertyOperation operation;operation.binding=binding;operation.request=request;operation.ordered=action::tick_commands::authority::active();operation.evidence.before=money;operation.evidence.property_before=before;
     if(!property_receipt_begin(r,operation,e))return action::Outcome::RejectedNoEffect;
     auto& saved=properties.operations.emplace(request.action_uuid,std::move(operation)).first->second;
     auto unknown=[&](const std::string& cause){e=saved.cause=cause;return action::Outcome::Unknown;};
-    if(authority){std::memcpy(reinterpret_cast<void*>(view.random),authority->property_before.content.random.data(),32);
-        std::memcpy(reinterpret_cast<void*>(view.region+0x268),authority->property_before.type_random.data(),32);
-        std::memcpy(reinterpret_cast<void*>(global),authority->property_before.actors->global_random.data(),32);}
     properties.replaying=true;uint32_t restore=0;const auto original=level_original(r.image,cursor,collision,window,widget,view.region,saved,restore);properties.replaying=false;
     if(original||restore||!saved.attempted||!saved.returned||!saved.level_destroyed)return unknown("region level original Press/Drag/Release/cleanup failed SEH="+std::to_string(original)+" restore="+std::to_string(restore));
     action::RegionPropertyState after;LocalView after_view;action::RegionLevelState after_actors;uintptr_t after_global=0;undo::UndoWitness undo_after;
@@ -128,7 +124,6 @@ action::Outcome level_perform(Runtime& r,const action::Binding& binding,const ac
     auto expected=before;expected.level=intent.levels[0];expected.max_level=intent.levels[1];expected.content.random=after.content.random;expected.type_random=after.type_random;expected.actors=after.actors;
     if(after!=expected||actors.roster_sha256!=after_actors.roster_sha256||actors.counts!=after_actors.counts||actors.expected_sha256!=after_actors.levels_sha256||after_actors.expected_sha256!=after_actors.levels_sha256||money!=saved.evidence.after)
         return unknown("region level original actor clamp/roster/Region/Ledger differs");
-    if(authority&&(saved.evidence.property_after!=authority->property_after||saved.evidence.after!=authority->after||saved.evidence.region_retired_sha256!=authority->region_retired_sha256))return unknown("region level original consequence differs from Host");
     if(!property_receipt_end(r,saved,e))return unknown(e);
     saved.confirmed=true;return action::Outcome::Confirmed;
 }

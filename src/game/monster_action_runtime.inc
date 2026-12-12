@@ -92,9 +92,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Monster actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& e){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered Monster execution forbids Host result state and RNG adoption");
         return ordered_scope(binding,request,e);
     }
     return !ordered_mode()||fail(e,"Ordered Monster execution requires current consumed command scope");
@@ -448,8 +447,8 @@ bool native_ui(const json& args,json& result,std::string& e)try{
     reject(e);return false;
 }
 
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     if(request.action!=a::Action::PlaceMonster||!a::valid_monster_intent(request.monster)||!state.ready||GetCurrentThreadId()!=state.thread){e="Monster runtime/Mainthread/typed intent unavailable";return a::Outcome::RejectedNoEffect;}
     if(state.operations.contains(request.action_uuid)){e="Monster action already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
@@ -474,15 +473,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!pose(m,tool,request.monster,p.region.region,e))return unknown(e);
     d::Sample before;a::MonsterState value;
     if(!effect(m,p,before,value,e)||!no_gameplay_change(prepared,before))return unknown(e.empty()?"Monster MouseOver/Press changed gameplay":e);
-    if(authority){
-        if(!a::zone_shared_content(value.roster,authority->monster_before.roster)||ledger(before.money)!=authority->before)
-            return unknown("Monster Client canonical BEFORE census/counters/Undo/Release/ledger differs from Host");
-        const auto local=before.state.region_random;op.attempted|=512;seh=action_runtime::seed(state.image,authority->monster_before.roster.global_random);
-        if(seh)return unknown("Monster Host RNG adoption SEH="+std::to_string(seh));
-        op.returned|=512;
-        if(!effect(m,p,before,value,e)||value.roster.region_random!=local||!a::monster_shared_state(value,authority->monster_before))
-            return unknown(e.empty()?"Monster Host RNG adoption/current readback differs":e);
-    }
     op.evidence.before=ledger(before.money);op.evidence.monster_before=value;
     op.attempted|=128;state.replaying=true;seh=input(0x5c5b60,tool,request.monster.position);state.replaying=false;
     if(seh)return unknown("Monster original complete Release SEH="+std::to_string(seh));op.returned|=128;
@@ -507,8 +497,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(op.attempted!=op.returned)return unknown("Monster original call completion mask differs");
     if(const char* cause=a::monster_transition_error(request.monster,value,final))return unknown(std::string("Monster original transition: ")+cause);
     if(op.evidence.before!=op.evidence.after)return unknown("Monster original ledger changed");
-    if(authority&&!a::monster_shared_state(final,authority->monster_after))return unknown("Monster Client final actor/census/RNG differs from Host");
-    if(authority&&op.evidence.after!=authority->after)return unknown("Monster Client final ledger differs from Host");
     if(!identity::registry.confirm(request.action_uuid,e)||
        !remember_place_history(m,result.undo.undo.back(),op.uid,request.action_uuid,e))return unknown(e);
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;

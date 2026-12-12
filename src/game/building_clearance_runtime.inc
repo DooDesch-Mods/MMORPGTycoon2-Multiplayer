@@ -102,18 +102,6 @@ bool graph(Runtime& r,uintptr_t owner,const std::map<uint64_t,Saved>& saved,bool
         makes?saved:std::map<uint64_t,Saved>{},destroy,all,initial,error);
 }
 #include "ordered_clearance_capture.inc"
-bool authority_before(const Local& before,const action::Evidence* authority,std::string& error){
-    if(!authority)return true;
-    if(!authority->building_clearance)return q::fail(error,"Building clearance Client lacks the Host complete effect");
-    const auto& effect=*authority->building_clearance;
-    for(const auto& row:effect.removed){const auto found=before.objects.find(row.key);
-        if(found==before.objects.end()||found->second!=row)return q::fail(error,"Building clearance Client original Record/pose differs key="+row.key);}
-    for(const auto& row:effect.created)if(before.objects.contains(row.key))
-        return q::fail(error,"Building clearance Host restored alias is already live key="+row.key);
-    for(const auto& change:effect.changed){const auto found=before.objects.find(change.before.key);
-        if(found==before.objects.end()||found->second!=change.before)return q::fail(error,"Building clearance related Group before differs");}
-    return true;
-}
 }
 bool original_read_boundary(const std::string& snapshot,host::WorldState& out,bool& active,std::string& error){
     out={};active=false;
@@ -124,23 +112,19 @@ bool original_read_boundary(const std::string& snapshot,host::WorldState& out,bo
         if(error.empty())error="Ordered clearance original boundary has no exact consumed owner";return false;}
     active=true;return true;
 }
-bool capture(const action::Binding& binding,const action::Request& request,Snapshot& out,std::string& error,
-             const action::Evidence* authority){
+bool capture(const action::Binding& binding,const action::Request& request,Snapshot& out,std::string& error){
     out={};Runtime* r=nullptr;if(!runtime(r,binding,request,error))return false;
     if(request.action==action::Action::PlaceBuilding){
         bool scenery=false;scenery_kiss::NativeCatalog catalog(r->memory.process,r->image,r->thread);
         if(!catalog.classify_directory(request.building.type,scenery,error))return false;
-        if(scenery){
-            if(authority&&authority->building_clearance)return q::fail(error,"Scenery placement carries a Building clearance proof");
-            return true;
-        }
+        if(scenery)return true;
     }
     auto next=std::make_shared<Local>();next->binding=binding;next->request=request;
     if(request.action==action::Action::PlaceBuilding){
         if(action::tick_commands::authority::active()){
             action::Context context;
             if(!action::selected_session().current(context,error))return false;
-            if(authority||!action::tick_commands::authority::matches(context,binding,request,error))
+            if(!action::tick_commands::authority::matches(context,binding,request,error))
                 return q::fail(error,error.empty()?"Ordered clearance requires its exact local command without Host evidence":error);
             next->ordered_local=true;next->ordered_context=context;
             if(!world(*r,next->sample.world,error)||!ordered_owner(*r,*next,error)||!enable_make_observer(*r,error))return false;
@@ -149,7 +133,7 @@ bool capture(const action::Binding& binding,const action::Request& request,Snaps
         if(typed_action_runtime::controller_status().value("ordered",false))
             return q::fail(error,"Ordered clearance requires current consumed command scope");
     }
-    if(!read(*r,binding,*next,error)||!authority_before(*next,authority,error))return false;
+    if(!read(*r,binding,*next,error))return false;
     out.local=std::move(next);return true;
 }
 bool run_original(const Snapshot& before,const std::function<bool()>& original,std::string& error){
@@ -167,13 +151,13 @@ bool run_original(const Snapshot& before,const std::function<bool()>& original,s
     return result;
 }
 bool prepare_history(const action::Binding& binding,const action::Request& request,const Snapshot& source,
-                     Snapshot& before,std::string& error,const action::Evidence* authority){
+                     Snapshot& before,std::string& error){
     Runtime* r=nullptr;
     if(!runtime(r,binding,request,error)||!source.local||!source.local->finished||source.local->binding!=binding||
        source.local->request.action_uuid!=request.target_action_uuid||source.local->request.snapshot_uuid!=request.snapshot_uuid||
        source.local->request.canonical_record_key!=request.canonical_record_key)
         return q::fail(error,error.empty()?"Building clearance history lacks its confirmed source":error);
-    if(!capture(binding,request,before,error,authority))return false;
+    if(!capture(binding,request,before,error))return false;
     const bool restoring=request.action==action::Action::UndoBuilding;
     for(const auto& [uid,saved]:source.local->removed){
         const auto found=before.local->live.find(uid);
@@ -276,14 +260,14 @@ bool settle(const action::Binding& binding,const action::Request& request,const 
     out.local=std::move(next);return true;
 }
 bool finish(const action::Binding& binding,const action::Request& request,const Snapshot& before,
-            Snapshot& after,const action::Evidence* authority,std::string& error){
+            Snapshot& after,std::string& error){
     Runtime* r=nullptr;
     if(!runtime(r,binding,request,error)||!before.local||!after.local||after.local->request!=request||after.local->finished)
         return q::fail(error,error.empty()?"Building clearance full Record settlement receipt differs":error);
     auto& next=*after.local;
     if(next.ordered_local){
         ordered_empty_clearance::Receipt actual;
-        if(authority||!before.local->ordered_local||!read_empty(*r,next,actual,error)||actual!=next.empty_receipt)
+        if(!before.local->ordered_local||!read_empty(*r,next,actual,error)||actual!=next.empty_receipt)
             return q::fail(error,error.empty()?"Ordered clearance original receipt changed":error);
         next.finished=true;
         LOG_INFO("[OrderedClearance] action={} original_operations={} cash_operations={} removed_scenery={} affected_groups={} confirmed=true",request.action_uuid,actual.operations.size(),actual.cash.size(),next.removed.size(),next.parents.size());
@@ -298,8 +282,6 @@ bool finish(const action::Binding& binding,const action::Request& request,const 
         return q::fail(error,"Building clearance canonical Record effect differs from original graph set");
     for(const auto& row:affected){const auto found=next.original.find(row.key);
         if(found==next.original.end()||found->second!=row)return q::fail(error,"Building clearance original/restored complete Record differs key="+row.key);}
-    if(authority&&(!authority->building_clearance||*authority->building_clearance!=next.effect))
-        return q::fail(error,"Building clearance Client complete effect differs from Host");
     next.finished=true;return true;
 }
 bool observe_ordered(const action::Binding& binding,const action::Request& request,const Snapshot& expected,bool& handled,std::string& error){

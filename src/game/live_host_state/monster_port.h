@@ -11,7 +11,6 @@ struct MonsterPort {
     }
     virtual bool preflight(const Context&,const Binding&,const Frame&,std::string&)=0;
     virtual bool apply(const Context&,const Binding&,const Frame&,monsters::Receipt&,std::string&)=0;
-    virtual bool after_action(const Context&,const Binding&,std::string&)=0;
     virtual nlohmann::json status()const=0;
 };
 }

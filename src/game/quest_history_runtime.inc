@@ -47,10 +47,10 @@ bool remember(const a::Binding& binding,const a::Request& request,uintptr_t owne
     source.owner=owner;source.manager=before.manager;source.before=before.owners.at(owner);source.after=after.owners.at(owner);return true;
 }
 void clear(){sources.clear();operations.clear();}
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e){
-    uint64_t revision=0;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e){
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!state.ready||GetCurrentThreadId()!=state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||request.canonical_record_key!="quests:"+request.target_action_uuid||
+       (!ordered&&!Config::instance().is_host)||request.canonical_record_key!="quests:"+request.target_action_uuid||
        (request.action!=a::Action::UndoBuilding&&request.action!=a::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Quest history requires current bound pending Mainthread/authority";return a::Outcome::RejectedNoEffect;}
@@ -65,19 +65,11 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !quest_list::state_read(m,binding,request.snapshot_uuid,p,local,source.key,before,refs,sample,value,e,&previous)||
        !building_history_slice::graph_for(request.action,request.target_action_uuid,pointer,e)||!graph(m,pointer,destination,e)||
        !destinations(m,p,destination,e))return a::Outcome::RejectedNoEffect;
-    if(authority){auto current=value;current.global_random=authority->quest_list_before.global_random;
-        if(current!=authority->quest_list_before||ledger(sample.money)!=authority->before||authority->before!=authority->after||
-           !authority->undo_confirmed||authority->target_retired||authority->selection_confirmed){e="Quest history Client complete before differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.owner=local.object;op.pin=p;
     const auto unknown=[&](const std::string& cause){e=op.cause=cause.empty()?"Quest history failed without cause":cause;return a::Outcome::Unknown;};
-    if(authority){const auto seh=action_runtime::seed(state.image,authority->quest_list_before.global_random);
-        if(seh)return unknown("Quest history Host RNG seed SEH="+std::to_string(seh));
-        const auto regional=sample.state.region_random;
-        if(!quest_list::state_read(m,binding,request.snapshot_uuid,p,local,source.key,before,refs,sample,value,e,&previous)||
-           value!=authority->quest_list_before||sample.state.region_random!=regional)return unknown(e.empty()?"Quest history Host RNG seed readback differs":e);}
     op.before=std::move(before);op.refs_before=std::move(refs);op.sample=sample;op.evidence.before=ledger(sample.money);op.evidence.quest_list_before=value;
     op.attempted=true;const auto result=building_history_slice::perform(request.action,request.target_action_uuid,e);
-    if(result!=a::Outcome::Confirmed){op.cause=e;return authority||result==a::Outcome::Unknown?unknown(e):result;}
+    if(result!=a::Outcome::Confirmed){op.cause=e;return result==a::Outcome::Unknown?unknown(e):result;}
     const auto opposite=undo?a::Action::RedoBuilding:a::Action::UndoBuilding;Pin after_pin;action_runtime::ui::LocalBinding after_local;
     if(!building_history_slice::graph_for(opposite,request.target_action_uuid,op.inverse,e)||!graph(m,op.inverse,op.before.owners.at(op.owner),e)||
        !quest_list::bind_owner(m,binding,request.snapshot_uuid,source.key,source.region,after_local,after_pin,e)||
@@ -91,8 +83,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        protected_state!=op.sample.state||op.result.release_edits!=op.sample.release_edits||ledger(op.result.money)!=op.evidence.before)
         return unknown(e.empty()?"Quest history changed protected Region, release or Ledger values":e);
     op.evidence.after=ledger(op.result.money);op.evidence.quest_list_after=value;op.evidence.undo_confirmed=true;
-    if(authority&&(op.evidence.quest_list_after!=authority->quest_list_after||op.evidence.after!=authority->after))
-        return unknown("Quest history complete original result differs from Host");
     op.confirmed=true;return a::Outcome::Confirmed;
 }
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& out,std::string& e){

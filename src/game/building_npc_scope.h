@@ -43,10 +43,9 @@ bool retirement_scope(Read& at,const std::vector<dungeon_scene_roster::Scene>& s
         return fail(error,"Building child NPC retirement original Scene reciprocal owner differs");
     output={image,selected->shard,selected->region};error.clear();return true;
 }
-// Scene membership comes from the existing original Dungeon roster. Only an
-// exact retained graph owner can replace active roster membership after Remove.
-template<class Read,class Root,class Scenes,class Held,class Find>
-bool scope(Read& at,Root& root,Scenes& scenes,Held& held,Find& find,uintptr_t image,uintptr_t world_root,
+// Scene membership comes from the existing original Dungeon roster.
+template<class Read,class Root,class Scenes,class Find>
+bool scope(Read& at,Root& root,Scenes& scenes,Find& find,uintptr_t image,uintptr_t world_root,
            const building_npc_lifecycle::Parent& parent,Scope& output,std::string& error){
     output={};if(parent.scene=="world"){uintptr_t region=0;if(!root(parent.saved_region,region,error))return false;
         output={image,world_root,region};return true;}
@@ -62,8 +61,7 @@ bool scope(Read& at,Root& root,Scenes& scenes,Held& held,Find& find,uintptr_t im
     if(ap!=image+0x16df760||uid!=parent.uid||!shard||!region||shard==world_root)
         return fail(error,"Building child NPC nonroot parent class/full UID/owner differs");
     if(selected){if(selected->shard!=shard||selected->region!=region)return fail(error,"Building child NPC exact active scene reciprocal owner differs");}
-    else {std::string key,scene;bool matched=false;if(!held(parent.object,key,matched,error,&scene))return false;
-        if(!matched||key!=parent.key||scene!=parent.scene)return fail(error,"Building child NPC absent active scene has no exact retained graph owner");}
+    else return fail(error,"Building child NPC absent active scene has no exact retained graph owner");
     if(!at(shard,0,ap,error))return false;
     if(ap!=image+0x17510c0)return fail(error,"Building child NPC current Shard class differs");
     if(!at(shard,0x48,type,error)||!at(region,0,ap,error))return false;
