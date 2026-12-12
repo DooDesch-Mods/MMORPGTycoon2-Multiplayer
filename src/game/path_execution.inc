@@ -39,10 +39,13 @@ bool enable(std::string& e) {
     if(path.attempted)return fail(e,"path hook installation already attempted");path.attempted=true;
     if(!native_error(enums(r->image,path.road,path.node),"canonical Road enum lookup",e)||path.road<0||path.road>=11||path.road==2||path.node<0||path.node>=6)return fail(e,"path canonical Road enum outside first-segment family: "+e);
     if(!terrain_settlement::enable(*r,e)||!code(*r,false,e))return false;
-    struct Hook{uintptr_t rva;void* entry;void** original;};
-    const Hook hooks[]{{0x5d2a00,reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&path.press)},{0x43ef90,reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&path.purchase)},{0x7b8750,reinterpret_cast<void*>(&remove_ui_entry),reinterpret_cast<void**>(&path.remove_ui)}};
-    for(const auto& h:hooks){auto s=MH_CreateHook(reinterpret_cast<void*>(r->image+h.rva),h.entry,h.original);if(s!=MH_OK||!*h.original)return fail(e,"path MH_CreateHook RVA="+std::to_string(h.rva)+" status="+std::to_string(s));}
-    if(!mt2mp::hooks::enable_prepared_routes(r->image,hooks,"path hook",e))return false;
+    namespace fam=families;
+    constexpr std::string_view actions="Path actions";
+    const fam::Hook routes[]{
+        {actions,{0x5d2a00,16,"4ce8bbd3ac8a4a7755ebc4d6f1fcbc14d687fc701b5509b77b76e0ec1e5258a2"},reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&path.press)},
+        {actions,{0x43ef90,16,"f663b8df2e655818f0934e5cb1c38fb263ef501d8db546f7580f9794e6c202c5"},reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&path.purchase)},
+        {actions,{0x7b8750,16,"89ede3f7976a33a11c77bd8dce80ef810b4c8aa47a02e78165a2e43fa878073a"},reinterpret_cast<void*>(&remove_ui_entry),reinterpret_cast<void**>(&path.remove_ui)}};
+    if(!fam::install(fam::paths::family,r->thread,r->image,{},routes,e))return false;
     if(!code(*r,true,e)||!world_path_runtime::enable(*r,e))return false;
     path.ready=true;return true;
 }

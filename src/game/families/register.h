@@ -4,14 +4,16 @@
 #include "prices/family.h"
 #include "region/family.h"
 #include "terrain/family.h"
+#include "paths/family.h"
+#include "monster_zone/family.h"
 
 // The register of every family. All lists that used to name actions one by one (rejection before ordering,
 // ordered admission, evidence coverage) are derived here.
 namespace mt2mp::game::families {
 inline constexpr const Family* registry[]{
-    &legacy::buildings, &legacy::logo, &region::family, &terrain::family, &legacy::paths, &legacy::network, &legacy::network_remove,
+    &legacy::buildings, &legacy::logo, &region::family, &terrain::family, &paths::family, &legacy::network, &legacy::network_remove,
     &prices::family, &management::family, &legacy::npc, &legacy::startingpoint, &legacy::research, &legacy::developer,
-    &legacy::monster_zone, &legacy::bug_fix, &legacy::monster, &legacy::quest_authoring, &legacy::quest_list, &legacy::prop_text,
+    &monster_zone::family, &legacy::bug_fix, &legacy::monster, &legacy::quest_authoring, &legacy::quest_list, &legacy::prop_text,
     &legacy::boss_phase, &legacy::service_membership, &legacy::selection_move, &legacy::district_text, &legacy::district_title,
     &legacy::group_edit, &legacy::duplicate, &legacy::scenery_stroke, &legacy::group_object, &legacy::boss_placement,
     &legacy::dungeon_input, &legacy::district_edit, &legacy::zone_edit, &legacy::district_stroke, &legacy::modular,

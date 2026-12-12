@@ -11,11 +11,15 @@ namespace region { const Native& native(); }
 namespace terrain { const Native& native(); }
 namespace management { const Native& native(); }
 namespace prices { const Native& native(); }
+namespace paths { const Native& native(); }
+namespace monster_zone { const Native& native(); }
 
 std::span<const Native* const> natives() {
-    // Pump and tick order follows the old chains: region, terrain, management, prices.
-    // Enable order: management installs before prices; region and terrain install during capture preparation.
-    static const Native* const list[]{&region::native(), &terrain::native(), &management::native(), &prices::native()};
+    // Pump and tick order follows the old chains: region, terrain, management, prices, paths, monster zone.
+    // Enable order: management installs before prices. Region, terrain and paths install during capture preparation,
+    // the monster zone at its place in enable_action_features.
+    static const Native* const list[]{&region::native(), &terrain::native(), &management::native(), &prices::native(),
+                                      &paths::native(), &monster_zone::native()};
     return list;
 }
 
