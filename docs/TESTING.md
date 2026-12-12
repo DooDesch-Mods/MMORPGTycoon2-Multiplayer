@@ -55,9 +55,12 @@ python -X utf8 tools/e2e/chain.py tools/e2e/chains/lobby_load.json --set world_n
 Without `--run-id` the runner uses `_MPTest/fl/run.json`. The result is
 `artifacts/chains/<chain>-<UTC>/result.json`: every step with its parameters,
 state, evidence and the first error. `--list` prints all blocks and their
-parameters. Release builds have no MCP mailbox; there only the Framework and
-log blocks work (`open_app`, `host_lobby`, `join_lobby`, `refresh_worlds`,
-`select_saved_world`, `wait_for_phase`, `leave`, `kill_peer`, `expect_log`).
+parameters. The lab runs the same DLL as players. The MCP mailbox, probe
+operations and synthetic input open only in a profile that
+`tools/framework_local_test.py` started with its test configuration; in any
+other profile only the Framework and log blocks work (`open_app`, `host_lobby`,
+`join_lobby`, `refresh_worlds`, `select_saved_world`, `wait_for_phase`,
+`leave`, `kill_peer`, `expect_log`).
 
 Chain format:
 
