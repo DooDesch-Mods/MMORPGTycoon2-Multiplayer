@@ -300,7 +300,13 @@ void subscriber_append_owned_code(Fake& fake,Backend& backend) {
     memory.unreadable=image+lookup;const auto reads=fake.count("verify:");
     CHECK(!append::resolve_append_api(memory,image,result,error));CHECK(error=="exact code read failed");
     CHECK(fake.count("verify:")==reads&&!result.context_construct&&!result.records.allocate);memory.unreadable=0;
-    for(const auto& row:append::native_codes)if(row.rva!=lookup){
+    {
+        constexpr auto find_uid=mt2mp::subscriber_lifecycle::find_uid_rva;
+        CodeMemory changed;changed.bytes.at(image+find_uid)[0]^=1;
+        CHECK(!append::resolve_append_api(changed,image,result,error));CHECK(!result.context_construct&&!result.records.allocate);
+        CHECK(error.rfind("Subscriber append native code mismatch RVA="+std::to_string(find_uid)+"; ",0)==0);
+    }
+    for(const auto& row:append::native_codes)if(row.rva!=lookup&&row.rva!=mt2mp::subscriber_lifecycle::find_uid_rva){
         CodeMemory changed;changed.bytes.at(image+row.rva)[0]^=1;
         const auto calls=fake.count("verify:");
         CHECK(!append::resolve_append_api(changed,image,result,error));CHECK(!result.context_construct&&!result.records.allocate);

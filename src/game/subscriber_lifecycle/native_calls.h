@@ -8,6 +8,7 @@ inline constexpr uintptr_t context_resolve_rva = 0x8a72b0;
 inline constexpr uintptr_t notify_login_rva = 0x2f4330;
 inline constexpr uintptr_t notify_logout_rva = 0x2f4060;
 inline constexpr uintptr_t lookup_rva = 0x8a7210;
+inline constexpr uintptr_t find_uid_rva = 0x481f60;
 inline constexpr uintptr_t manager_int_load_rva = 0xd3a830;
 inline constexpr uintptr_t next_id_property_rva = 0x13cd480;
 using ArrayLoad = void(*)(void*, void*, void*);
