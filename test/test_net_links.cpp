@@ -1,8 +1,12 @@
 #include "mt2mp/net/link_frame.h"
 #include "mt2mp/net/relay_link.h"
+#include "mt2mp/net/session.h"
 #include "mt2mp/net/steam_link.h"
+#include <deque>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 using namespace mt2mp::net::link;
@@ -120,7 +124,93 @@ void relay_link(){
     for(size_t index=0;index<RelayLink::max_inbox+5;++index)flooded.deliver(1,data,2);
     require(flooded.dropped()==5&&flooded.fault(fault)&&fault.cause.find("overflow")!=std::string::npos,"an overflowing inbox is a transport fault");
 }
+// Steam as the session sees it: a message from an account the receiver has not accepted yet waits, and the
+// receiver's SessionRequest callback asks for the accept that releases it.
+struct SteamNetwork {
+    struct Endpoint {
+        SteamNetwork* network=nullptr;uint64_t id=0;SteamLink* link=nullptr;
+        std::set<uint64_t> accepted,requested;
+        std::deque<std::pair<uint64_t,std::vector<uint8_t>>> inbox;
+        std::vector<std::pair<uint64_t,std::vector<uint8_t>>> waiting;
+        std::vector<std::unique_ptr<FakeMessage>> kept;
+    };
+    std::map<uint64_t,Endpoint> nodes;
+    Endpoint& add(uint64_t id){auto& node=nodes[id];node.network=this;node.id=id;return node;}
+    SteamMessagesApi api(uint64_t id){
+        SteamMessagesApi value;value.self=&nodes.at(id);
+        value.send=[](void* self,const SteamIdentity& remote,const void* data,uint32_t size,int,int){
+            auto& from=*static_cast<Endpoint*>(self);
+            const auto found=from.network->nodes.find(steam_id_of(remote));
+            if(found==from.network->nodes.end())return 3;
+            auto& to=found->second;const auto* bytes=static_cast<const uint8_t*>(data);
+            std::vector<uint8_t> copy(bytes,bytes+size);
+            if(to.accepted.contains(from.id))to.inbox.emplace_back(from.id,std::move(copy));
+            else{
+                to.waiting.emplace_back(from.id,std::move(copy));
+                if(to.requested.insert(from.id).second&&to.link)to.link->session_requested(from.id);
+            }
+            return steam_result_ok;
+        };
+        value.receive=[](void* self,int,void** messages,int capacity){
+            auto& node=*static_cast<Endpoint*>(self);int count=0;
+            while(count<capacity&&!node.inbox.empty()){
+                auto& [sender,bytes]=node.inbox.front();
+                node.kept.push_back(std::make_unique<FakeMessage>(sender,std::move(bytes)));
+                messages[count++]=node.kept.back()->raw.data();node.inbox.pop_front();
+            }
+            return count;
+        };
+        value.accept=[](void* self,const SteamIdentity& remote){
+            auto& node=*static_cast<Endpoint*>(self);const auto from=steam_id_of(remote);
+            node.accepted.insert(from);
+            for(auto it=node.waiting.begin();it!=node.waiting.end();){
+                if(it->first==from){node.inbox.push_back(std::move(*it));it=node.waiting.erase(it);}else ++it;
+            }
+            return true;
+        };
+        value.close_session=[](void*,const SteamIdentity&){return true;};
+        value.release=[](void*){};
+        return value;
+    }
+};
+mt2mp::net::session_binding::Build steam_build(){
+    return {"0.1.0","0.6.3",std::string(64,'a'),std::string(64,'b'),std::string(64,'c')};
+}
+void steam_session(){
+    using namespace mt2mp::net::session;
+    SteamNetwork network;
+    auto& host_node=network.add(1001);auto& client_node=network.add(1002);network.add(7777);
+    const std::array<uint64_t,max_slot+1> accounts{0,1001,1002,0,0};
+    SteamLink host_link(network.api(1001),accounts,1),client_link(network.api(1002),accounts,2);
+    host_node.link=&host_link;client_node.link=&client_link;
+    Identity host_id;host_id.lobby=7;host_id.session=9;host_id.own=1;host_id.members=0b11;host_id.instance=11;host_id.build=steam_build();
+    Identity client_id=host_id;client_id.own=2;client_id.instance=22;
+    std::vector<std::string> logs;
+    const auto sink=[&logs](LogLevel,const std::string& line){logs.push_back(line);};
+    Session host(host_link,host_id,sink),client(client_link,client_id,sink);
+    auto now=Clock::time_point{}+std::chrono::hours(1);
+    std::string error;
+    require(host.start(now,error)&&client.start(now,error),"sessions start over steam links");
+    const auto run=[&](int64_t ms){for(int64_t done=0;done<ms;done+=250){now+=std::chrono::milliseconds(250);host.service(now);client.service(now);}};
+    run(1500);
+    require(host.connected()&&client.connected(),"handshake completes over Steam links");
+    require(host_link.accepted_sessions()==1&&client_link.accepted_sessions()==1,"each side accepted the other's session once");
+    const std::vector<uint8_t> first{1},second{2},third{3};
+    require(host.send(4,first.data(),1,0,error)&&host.send(9,second.data(),1,2,error)&&host.send(4,third.data(),1,0,error),"messages sent");
+    run(500);
+    const auto got=client.drain(10);
+    require(got.size()==3&&got[0].payload==first&&got[1].channel==9&&got[2].payload==third,"messages keep their order over Steam links");
+    host_link.session_requested(7777);
+    run(250);
+    require(host_link.ignored_requests()==1&&host.connected()&&!host_node.accepted.contains(7777),"a session request from outside the binding is ignored");
+    host_link.session_failed(1002,4008);
+    run(250);
+    require(host.connected()&&host.departed()==0b10,"a failed member session departs the member from the Host");
+    client_link.session_failed(1001,4008);
+    run(250);
+    require(client.state()==State::Ended&&client.failure().cause==Cause::HostLost,"a failed Host session ends the Client");
+}
 int main()try{
-    steam_identity_layout();steam_link();relay_link();
+    steam_identity_layout();steam_link();relay_link();steam_session();
     std::cout<<checks<<" net link adapter cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}
