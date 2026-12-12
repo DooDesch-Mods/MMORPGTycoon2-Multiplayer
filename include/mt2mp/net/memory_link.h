@@ -77,6 +77,15 @@ public:
         for(uint8_t other=1;other<=max_slot;++other)if(other!=slot)broken_[slot][other]=broken_[other][slot]=true;
         if(links_[slot])links_[slot]->faults_.push_back(Fault{0,cause});
     }
+    // A restarted process connects again: its connections work, and nothing from the old process is left.
+    void reconnect(uint8_t slot){
+        for(uint8_t other=1;other<=max_slot;++other){
+            broken_[slot][other]=broken_[other][slot]=false;
+            held_[slot][other].clear();held_[other][slot].clear();
+            hold_[slot][other]=hold_[other][slot]=false;
+        }
+        if(links_[slot]){links_[slot]->inbox_.clear();links_[slot]->faults_.clear();}
+    }
     bool broken(uint8_t from,uint8_t to)const{return broken_[from][to];}
 private:
     friend class MemoryLink;
