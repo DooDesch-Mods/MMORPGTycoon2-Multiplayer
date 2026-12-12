@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Zone, quest, NPC, dungeon cell, region and management changes in a co-op session now also apply on the client's game. Until now the client refused them.
+
 ## 0.1.0-beta.34
 
 ### Fixed
