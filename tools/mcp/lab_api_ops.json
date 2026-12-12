@@ -1,0 +1,141 @@
+{
+  "ops": [
+    {
+      "doc": "Describe every lab API operation: name, kind and typed arguments.",
+      "fields": [],
+      "kind": "read",
+      "name": "api_describe"
+    },
+    {
+      "doc": "List the native UI tree: action bars, their tabs, content panes and the controls below them (slots, palette entries, buttons), each with a stable id, its kind, name, visible, clickable and active flags and its parent id.",
+      "fields": [
+        {
+          "doc": "Only the elements of the action bar with this name.",
+          "name": "bar",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "Leave out elements that are not visible.",
+          "name": "visible_only",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "kind": "read",
+      "name": "ui_list"
+    },
+    {
+      "doc": "Read one UI element by its id, as listed by ui_list.",
+      "fields": [
+        {
+          "doc": "Element id from ui_list.",
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "kind": "read",
+      "name": "ui_state"
+    },
+    {
+      "doc": "Press one UI element by its id through the game's own press path (no pointer coordinates) and read it back. Supported: action bar tabs. confirmed is true when the element is active afterwards.",
+      "fields": [
+        {
+          "doc": "Element id from ui_list.",
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "Caller-chosen lowercase UUID that names this action; it is used once and its receipt stays readable.",
+          "name": "token",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "kind": "act",
+      "name": "ui_click"
+    },
+    {
+      "doc": "Diagnostic: the first bytes of one UI element's native object as hex, for finding unknown fields.",
+      "fields": [
+        {
+          "doc": "Element id from ui_list.",
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "Bytes to read, default 256.",
+          "max": 1024,
+          "min": 16,
+          "name": "bytes",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "kind": "read",
+      "name": "ui_raw"
+    },
+    {
+      "doc": "Select a toolbar family (the action bar tab) and report the slots below it. confirmed is true when the family tab is active and its content is ready.",
+      "fields": [
+        {
+          "doc": "Toolbar family.",
+          "name": "family",
+          "required": true,
+          "type": "string",
+          "values": [
+            "Buildings",
+            "Network",
+            "Scenery",
+            "Terrain",
+            "Interact"
+          ]
+        },
+        {
+          "doc": "Caller-chosen lowercase UUID that names this action; it is used once and its receipt stays readable.",
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "Slot index within the family content; reported, not pressed.",
+          "max": 255,
+          "min": 0,
+          "name": "slot",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "kind": "act",
+      "name": "tool_select"
+    },
+    {
+      "doc": "The loaded world: ordered phase, snapshot identity, world epoch, generation and tick.",
+      "fields": [],
+      "kind": "read",
+      "name": "state_world"
+    },
+    {
+      "doc": "The Multiplayer session: lobby model state and cause, role, ordered phase and peer count.",
+      "fields": [],
+      "kind": "read",
+      "name": "state_session"
+    },
+    {
+      "doc": "The per-tick world digest: tick, agreed tick, mismatch text and the hash of each component.",
+      "fields": [],
+      "kind": "read",
+      "name": "state_digest"
+    },
+    {
+      "doc": "The tool state: the active tab of each action bar, the cursor behavior and whether it is the default.",
+      "fields": [],
+      "kind": "read",
+      "name": "state_tool"
+    }
+  ],
+  "schema_version": 1
+}

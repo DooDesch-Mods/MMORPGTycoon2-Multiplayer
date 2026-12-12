@@ -2,6 +2,7 @@
 #include "../game/gm_ticket_native.h"
 #include "../game/bug_authority/runtime_internal.h"
 #include "mt2mp/core/dll_main.h"
+#include "mt2mp/lab/ops.h"
 #include "save_purpose.h"
 #include "countdown_owner.h"
 #include "mt2mp/core/framework_runtime.h"
@@ -1514,6 +1515,7 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_time_acceptance"]=native_time_input_ready;
     result["capabilities"]["native_time_key"]=native_time_input_ready;
     result["capabilities"]["native_pointer"]=true;result["capabilities"]["read_pointer"]=true;
+    for(const auto& spec:lab::api::specs())result["capabilities"][spec.name]=lab::unlocked();
     result["capabilities"]["read_time_input"]=native_time_input_ready;
     result["capabilities"]["native_time_button"]=native_time_input_ready;
     result["capabilities"]["read_time_mouse"]=native_time_input_ready;
@@ -1882,7 +1884,8 @@ static void diagnostics_tick() {
             game::session_reload::recovery_capture_pending(id);
         if(held_diagnostics&&!retained_recovery_request){
             const auto op=request.at("op").get<std::string>();
-            if(op!="status"&&op!="inspect_engine"&&op!="read_ordered_world"&&op!="read_region_rng"&&op!="read_native_lobby"&&op!="read_tutorial_camera"){
+            if(op!="status"&&op!="inspect_engine"&&op!="read_ordered_world"&&op!="read_region_rng"&&op!="read_native_lobby"&&op!="read_tutorial_camera"&&
+               !(lab::unlocked()&&lab::api::game_registry().is_read(op))){
                 const std::string cause="Ordered snapshot/failed hold permits status and read-only state; Leave remains available in native UI";
                 if(internal_request)throw std::runtime_error(cause);
                 last_mailbox_request=id;last_request=id;
@@ -1897,7 +1900,9 @@ static void diagnostics_tick() {
         json response={{"schema_version",1},{"id",id},{"run_id",run_id}};
         // Lab operations: a closed profile matches none of them and reaches only the production operations.
         const std::string lab_operation=lab::unlocked()?operation:std::string();
-        if(lab::unlocked()){
+        // The typed lab API: it answers only behind the gate, and its read operations never wait on a pending native effect.
+        const bool lab_api_read=lab::unlocked()&&lab::api::game_registry().is_read(operation);
+        if(lab::unlocked()&&!lab_api_read){
         if(game::tutorial_movement::camera_unresolved()&&operation!="read_tutorial_camera"&&operation!="read_tutorial_progress"&&operation!="status"&&operation!="capture_frame")
             throw std::runtime_error("tutorial_camera_input_unresolved; competing operation rejected");
         if(game::tutorial_movement::receipt().down_attempted&&!game::tutorial_movement::receipt().axis_released&&
@@ -1923,7 +1928,8 @@ static void diagnostics_tick() {
             operation!="status"&&operation!="inspect_engine"&&operation!="read_time_ui"&&operation!="read_ordered_world")
             throw std::runtime_error("time_input_previous_effect_unresolved; competing native operation rejected");
         }
-        if(lab_operation=="read_native_developer_retirement"||lab_operation=="native_developer_retirement_fixture") {
+        if(lab::api::game_registry().dispatch(operation,request.value("args",json::object()),response)==lab::api::Outcome::Handled){}
+        else if(lab_operation=="read_native_developer_retirement"||lab_operation=="native_developer_retirement_fixture") {
             json observed;std::string error;
             if(lab_operation=="read_native_developer_retirement") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("Developer retirement read requires empty arguments");

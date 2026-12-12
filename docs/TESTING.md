@@ -97,6 +97,17 @@ per-tick world digest advances (default 3 ticks within 60 s) and no peer
 reports a `mismatch`, in the status file and in `read_ordered_world`. A
 failure names the differing digest components.
 
+The typed lab API addresses the game by UI element and reads its state without
+logs. `ui_list` returns the native UI tree (action bars, tabs, content, controls)
+with stable ids such as `bar:Edit/tab:Buildings`; `ui_state`, `ui_click` and
+`tool_select` act on those ids and return a `confirmed` flag; `state_world`,
+`state_session`, `state_digest` and `state_tool` are the typed reads. Every
+operation is declared in `src/lab/op_specs.cpp`, and `tools/mcp/lab_api_ops.json`
+is generated from it (`test_lab_api --dump <path>`); the blocks are in
+`tools/e2e/lab_api_blocks.py`. All of it answers only in a lab profile. Only tabs
+have a native press path so far; `ui_raw` dumps an element's native object to
+find the fields of the controls below a tab.
+
 Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,
 one event every two frames, at window pixels of the 1280x720 lab window.
