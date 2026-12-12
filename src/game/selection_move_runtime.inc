@@ -76,16 +76,15 @@ bool current(Runtime& r,const action::Binding& binding,const action::Request& re
 }
 }
 bool pending(){return bool(captured);}
-bool command_scope(const action::Binding& binding,const action::Request& request,const action::Evidence* host,bool& ordered,std::string& e){
+bool command_scope(const action::Binding& binding,const action::Request& request,bool& ordered,std::string& e){
     ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(host){e="Ordered selection forbids Host evidence";return false;}
         action::Context context;if(!action::selected_session().current(context,e))return false;
         if(Config::instance().is_host!=(context.role==action::Role::Host)){e="Ordered selection actual role differs";return false;}
         return action::tick_commands::authority::matches(context,binding,request,e);
     }
     if(typed_action_runtime::controller_status().value("ordered",false)){e="Ordered selection requires consumed command authority";return false;}
-    if(bool(host)==Config::instance().is_host){e="Selection role/authority differs";return false;}
+    if(!Config::instance().is_host){e="Selection role/authority differs";return false;}
     return true;
 }
 bool capture_purchase(uintptr_t behaviour,uintptr_t caller,bool& handled,std::string& e){
@@ -119,13 +118,12 @@ void tick(){
            !current_prop(*r,target,current_world,actual,e)||world_state::building_state(actual)!=row.before){reject(e.empty()?"Selection Move source original target changed before submit":e);return;}}
     if(!typed_action_runtime::submit_selection_move(value.id,value.intent,e)){reject(e);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;bool ordered=false;
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||request.action!=action::Action::MoveSelection||!action::valid_selection_move(request.selection_move)||
-       !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||!command_scope(binding,request,authority,ordered,e)){
+       !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||!command_scope(binding,request,ordered,e)){
         if(e.empty())e="Selection Move exact pending action/role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Selection Move already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&(!authority->selection_move_settlement.empty()||!action::valid_selection_move_effect(request,*authority))){e="Selection Move Host complete evidence invalid";return action::Outcome::RejectedNoEffect;}
     move_kiss::Calls checked;if(!calls(*r,checked,e))return action::Outcome::RejectedNoEffect;
     std::vector<std::unique_ptr<ExecuteServices>> readers;std::vector<move_kiss::LocalBinding> before;
     std::vector<selection_move_native::Target> native_targets;std::set<uint64_t> uids;std::set<uintptr_t> objects;
@@ -139,7 +137,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         selection_move_native::Target target;target.object=local.target;if(!move_kiss::transform(row.after,target.pose,e))return action::Outcome::RejectedNoEffect;
         before.push_back(local);native_targets.push_back(target);readers.push_back(std::move(io));
     }
-    if(authority&&authority->before!=money){e="Selection Move Client Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::selection_move_wire_fits(request,money,e))return action::Outcome::RejectedNoEffect;
     action::Context ordered_context;
     if(ordered&&(!action::selected_session().current(ordered_context,e)||
@@ -166,7 +163,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     }
     action::SelectionMoveState after;if(!current(*r,binding,op.poses,before,op.native.scope.graph,after,op.evidence.after,e))return unknown(e);
     op.evidence.selection_move_after=std::move(after);op.evidence.undo_confirmed=op.evidence.selection_confirmed=true;
-    if(!(op.evidence.selection_move_settlement.empty()?action::valid_selection_move_effect(request,op.evidence):action::valid_settled_selection_move_effect(request,op.evidence))||(authority&&(op.evidence.selection_move_after!=authority->selection_move_after||op.evidence.after!=authority->after)))return unknown("Selection Move actual complete result differs from Host/request");
+    if(!(op.evidence.selection_move_settlement.empty()?action::valid_selection_move_effect(request,op.evidence):action::valid_settled_selection_move_effect(request,op.evidence)))return unknown("Selection Move actual complete result differs from Host/request");
     op.history_before=*op.evidence.selection_move_before;op.history_after=*op.evidence.selection_move_after;
     op.confirmed=true;return action::Outcome::Confirmed;
 }

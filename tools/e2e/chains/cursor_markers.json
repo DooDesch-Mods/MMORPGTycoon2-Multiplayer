@@ -1,0 +1,19 @@
+{
+ "name": "cursor-markers",
+ "description": "Lab: both peers report an active co-op cursor context; the host and then the client hold the pointer over the map while the other peer captures its window, where the moving peer's marker must show (check the images). Needs a running session.",
+ "steps": [
+  {"block": "expect_log", "peer": "host", "pattern": "\\[Cursor\\] Bug authority and co-op cursor context active at agreed tick", "timeout": 20, "since": "run", "forbid": "context inactive while the session runs"},
+  {"block": "expect_log", "peer": "client-1", "pattern": "\\[Cursor\\] Bug authority and co-op cursor context active at agreed tick", "timeout": 20, "since": "run", "forbid": "context inactive while the session runs"},
+  {"block": "hover", "peer": "host", "x": 640, "y": 380, "settle": 1},
+  {"block": "hover", "peer": "host", "x": 660, "y": 390, "settle": 3},
+  {"block": "screenshot", "peer": "host", "path": "cursor-host-self.png"},
+  {"block": "screenshot", "peer": "client-1", "path": "cursor-on-client.png"},
+  {"block": "hover", "peer": "client-1", "x": 560, "y": 300, "settle": 1},
+  {"block": "hover", "peer": "client-1", "x": 580, "y": 310, "settle": 3},
+  {"block": "screenshot", "peer": "client-1", "path": "cursor-client-self.png"},
+  {"block": "screenshot", "peer": "host", "path": "cursor-on-host.png"},
+  {"block": "expect_no_log", "peer": "host", "pattern": "\\[Cursor\\] (Bug authority and co-op cursor context inactive|.*previous_repeats=)", "seconds": 1, "since": "run"},
+  {"block": "expect_no_log", "peer": "client-1", "pattern": "\\[Cursor\\] (Bug authority and co-op cursor context inactive|.*previous_repeats=)", "seconds": 1, "since": "run"},
+  {"block": "digest_equal"}
+ ]
+}

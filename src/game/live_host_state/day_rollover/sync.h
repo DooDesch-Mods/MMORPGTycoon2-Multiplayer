@@ -13,7 +13,6 @@ public:
     bool capture(const Frame&,Target&,std::string&);
     bool actual_current(const Frame& lineage,Target&,std::string&);
     bool take(const Target&,ApplyReceipt&,std::string&);
-    bool after_action(const action_session::Message&,std::string&);
     bool observe_make(bool entering,uint32_t original_seh,std::string&);
     bool suspend_snapshot(std::string&);
     bool rebind_snapshot(const Context&,const Binding&,std::string&);

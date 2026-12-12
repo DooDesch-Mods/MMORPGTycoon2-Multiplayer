@@ -1,5 +1,5 @@
 #include "service_live_reader.h"
-#include "management_live_state.h"
+#include "../src/game/families/management/live_state.h"
 #include "service_building_census.h"
 #include "service_membership_fixture.h"
 #include <cstring>

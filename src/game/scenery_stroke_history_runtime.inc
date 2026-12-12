@@ -58,20 +58,17 @@ bool expected_live(Port& source,bool undo,const Sample& before,std::string& e){
     return true;
 }
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;Port* source=nullptr;
-    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||!execution_admission(binding,request,authority,e)||
+    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||!execution_admission(binding,request,e)||
        !source_for(binding,request,source,e)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Scenery history exact pending owner/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){e="Scenery history already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_scenery_stroke_effect(request,*authority)){e="Scenery history Host evidence is invalid";return action::Outcome::RejectedNoEffect;}
     const bool undo=request.action==action::Action::UndoBuilding;Sample before;uintptr_t graph=0;
     duplicate_history::Graph checked;std::map<uint64_t,Saved> stored;
     if(!verify_routes(*r,true,e)||!sample(*r,binding,source->request.scenery_stroke.region,source->aliases,before,e)||!expected_live(*source,undo,before,e)||
        !building_history_slice::graph_for(request.action,request.target_action_uuid,graph,e)||
        !history_graph(*r,*source,undo,graph,!source->history_started,stored,checked,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!content_equal(before.state,*authority->scenery_stroke_before)||before.props.money!=authority->before)){
-        e="Scenery history Client complete objects/bugs/Release/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     for(const auto& [uid,saved]:stored){(void)uid;std::array<uint32_t,3> position{};std::memcpy(position.data(),saved.transform.data()+0x10,sizeof position);uintptr_t actual=0;
         if(!fault(duplicate_calls::region(r->image,saved.root,true,position,actual),"history Make RegionNear",e)||actual!=before.region)
             return action::Outcome::RejectedNoEffect;}
@@ -80,14 +77,13 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     duplicate_edit::HistorySource known;for(const auto& [uid,key]:source->aliases){(void)key;known.known.emplace(uid,duplicate_history::Known{});}
     auto& op=history_operations.emplace(request.action_uuid,History{binding,request}).first->second;
     op.ordered=action::tick_commands::authority::active();
-    op.graph=graph;op.evidence.before=before.props.money;op.evidence.scenery_stroke_before=authority?authority->scenery_stroke_before:std::optional{before.state};
+    op.graph=graph;op.evidence.before=before.props.money;op.evidence.scenery_stroke_before=before.state;
     op.evidence.duplicate_cash=checked.cash;
     std::sort(op.evidence.duplicate_cash.begin(),op.evidence.duplicate_cash.end(),[](const auto& a,const auto& b){return std::tie(a.amount,a.position)<std::tie(b.amount,b.position);});
     auto unknown=[&](const std::string& why){e=op.cause=why;std::string cleanup;
         if(duplicate_edit::history_restore(*r,before.props,selection,filter,camera,known,cleanup))op.selection_restored=true;
         else{op.cleanup_cause=cleanup;e=op.cause+="; cleanup: "+cleanup;}return action::Outcome::Unknown;};
     op.attempted=true;source->history_started=true;
-    if(authority&&!fault(calls::seed(before.props.random,before.region_random,*authority->scenery_stroke_before),"history authority RNG seed",e))return unknown(e);
     const auto result=building_history_slice::perform(request.action,request.target_action_uuid,e);
     if(result!=action::Outcome::Confirmed)return unknown(e);op.returned=true;
     if(!duplicate_edit::history_restore(*r,before.props,selection,filter,camera,known,e))return unknown(e);op.selection_restored=true;
@@ -135,9 +131,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     op.evidence.after=op.after.props.money;op.evidence.scenery_stroke_after=op.after.state;op.evidence.scenery_stroke_result=effect;
     op.evidence.undo_confirmed=true;op.evidence.selection_confirmed=true;
     if(!action::valid_scenery_stroke_effect(request,op.evidence)||!action::scenery_stroke_wire_fits(request,op.evidence,e))return unknown(e.empty()?"Scenery history original complete effect is invalid":e);
-    if(authority&&(op.evidence.before!=authority->before||op.evidence.after!=authority->after||op.evidence.scenery_stroke_before!=authority->scenery_stroke_before||
-       op.evidence.scenery_stroke_after!=authority->scenery_stroke_after||op.evidence.scenery_stroke_result!=authority->scenery_stroke_result||
-       !duplicate_history::cash_equal(op.evidence.duplicate_cash,authority->duplicate_cash)))return unknown("Scenery history complete original result differs from Host");
     std::set<std::string> expected;for(const auto& row:effect.removed)expected.insert(row.key);
     if(std::set<std::string>(settled_aliases.retired.begin(),settled_aliases.retired.end())!=expected)return unknown("Scenery history retired canonical keys differ from actual original result");
     expected.clear();for(const auto& row:effect.created)expected.insert(row.key);

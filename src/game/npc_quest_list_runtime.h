@@ -12,7 +12,7 @@ bool verify_ui(uintptr_t,bool,std::string&);
 bool verify_npc_command(uintptr_t,std::string&);
 bool authoring_effect(const action_session::Binding&,const std::string&,int32_t,
     const monster_quest_retirement::Witness&,nlohmann::json&,std::string&,std::string&,std::string&);
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,const action_session::Evidence*,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
 bool native_ui(const nlohmann::json&,nlohmann::json&,std::string&);
