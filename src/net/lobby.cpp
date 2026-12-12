@@ -151,6 +151,10 @@ bool Lobby::publish_identity(const std::string& host_name) {
 
 // The lobby is already joined. Anything that makes it unusable leaves it again before the cause is reported.
 bool Lobby::check_joined_lobby() {
+    if (!check_build_) {
+        log(LogLevel::Info, "[Lobby] Host build not compared: this lobby carries no metadata between players");
+        return true;
+    }
     const auto reject = [&](Cause cause, std::string detail) {
         backend_.leave();
         fail(cause, std::move(detail));

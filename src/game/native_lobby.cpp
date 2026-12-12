@@ -9,6 +9,7 @@
 #include "mt2mp/hooks/hook_engine.h"
 #include "mt2mp/net/launch_invite.h"
 #include "mt2mp/net/lobby.h"
+#include "mt2mp/net/local_lobby_backend.h"
 #include "mt2mp/net/steam_lobby_backend.h"
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/steam_networking.h"

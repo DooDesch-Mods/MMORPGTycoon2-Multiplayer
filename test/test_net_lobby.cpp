@@ -1,3 +1,4 @@
+#include "mt2mp/net/local_lobby_backend.h"
 #include "mt2mp/net/memory_lobby.h"
 #include <algorithm>
 #include <iostream>
@@ -344,8 +345,94 @@ void search_rows() {
         require(std::string(cause_name(cause)) != "unknown", "cause named");
 }
 
+// The local relay lobby: admission completes at once, the launcher decides the role and no metadata crosses processes.
+struct FakeRelay final : mt2mp::net::LocalRelay {
+    bool up = true, refuse = false;
+    uint64_t peer_id = 1, session_id = 77;
+    uint8_t mask = 0b0011;
+    unsigned joins = 0;
+    bool connected() const override { return up; }
+    uint64_t peer() const override { return peer_id; }
+    uint64_t session() const override { return session_id; }
+    uint8_t peer_mask() const override { return mask; }
+    bool join(std::string& error) override {
+        ++joins;
+        if (refuse) { error = "relay says no"; return false; }
+        return true;
+    }
+};
+
+struct LocalPlayer {
+    FakeRelay relay;
+    mt2mp::net::LocalLobbyBackend backend{relay};
+    std::vector<std::string> log;
+    Lobby lobby;
+    Clock::time_point now{std::chrono::seconds(1000)};
+    Progress progress;
+    LocalPlayer() : lobby(backend, build(), [this](LogLevel, const std::string& text) { log.push_back(text); }) { lobby.set_build_check(false); }
+    bool logged(const std::string& part) const {
+        return std::any_of(log.begin(), log.end(), [&](const std::string& line) { return line.find(part) != std::string::npos; });
+    }
+};
+
+void local_relay_lobby() {
+    std::string error;
+    LocalPlayer host;
+    require(host.lobby.host(false, "Local", host.now, error), "local Host accepted");
+    require(host.lobby.state() == State::Open && host.lobby.role() == Role::Host && host.lobby.lobby_id() == 77, "local Host admission completes at once");
+    require(host.backend.data("lobby_state") == "open" && host.backend.data("mt2mp_build") != "", "the Host keeps its published identity in memory");
+    host.progress.preparing = true;
+    host.lobby.update(host.progress, host.now);
+    require(host.lobby.state() == State::Preparing && host.backend.data("lobby_state") == "preparing", "the state follows the game progress");
+    host.progress.playing = true;
+    host.progress.session_ready = true;
+    host.lobby.update(host.progress, host.now);
+    require(host.lobby.state() == State::Playing && host.backend.data("lobby_state") == "playing", "playing is published");
+    host.lobby.leave(host.now);
+    require(host.lobby.state() == State::Leaving && host.backend.in_lobby() && host.backend.data("lobby_state") == "leaving", "Leave publishes leaving and waits for the game");
+    host.lobby.left();
+    require(host.lobby.state() == State::Idle && !host.backend.in_lobby(), "left() leaves the local lobby");
+    require(host.lobby.host(false, "Local", host.now, error) && host.lobby.state() == State::Open && host.relay.joins == 2, "the Host can open the lobby again");
+
+    LocalPlayer client;
+    client.relay.peer_id = 2;
+    require(client.lobby.join(1, client.now, error), "local Client accepted");
+    require(client.lobby.state() == State::Open && client.lobby.role() == Role::Client, "local Client joins without metadata");
+    require(client.logged("build not compared"), "the skipped build check is logged");
+    require(client.backend.members() == std::vector<uint64_t>({1, 2}), "members follow the relay peer mask");
+    client.relay.up = false;
+    client.lobby.update(client.progress, client.now);
+    require(client.lobby.state() == State::Failed && client.lobby.cause() == Cause::LobbyLost, "a dropped relay is a lost lobby");
+    client.lobby.leave(client.now);
+    client.lobby.left();
+    require(client.lobby.state() == State::Idle, "Leave works after the relay dropped");
+
+    LocalPlayer wrong_role;
+    wrong_role.relay.peer_id = 2;
+    require(wrong_role.lobby.host(false, "Local", wrong_role.now, error), "a Host request is started for a Client peer");
+    require(wrong_role.lobby.state() == State::Failed && wrong_role.lobby.cause() == Cause::AdmissionFailed, "the launcher role wins over the request");
+    require(wrong_role.backend.last_error() == "local lobby action differs from launcher-owned Host/Client role", "the relay cause is kept");
+    LocalPlayer client_as_host_peer;
+    require(client_as_host_peer.lobby.join(1, client_as_host_peer.now, error) && client_as_host_peer.lobby.state() == State::Failed &&
+            client_as_host_peer.backend.last_error() == "local lobby action differs from launcher-owned Host/Client role", "a Join request is refused for the Host peer");
+
+    LocalPlayer offline;
+    offline.relay.up = false;
+    require(offline.lobby.host(false, "Local", offline.now, error) && offline.lobby.state() == State::Failed &&
+            offline.backend.last_error() == "local lobby admission awaits confirmed launcher peer membership", "no admission without a connected relay");
+    LocalPlayer refused;
+    refused.relay.refuse = true;
+    require(refused.lobby.host(false, "Local", refused.now, error) && refused.lobby.state() == State::Failed && refused.backend.last_error() == "relay says no",
+            "a relay refusal keeps its cause");
+    refused.lobby.left();
+    refused.relay.refuse = false;
+    require(refused.lobby.host(false, "Local", refused.now, error) && refused.lobby.state() == State::Open, "admission works again after a refusal");
+    require(!offline.backend.publish("x", "y", error) && !offline.backend.set_joinable(true, error), "a lobby that was never joined takes no metadata");
+}
+
 int main() {
     try {
+        local_relay_lobby();
         idle_policy();
         host_admission();
         host_failures();

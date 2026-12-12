@@ -23,7 +23,7 @@ bool ordered_render(const OrderedView& view,const MT2FW_MT2_StepReceipt* receipt
         net::lobby::Progress progress;
         progress.preparing=true;progress.playing=view.admission_ready;progress.session_ready=session_ready;
         progress.failed=!view.failure.empty()||!view.admission_error.empty();
-        update_steam_lobby(progress,view.leaving&&!progress.failed);
+        update_lobby_model(progress,view.leaving&&!progress.failed);
     }
     auto* lobby=lobby_model();
     const bool invite_ready=ready&&!publication_failed&&
