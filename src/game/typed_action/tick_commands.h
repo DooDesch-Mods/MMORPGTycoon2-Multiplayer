@@ -94,7 +94,8 @@ struct State {
 };
 inline nlohmann::json digest_status(const State& state){
     return {{"tick",state.digest_tick},{"components",state_digest::json(state.digest)},
-        {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch},{"report",state.digest_report}};
+        {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch},{"report",state.digest_report},
+        {"report_only",state_digest::names(state_digest::report_only_components())}};
 }
 // This is an owned queue for the existing session controller, not a transport or
 // another native executor. Wire admission and current-world guards remain callers.
