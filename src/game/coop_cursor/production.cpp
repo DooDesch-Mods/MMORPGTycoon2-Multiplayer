@@ -3,6 +3,7 @@
 #endif
 #include "production.h"
 #include "runtime.h"
+#include "session_context.h"
 #include "native_read.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
@@ -62,11 +63,10 @@ bool refresh_context(Context& out,std::string& error){
     action_session::Context actual;action_session::Binding binding;
     uint64_t publication=0;bool playing=false;
     if(!typed_action_runtime::bug_context(actual,binding,publication,playing,error))return false;
-    if(!playing){error.clear();return true;}
-    if(actual.session!=net::session_wire::session_id()||actual.local_peer!=net::session_wire::local_peer()||
-       actual.peer_mask!=net::session_wire::peer_mask()){
-        error="cursor Controller and transport session differ";return false;
-    }
+    Context pending;
+    if(!session_context(playing,actual,net::session_wire::session_id(),net::session_wire::local_peer(),
+                        net::session_wire::peer_mask(),{},pending,error))return false;
+    if(!playing)return true;
     json world;
     if(!request("world.status",json::object(),world,error))return false;
     try{
@@ -77,10 +77,8 @@ bool refresh_context(Context& out,std::string& error){
         if(!epoch.is_number_unsigned()||!epoch.get<uint64_t>()){error="cursor Framework world epoch invalid";return false;}
         framework_epoch=epoch.get<uint64_t>();
     }catch(const std::exception& cause){error=std::string("cursor Framework world status: ")+cause.what();return false;}
-    std::string scene;
-    if(!dungeon_scene_runtime::cursor_scene(scene,error))return false;
-    out={actual.session,actual.local_peer,actual.peer_mask,actual.snapshot_uuid,std::move(scene)};
-    error.clear();return true;
+    if(!dungeon_scene_runtime::cursor_scene(pending.scene,error))return false;
+    out=std::move(pending);error.clear();return true;
 }
 bool context(Context& out,std::string& error){
     if(!active||!native::in_game()||!net::session_wire::connected()){
