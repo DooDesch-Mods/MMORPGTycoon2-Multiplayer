@@ -13,6 +13,9 @@ namespace mt2mp::net::link {
 inline constexpr uint32_t frame_revision=3;
 inline constexpr uint32_t max_frame_payload=65536;
 inline constexpr uint8_t control_channel=0;
+// Roster messages of the layer above the session (who takes part, which roster the Host published); the
+// applications' channels 4..31 stay separate from it.
+inline constexpr uint8_t membership_channel=1;
 inline constexpr uint8_t first_application_channel=4,last_application_channel=31;
 
 // `instance` names the sending process and `target` the receiving process the sender believes it talks to
@@ -59,7 +62,8 @@ struct Message {
 
 class SendStream {
 public:
-    // Sequence numbers start at 1; 0 never appears on the wire.
+    // Sequence numbers start at 1. Sequence 0 marks an introduction (the hello), which belongs to no stream
+    // and may be repeated or lost.
     uint64_t next(){return ++last_;}
     uint64_t last()const{return last_;}
 private:
