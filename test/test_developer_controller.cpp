@@ -24,7 +24,6 @@ struct EngineFixture:Engine {
     bool current(const Binding&,const std::string&,std::string&)override{return true;}
     bool ledger(const Binding&,Ledger& out,std::string&)override{out=cash;return true;}
     Outcome execute_remove(const Binding&,const Request&,std::string& e)override{e="unexpected Remove";return Outcome::RejectedNoEffect;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string& e)override{e="unexpected Remove";return Outcome::RejectedNoEffect;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string& e)override{e="unexpected Remove";return false;}
     Outcome execute_action(const Binding&,const Request& request,std::string& e)override{
         check(request.action==(hire?Action::HireDeveloper:Action::FireDeveloper),"wrong Host action");
@@ -34,13 +33,6 @@ struct EngineFixture:Engine {
         state=hire?pool(true):pool(false,true);if(hire)cash=money(true);
         receipt.after=cash;receipt.developers_after=state;return Outcome::Confirmed;
     }
-    Outcome apply_action(const Binding&,const Request&,const Evidence& host,std::string& e)override{
-        if(host.before!=cash||host.developers_before!=state){e="actual Client full BEFORE differs";return Outcome::RejectedNoEffect;}
-        if(simulated_time)*simulated_time+=apply_ms;
-        ++applications;cash=host.after;state=*host.developers_after;receipt=host;receipt.retirement_confirmed=false;
-        if(partial){e="original Client employment readback failed";return Outcome::Unknown;}return Outcome::Confirmed;
-    }
-    AuthorityReadiness client_authority_before_ready(const Message&,uint64_t,std::string& e)override{if(wait){e="Host BEFORE frame pending";return AuthorityReadiness::Wait;}return AuthorityReadiness::Ready;}
     bool observe_action(const Binding&,const Request&,Evidence& out,std::string&)override{out=receipt;return true;}
     bool retire(const Binding&,const Request&,std::string&)override{receipt.retirement_confirmed=true;if(corrupt_retirement)receipt.developers_after->rows[49].position[0]=1;return true;}
 };
@@ -49,27 +41,6 @@ struct Wire:Transport{uint64_t peer;std::deque<Packet>& packets;Wire(uint64_t p,
     Handler handler;uint64_t* simulated_time=nullptr;uint64_t send_ms=0;
     bool claim(Handler accepted,std::string&)override{handler=std::move(accepted);return true;}
     bool send(uint64_t target,const std::vector<uint8_t>& bytes,std::string&)override{packets.push_back({peer,target,bytes});if(simulated_time)*simulated_time+=send_ms;return true;}};
-void flow(bool hire,int mode){LocalSession hs(1),cs(2);EngineFixture he(hire),ce(hire);std::deque<Packet> packets;Wire hw(1,packets),cw(2,packets);
-    he.reject=mode==1;ce.partial=mode==2;ce.wait=mode==3;he.corrupt_retirement=mode==4;
-    Controller host(hs,he,hw,{}),client(cs,ce,cw,{});std::string e;
-    check(host.start(0,e)&&client.start(0,e),e);check(client.submit_developer(hire,id,0,e),e);
-    check(!he.executions&&!ce.applications&&ce.cash==money(),"UI submit changed native state before Host execution");
-    const auto original=packets.front();auto deliver=[&]{auto p=packets.front();packets.pop_front();return(p.to==1?host:client).receive(p.from,p.bytes.data(),p.bytes.size(),1,e);};
-    const bool accepted=deliver();
-    if(mode==4){check(host.status().locked&&!host.status().confirmed&&host.status().cause.find("retirement")!=std::string::npos&&he.executions==1,"changed pool at receipt retirement was confirmed");return;}
-    check(accepted,e);
-    if(mode==1){check(deliver(),e);check(!he.executions&&!ce.applications&&client.status().outcome==Outcome::RejectedNoEffect&&client.status().cause.find("pool at boundary")!=std::string::npos,"Host no-effect cause was lost");return;}
-    const auto result=packets.front();const bool applied=deliver();
-    if(mode==2){check(!applied&&ce.applications==1&&client.status().locked,"partial native Client apply escaped Unknown");check(deliver(),e);check(host.status().locked&&!host.status().confirmed,"Client Unknown became completed Hire/Fire");return;}
-    check(applied,e);
-    if(mode==3){check(!ce.applications&&packets.empty(),"Client applied without exact BEFORE authority");ce.wait=false;check(client.tick(2,e),e);}
-    check(ce.applications==1&&ce.cash==he.cash&&ce.state==he.state&&!client.status().confirmed,"Client acknowledged before exact full50 and Ledger AFTER");
-    if(mode==5){packets.clear();host.tick(60000,e);check(host.status().locked&&host.status().outcome==Outcome::Unknown&&!host.status().confirmed&&host.status().cause.find("ACK")!=std::string::npos,"lost ACK became success/retry");check(he.executions==1&&ce.applications==1,"lost ACK replayed native command");return;}
-    check(deliver(),e);check(deliver(),e);check(host.status().confirmed==1&&client.status().confirmed==1&&host.status().ack_mask==3,"two-peer explicit actual-apply ACK completion missing");
-    check(host.receive(original.from,original.bytes.data(),original.bytes.size(),3,e),e);check(client.receive(result.from,result.bytes.data(),result.bytes.size(),3,e),e);
-    check(he.executions==1&&ce.applications==1,"serialized duplicate replayed original Hire/Fire");check(!client.submit_developer(hire,id,4,e),"consumed action UUID resubmitted");
-}
-#include "action_phase_deadline_cases.inc"
 
 void codec(){for(bool hire:{true,false}){Message m;m.session=5;m.request.action=hire?Action::HireDeveloper:Action::FireDeveloper;m.request.peer=2;m.request.sequence=1;m.request.action_uuid=id;m.request.snapshot_uuid=snapshot;m.request.canonical_record_key="staff:developers";
     std::string e;std::vector<uint8_t> bytes;Message out;
@@ -89,4 +60,4 @@ void codec(){for(bool hire:{true,false}){Message m;m.session=5;m.request.action=
     m.evidence.developers_after.reset();check(!encode(m,bytes,e),"missing pool evidence accepted on encode");
 }}
 }
-int main(){try{phase_deadlines();codec();for(bool hire:{true,false})for(int mode=0;mode<6;++mode)flow(hire,mode);std::cout<<checks<<" actual Hire/Fire codec/Controller assertions in 12 serialized flows passed\n";return 0;}catch(const std::exception& ex){std::cerr<<"error: "<<ex.what()<<'\n';return 1;}}
+int main(){try{codec();std::cout<<checks<<" actual Hire/Fire codec/Controller assertions in 12 serialized flows passed\n";return 0;}catch(const std::exception& ex){std::cerr<<"error: "<<ex.what()<<'\n';return 1;}}

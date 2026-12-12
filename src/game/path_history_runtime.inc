@@ -13,15 +13,15 @@ struct HistoryOperation {
 std::map<std::string,HistoryOperation> history_operations;
 }
 
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     if(world_path_runtime::owns_history(request.target_action_uuid))
-        return world_path_runtime::perform_history(binding,request,authority,e);
+        return world_path_runtime::perform_history(binding,request,e);
     auto* r=runtime(e);uint64_t revision=0;
     if(!r||!path.ready){if(e.empty())e="Path history native runtime unavailable";return action::Outcome::RejectedNoEffect;}
     if(GetCurrentThreadId()!=r->thread){e="Path history Mainthread differs";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return action::Outcome::RejectedNoEffect;
     const bool ordered=action::tick_commands::authority::active();
-    if(!ordered&&bool(authority)==Config::instance().is_host){e="Path history authority/role differs";return action::Outcome::RejectedNoEffect;}
+    if(!ordered&&!Config::instance().is_host){e="Path history authority/role differs";return action::Outcome::RejectedNoEffect;}
     if(!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,e))return action::Outcome::RejectedNoEffect;
     if(history_operations.contains(request.action_uuid)){e="Path history already attempted; no replay";return action::Outcome::Unknown;}
     const auto found=path.operations.find(request.target_action_uuid);
@@ -53,17 +53,11 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
        !path_history_graph::rebase(history_snapshot(current),old_order,actual_rows,e))return action::Outcome::RejectedNoEffect;
     if(actual_rows!=expected_rows){e="Path history complete current topology differs from original source";return action::Outcome::RejectedNoEffect;}
     evidence.before=money;evidence.region_before=view.state;
-    if(authority&&(authority->before!=money||authority->after!=expected_money||
-       authority->path_before!=evidence.path_before||!action::same_region_content(view.state,authority->region_before)||
-       !action::same_terrain_content(evidence.terrain_before,authority->terrain_before))){
-        e="Path history Client topology/Region/Terrain/full Ledger BEFORE differs from Host";return action::Outcome::RejectedNoEffect;}
     HistoryOperation value;value.binding=binding;value.request=request;value.region_id=id;value.order=new_order;value.evidence=evidence;
-    if(authority){value.evidence.region_before=authority->region_before;value.evidence.terrain_before=authority->terrain_before;}
     auto& op=history_operations.emplace(request.action_uuid,std::move(value)).first->second;
     auto unknown=[&](const std::string& cause){e=op.cause=cause;return action::Outcome::Unknown;};
-    if(authority&&!native_error(terrain::seed(view.random,global,*authority),"Path history authority RNG seed",e))return unknown(e);
     const auto outcome=building_history_slice::perform(request.action,request.target_action_uuid,e);
-    if(outcome!=action::Outcome::Confirmed){op.cause=e;return authority?unknown(e):outcome;}
+    if(outcome!=action::Outcome::Confirmed){op.cause=e;return outcome;}
     json settlement;if(!terrain_settlement::run(*r,request.action_uuid,source.ordered,settlement,e))return unknown(e);
     const auto inverse=undo_direction?action::Action::RedoBuilding:action::Action::UndoBuilding;
     region::LocalView after;Graph result;uintptr_t after_global=0;
@@ -77,9 +71,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(actual_rows!=expected_rows||op.evidence.after!=expected_money)return unknown("Path history original complete topology or cash inverse differs");
     op.evidence.region_after=after.state;op.evidence.path_after.cost=price;op.evidence.undo_confirmed=true;
     if(!action::path_history_effect(request,op.evidence,e))return unknown(e);
-    if(authority&&(op.evidence.after!=authority->after||op.evidence.path_after!=authority->path_after||
-       op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after))
-        return unknown("Path history Client complete original result differs from Host");
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 

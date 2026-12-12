@@ -1,6 +1,6 @@
-foreach(name dungeon_input_action dungeon_input_capture dungeon_input_authored dungeon_input_protocol dungeon_input_controller)
+foreach(name dungeon_input_action dungeon_input_capture dungeon_input_authored dungeon_input_protocol)
     add_executable(test_${name} "${MT2MP_SOURCE_ROOT}/test/test_${name}.cpp")
-    if(name STREQUAL "dungeon_input_protocol" OR name STREQUAL "dungeon_input_controller")
+    if(name STREQUAL "dungeon_input_protocol")
         target_sources(test_${name} PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp"
             "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp")

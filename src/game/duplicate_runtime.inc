@@ -134,17 +134,15 @@ void tick(){
     if(!typed_action_runtime::submit_duplicate(pending_value.id,pending_value.intent,e)){reject(e);return;}++submitted;
     last_submission["submitted"]=true;last_submission["submission_count"]=submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;bool ordered=false;
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||request.action!=action::Action::DuplicateSelection||!action::valid_duplicate(request.duplicate)||
        request.snapshot_uuid!=net::current_snapshot_id()||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)||
-       !selection_move::command_scope(binding,request,authority,ordered,e)){if(e.empty())e="Duplicate exact pending action/role unavailable";return action::Outcome::RejectedNoEffect;}
+       !selection_move::command_scope(binding,request,ordered,e)){if(e.empty())e="Duplicate exact pending action/role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Duplicate already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_duplicate_effect(request,*authority)){e="Duplicate Host complete evidence invalid";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!sample_duplicate(*r,binding,&request.duplicate,{},before,e))return action::Outcome::RejectedNoEffect;
     retain_source_records(request.action_uuid,request.snapshot_uuid,binding,request.duplicate,before,"authority_source");
     if(!source_matches(request.duplicate,before,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(before.state!=authority->duplicate_before||before.money!=authority->before)){e="Duplicate Client complete source/records/RNG/Release/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::duplicate_wire_fits(request,before.state,before.money,e))return action::Outcome::RejectedNoEffect;
     action::Context context;if(ordered&&(!action::selected_session().current(context,e)||!action::tick_commands::authority::matches(context,binding,request,e)))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request}).first->second;op.ordered=ordered;op.ordered_context=context;op.before=std::move(before);
@@ -157,7 +155,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     auto unknown=[&](const std::string& why){e=op.cause=why;return action::Outcome::Unknown;};
     op.evidence.after=op.after.money;op.evidence.duplicate_after=op.after.state;
     op.evidence.undo_confirmed=op.native.graph_committed;op.evidence.selection_confirmed=op.native.selection_restored;
-    if(!action::valid_duplicate_effect(request,op.evidence)||(authority&&(op.evidence.after!=authority->after||op.evidence.duplicate_after!=authority->duplicate_after)))
+    if(!action::valid_duplicate_effect(request,op.evidence))
         return unknown("Duplicate actual complete original result differs from Host/request");
     for(const auto& [uid,key]:op.created)if(!world_targets::admit_created_building(request.snapshot_uuid,key,uid,e))return unknown(e);
     op.confirmed=true;return action::Outcome::Confirmed;

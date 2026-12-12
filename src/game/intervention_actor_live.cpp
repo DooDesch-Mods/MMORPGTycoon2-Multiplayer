@@ -1,6 +1,6 @@
 #include "intervention_actor_live.h"
 #include "intervention_actor_empty_adopt.h"
-#include "management_runtime.h"
+#include "families/management/runtime.h"
 #include "native_open_runtime.h"
 #include "root_saved_building.h"
 #include "release_ui_owner.h"
@@ -128,7 +128,7 @@ void lifecycle_entry(size_t index,uintptr_t pointer,uintptr_t caller){
         if(!route_current(route,error,false)){reject(error,error);return;}
         const auto effect=index==5?life::Effect::OnSpawn:index==6?life::Effect::ClearLivePointers:life::Effect::CharacterDie;life::Source source;
         if(caller<state.image||!life::source_for(local->target.family,effect,caller-state.image,source)){reject(error,"Actor24 owned lifecycle actual native caller is unsupported RVA="+std::to_string(caller>=state.image?caller-state.image:0));return;}
-        const bool ordered=life::ordered_receipt(state.ordered,management_runtime::intervention_replaying(),source);
+        const bool ordered=life::ordered_receipt(state.ordered,families::management::intervention_replaying(),source);
         if(state.context.role==a::Role::Client&&!ordered){reject(error,"Actor24 Client attempted a free-running native lifecycle without its Host invocation witness");return;}
         if(state.ordinal==UINT32_MAX&&ordered){reject(error,"Actor24 ordered native lifecycle ordinal exhausted");return;}
         const auto target=local->target;const auto uid=local->uid;uintptr_t proxy=1;
@@ -149,7 +149,7 @@ void clear_pointers(uintptr_t pointer){lifecycle_entry(6,pointer,uintptr_t(_Retu
 void character_die(uintptr_t pointer){lifecycle_entry(7,pointer,uintptr_t(_ReturnAddress()));}
 void update_entry(size_t index,uintptr_t pointer,float dt){
     auto& route=state.routes[index];if(!route.original)throw std::runtime_error("Actor24 update original route unavailable");
-    if(!state.bound||state.suspended||state.context.role==a::Role::Host||management_runtime::intervention_replaying()){reinterpret_cast<Update>(route.original)(pointer,dt);return;}
+    if(!state.bound||state.suspended||state.context.role==a::Role::Host||families::management::intervention_replaying()){reinterpret_cast<Update>(route.original)(pointer,dt);return;}
     std::string error;try{Local* local=nullptr;if(!owner(pointer,local,error)){reject(error,error);return;}if(!local){reinterpret_cast<Update>(route.original)(pointer,dt);return;}
         if(!route_current(route,error,false)){reject(error,error);return;}
         if(index==0||index==2){if(!present(*local,error))reject(error,error);}
@@ -328,11 +328,11 @@ bool apply(const a::Context& context,const a::Binding& binding,const live_host_s
     catch(...){error="Actor24 authoritative lifecycle/adoption nonstandard exception";return failed();}
 }
 bool monster_update(uintptr_t pointer,float,bool& handled,std::string& error){
-    handled=false;if(!state.bound||state.suspended||state.context.role!=a::Role::Client||management_runtime::intervention_replaying())return true;
+    handled=false;if(!state.bound||state.suspended||state.context.role!=a::Role::Client||families::management::intervention_replaying())return true;
     Local* local=nullptr;if(!owner(pointer,local,error)){handled=state.pointers.contains(pointer);return reject(error,error);}if(!local||local->target.family!=Family::Monster)return true;handled=true;return present(*local,error)||reject(error,error);
 }
 bool adjustment(uintptr_t pointer,bool& handled,std::string& error){
-    handled=false;if(!state.bound||state.suspended||state.context.role!=a::Role::Client||management_runtime::intervention_replaying())return true;
+    handled=false;if(!state.bound||state.suspended||state.context.role!=a::Role::Client||families::management::intervention_replaying())return true;
     Local* local=nullptr;if(!owner(pointer,local,error)){handled=state.pointers.contains(pointer);return reject(error,error);}handled=local!=nullptr;return true;
 }
 bool verify_observer(uintptr_t rva,const char* sha,bool& handled,std::string& error){

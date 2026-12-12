@@ -19,9 +19,9 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Network Remove actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* host,bool& ordered,std::string& e){
+bool execution_admission(const a::Binding& binding,const a::Request& request,bool& ordered,std::string& e){
     ordered=a::tick_commands::authority::active();
-    if(ordered){if(host)return fail(e,"Ordered Network Remove forbids Host result adoption");return ordered_scope(binding,request,e);}
+    if(ordered)return ordered_scope(binding,request,e);
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(e,"Ordered Network Remove requires consumed command scope");
 }
 bool input_binding(const std::string& snapshot,a::Binding& binding,std::string& e){
@@ -130,8 +130,8 @@ bool authorize(const ui::Replay& replay,std::string& e){
     ui::LocalBinding current;
     return bound_target(it->second.binding,it->second.request.snapshot_uuid,replay.binding.manager,it->second.request.canonical_record_key,current,e)&&current==replay.binding;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* host,std::string& e){
-    bool ordered=false;if(!execution_admission(binding,request,host,ordered,e))return a::Outcome::RejectedNoEffect;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e){
+    bool ordered=false;if(!execution_admission(binding,request,ordered,e))return a::Outcome::RejectedNoEffect;
     auto* r=nr::runtime(e);if(!r)return a::Outcome::RejectedNoEffect;
     if(request.action!=a::Action::RemoveNetworkObject||operations.contains(request.action_uuid)||active_replay||!ui_remove_runtime::enabled()){
         e="Network Remove requires fresh action and enabled original DestroyProps route";return a::Outcome::RejectedNoEffect;}
@@ -140,13 +140,12 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!network_identity::object_target(request.canonical_record_key,target,e)||target.region_id!=request.network_remove.region||
        !current(*r,binding,request.snapshot_uuid,target.region_id,view,e)||!census(*r,view,before,entries,e)||!region::ledger(money,e)||!undo::read_undo(r->memory,r->image,history,e)||history.active_graph)return a::Outcome::RejectedNoEffect;
     int32_t refund=0;if(!cost(*r,target,refund,e)||refund!=request.network_remove.quoted_refund||before.graph.graph_sha256!=request.network_remove.graph_before_sha256){if(e.empty())e="Network Remove captured graph/refund differs";return a::Outcome::RejectedNoEffect;}
-    if(host&&(!host->network_removal_before||*host->network_removal_before!=before||host->before!=money)){e="Network Remove Client complete before graph/canonical set/Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     ui::LocalBinding local;if(!bound_target(binding,request.snapshot_uuid,view.world.selection,request.canonical_record_key,local,e))return a::Outcome::RejectedNoEffect;
     connected_network_native::Graph original_graph;a::NetworkState original_state;network_history_runtime::Snapshot history_before;
     if(!nr::graph(*r,view,original_graph,original_state,e)||!network_history_runtime::capture(original_graph,{},history_before,e))return a::Outcome::RejectedNoEffect;
     auto& op=operations[request.action_uuid];op.binding=binding;op.request=request;op.ordered=ordered;op.before=entries;op.target=local;op.evidence.before=money;op.evidence.network_removal_before=before;
     auto unknown=[&](){if(e.empty())e="Network Remove native result is Unknown";op.cause=e;LOG_ERROR("[NetworkRemove] action={} cause={}",request.action_uuid,e);return a::Outcome::Unknown;};
-    ui::Replay replay{ordered?ui::ReplayPurpose::OrderedExecution:(host?ui::ReplayPurpose::ConfirmedHostApplication:ui::ReplayPurpose::HostExecution),{request.action_uuid,request.snapshot_uuid,request.canonical_record_key},local};
+    ui::Replay replay{ordered?ui::ReplayPurpose::OrderedExecution:ui::ReplayPurpose::HostExecution,{request.action_uuid,request.snapshot_uuid,request.canonical_record_key},local};
     const auto calls=ui_remove_runtime::status().value("replay_originals",uint64_t{});op.attempted=true;bool ok=false;
     {active_replay=&replay;struct Reset{~Reset(){active_replay=nullptr;}} reset;
         ok=ui_remove_runtime::with_replay(replay,[&](std::string& cause){const auto seh=destroy(r->image,local.manager,local.object);return !seh||fail(cause,"Network original DestroyProp SEH="+std::to_string(seh));},e);}
@@ -159,7 +158,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!undo::read_graph(r->memory,r->image,after_history.undo.back(),inverse,e)||!undo::validate_undo_commit(history,after_history,inverse,e)||inverse.pending_delete||inverse.nodes||!inverse.operations)return unknown();
     for(const auto& [key,row]:entries)if(!survivors.contains(key)){if(!absent(*r,local.manager,row.pointer,row.uid,e))return unknown();op.removed.push_back(key);}
     op.evidence.network_removal_after=after;op.evidence.target_retired=true;op.evidence.undo_confirmed=true;op.evidence.selection_confirmed=true;
-    if(host&&(host->network_removal_after!=op.evidence.network_removal_after||host->after!=op.evidence.after||!host->undo_confirmed||!host->target_retired||!host->selection_confirmed)){e="Network Remove original Client result differs from Host";return unknown();}
     if(!actual_after(*r,op,false,e))return unknown();
     connected_network_native::Graph final_graph;a::NetworkState final_state;network_history_runtime::Snapshot history_after;
     if(!nr::graph(*r,after_view,final_graph,final_state,e)||!network_history_runtime::capture(final_graph,{},history_after,e)||!network_history_runtime::record(binding,request,history_before,history_after,after_history.undo.back(),request.network_remove.quoted_refund,e))return unknown();op.confirmed=true;return a::Outcome::Confirmed;

@@ -7,6 +7,7 @@
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/core/framework_input.h"
 #include "../game/coop_cursor/production.h"
+#include "../game/typed_action/save_owner.h"
 #include "mt2mp/core/runtime_paths.h"
 #include "mt2mp/core/framework_open_paths.h"
 #include "mt2mp/core/game_update_pair.h"
@@ -34,7 +35,7 @@
 #include "../game/loan_diagnostics/loan_gate.h"
 #include "../game/initial_release/release_fixture.h"
 #include "../game/release_runtime.h"
-#include "../game/management_runtime.h"
+#include "../game/families/management/runtime.h"
 #include "../game/developer_staff/probe.h"
 #include "../game/developer_staff/bug_policy.h"
 #include "../game/bug_authority/manual_action.h"
@@ -92,7 +93,7 @@
 #include "../game/ui_move_runtime.h"
 #include "../game/scenery_stroke_runtime.h"
 #include "../game/ui_region_runtime.h"
-#include "../game/ui_price_runtime.h"
+#include "../game/families/prices/runtime.h"
 #include "../game/npc_probe.h"
 #include "../game/character_rename_runtime.h"
 #include "../game/npc_quest_authoring_runtime.h"
@@ -856,6 +857,17 @@ static void ordinary_save_tick(){
     LOG_INFO("[NativeSave] Original file and companion complete after all acknowledgements and selected speed restoration id={}",ordinary_save_id);
     finish(true,{});
 }
+// Outer ordinary save of one submitted nonce, for Host saves and Client exports alike. The ordered
+// save owner stays pending until this reports a finished write.
+action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::string& nonce,std::string& cause){
+    using action_session::tick_commands::SaveOutcome;
+    cause.clear();
+    if(nonce.empty()||!ordinary_save_last.is_object()||ordinary_save_last.value("id",std::string{})!=nonce)return SaveOutcome::Pending;
+    const auto state=ordinary_save_last.value("state",std::string{});
+    if(state=="completed")return SaveOutcome::Completed;
+    if(state=="failed"){cause=ordinary_save_last.value("cause",std::string{});return SaveOutcome::Failed;}
+    return SaveOutcome::Pending;
+}
 void ordered_snapshot_diagnostics(){diagnostics_tick();}
 static void write_json(const std::filesystem::path& path,const json& data);
 static void respond(const std::filesystem::path& dir,const json& response);
@@ -959,13 +971,7 @@ struct GameUpdateFrame {
     game::developer_staff::FixtureUpdateScope developer_fixture_scope;
     game::tutorial_startingpoint_fixture::UpdateScope startingpoint_fixture_scope;
     GameUpdateLiveScope live;
-    explicit GameUpdateFrame(void* receiver):release_fixture_scope(receiver),developer_fixture_scope(receiver),startingpoint_fixture_scope(receiver) {
-        if(game::typed_action_runtime::live_state_active()) {
-            std::string error;
-            live.active=game::live_host_state::economic_fence().enter_game_update(error);
-            report_live_scope_entry(live.active,error);
-        }
-    }
+    explicit GameUpdateFrame(void* receiver):release_fixture_scope(receiver),developer_fixture_scope(receiver),startingpoint_fixture_scope(receiver) {}
 };
 static game_update_pair::Trace game_update_trace;
 namespace game_update_pair {
@@ -1008,7 +1014,13 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
             std::string error;
             if(!game::ordered_startup::tick_selected_unbound(error))native_lobby_error=error;
         }
-        if(game::ordered_startup::started()){GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();}
+        if(game::ordered_startup::started()){
+            GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();
+            // The ordered session has no step for these; without them co-op cursor markers never
+            // publish and NativeFree journal entries never reach the log.
+            game::coop_cursor::production::tick();
+            game::native_free_diagnostics::drain_logs();
+        }
         frame.live.close();return;
     }
     if(!native_lobby_attempted) {
@@ -1234,7 +1246,7 @@ static json status(bool inspect_native_economy) {
     result["native_free"]=game::native_free_diagnostics::status();
     result["native_remove"]=game::remove_diagnostics::status();
     result["dungeon_instance_hooks"]={{"attempted",instance_initialization_attempted},{"ready",instance_hooks_ready},{"error",instance_initialization_error}};
-    result["typed_actions"]=game::typed_action_runtime::status(inspect_native_economy);
+    result["typed_actions"]=game::typed_action_runtime::status();
     result["ui_remove"]=game::ui_remove_runtime::status();
     result["ui_build"]=game::ui_build_runtime::status();
     result["ui_move"]=game::ui_move_runtime::status();
@@ -1301,7 +1313,7 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["native_npc_quest_target_ui"]=lab::unlocked()&&game::native::in_game()&&
         game::npc_probe::monster_action_runtime::quest_authoring::status().value("enabled",false);
     result["capabilities"]["read_prices"]=result["typed_actions"].value("started",false);
-      result["capabilities"]["native_price_ui"]=game::ui_price_runtime::status().value("enabled",false);
+      result["capabilities"]["native_price_ui"]=game::families::prices::status().value("enabled",false);
     result["capabilities"]["native_region_styles_ui"]=game::ui_region_runtime::enabled();
     result["capabilities"]["native_region_preset_ui"]=game::ui_region_runtime::enabled();
     result["capabilities"]["native_region_property_ui"]=game::ui_region_runtime::enabled();
@@ -1967,60 +1979,60 @@ static void diagnostics_tick() {
         else if(lab_operation=="native_service_sync_ui"||lab_operation=="read_native_service_sync_ui"||lab_operation=="native_service_select_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Service UI requires owned local-test profile");
             auto args=request.at("args");if(!args.is_object()||args.contains("command"))throw std::runtime_error("Service UI command is engine-owned");args["command"]=lab_operation=="read_native_service_sync_ui"?"Read":lab_operation=="native_service_select_ui"?"Select":"Toggle";
-            json observed;std::string error;response["ok"]=game::management_runtime::service_sync_ui_fixture(args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::service_sync_ui_fixture(args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","SERVICE_SYNC_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_service_price_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Service price UI requires owned local-test profile");
-            json observed;std::string error;response["ok"]=game::management_runtime::service_price_ui_fixture(request.at("args"),observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::service_price_ui_fixture(request.at("args"),observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","SERVICE_PRICE_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_campaign_ui"||lab_operation=="read_native_campaign_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Campaign UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_campaign_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Campaign UI read requires empty arguments");
             if(lab_operation=="native_campaign_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Campaign UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::campaign_ui_fixture(lab_operation=="read_native_campaign_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::campaign_ui_fixture(lab_operation=="read_native_campaign_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","CAMPAIGN_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_loan_ui"||lab_operation=="read_native_loan_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Loan UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_loan_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Loan UI read requires empty arguments");
             if(lab_operation=="native_loan_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Loan UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::loan_ui_fixture(lab_operation=="read_native_loan_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::loan_ui_fixture(lab_operation=="read_native_loan_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","LOAN_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_gm_policy_ui"||lab_operation=="read_native_gm_policy_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("GM policy UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_gm_policy_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM policy UI read requires empty arguments");
             if(lab_operation=="native_gm_policy_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM policy UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::policy_ui_fixture(lab_operation=="read_native_gm_policy_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::policy_ui_fixture(lab_operation=="read_native_gm_policy_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","GM_POLICY_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="read_native_rules_feature_events") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Feature event observation requires owned local-test profile");
             const auto& args=request.at("args");if(!args.is_object()||!args.empty())throw std::runtime_error("Feature event observation requires empty arguments");
-            json observed;std::string error;response["ok"]=game::management_runtime::rules_feature_events_observe(observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::rules_feature_events_observe(observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_FEATURE_EVENTS_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_rules_numeric_ui"||lab_operation=="read_native_rules_numeric_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Design numeric UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_rules_numeric_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design numeric read requires empty arguments");
             if(lab_operation=="native_rules_numeric_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design numeric read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::rules_numeric_ui_fixture(lab_operation=="read_native_rules_numeric_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::rules_numeric_ui_fixture(lab_operation=="read_native_rules_numeric_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_NUMERIC_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_rules_ui"||lab_operation=="read_native_rules_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Design UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_rules_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design UI read requires empty arguments");
             if(lab_operation=="native_rules_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::rules_ui_fixture(lab_operation=="read_native_rules_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::rules_ui_fixture(lab_operation=="read_native_rules_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_gm_ui"||lab_operation=="read_native_gm_ui") {
             if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("GM UI requires owned local-test profile");
             const auto& args=request.at("args");if(lab_operation=="read_native_gm_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM UI read requires empty arguments");
             if(lab_operation=="native_gm_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::gm_ui_fixture(lab_operation=="read_native_gm_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+            json observed;std::string error;response["ok"]=game::families::management::gm_ui_fixture(lab_operation=="read_native_gm_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","GM_UI_FAILED"},{"message",error}};
         }
         else if(lab_operation=="native_release_planner_ui"||lab_operation=="read_release_planner_ui") {
@@ -2198,12 +2210,6 @@ static void diagnostics_tick() {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("live state requires exact empty arguments");
             response["ok"]=true;response["result"]=game::typed_action_runtime::status();
         }
-        else if(lab_operation=="start_typed_actions") {
-            if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("typed action start requires empty arguments");
-            std::string error;response["ok"]=game::typed_action_runtime::start(error);
-            response["result"]=game::typed_action_runtime::status();
-            if(!response["ok"].get<bool>())response["error"]={{"code","TYPED_ACTION_START_REJECTED"},{"message",error}};
-        }
         else if(lab_operation=="native_build_button"||lab_operation=="read_build_ui") {
             std::string error;json result;
             response["ok"]=lab_operation=="native_build_button"?game::placement_ui_diagnostics::probe(request.at("args"),result,error):game::placement_ui_diagnostics::receipt(request.at("args"),result,error);
@@ -2315,7 +2321,7 @@ static void diagnostics_tick() {
         }
         else if(lab_operation=="read_prices") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("read_prices requires empty args");
-            std::string error;json result;response["ok"]=game::ui_price_runtime::query(result,error);
+            std::string error;json result;response["ok"]=game::families::prices::query(result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_PRICE_READ_REJECTED"},{"message",error}};
         }
@@ -2328,7 +2334,7 @@ static void diagnostics_tick() {
             const auto purchase=a.at("purchase_fee").get<int64_t>(),subscription=a.at("subscription_fee").get<int64_t>();
             if(purchase<0||purchase>INT32_MAX||subscription<0||subscription>INT32_MAX)
                 throw std::runtime_error("native_price_ui prices require nonnegative int32 values");
-            std::string error;json result;response["ok"]=game::ui_price_runtime::native_ui(
+            std::string error;json result;response["ok"]=game::families::prices::native_ui(
                 a.at("diagnostic_uuid").get<std::string>(),int32_t(purchase),int32_t(subscription),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_PRICE_REJECTED"},{"message",error}};
@@ -3128,6 +3134,7 @@ bool initialize(HMODULE module) {
         g_module=module; init_paths(); Logger::instance().init(
             private_profile::utf8(framework_runtime::paths().data)
         );
+        log_lab_access();
         if(owned_native_profile) {
             wchar_t dll_path[32768];
             const auto length=GetModuleFileNameW(module,dll_path,32768);

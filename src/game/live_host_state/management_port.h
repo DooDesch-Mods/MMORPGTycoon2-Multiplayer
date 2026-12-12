@@ -1,6 +1,6 @@
 #pragma once
 #include "state.h"
-#include "management_live_state.h"
+#include "../families/management/live_state.h"
 namespace mt2mp::game::live_host_state {
 struct ManagementReceipt {bool attempted=false,confirmed=false,unknown=false;uint32_t attempted_stores=0,stores=0;std::string cause;};
 struct ManagementPort {

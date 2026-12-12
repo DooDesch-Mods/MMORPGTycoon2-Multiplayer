@@ -20,14 +20,13 @@ bool history_intent(const action::Binding& binding,const action::Request& reques
     return true;
 }
 
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;action::SelectionMoveIntent intent;bool ordered=false;
     if(!r||!r->ready||GetCurrentThreadId()!=r->thread||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||
-       !command_scope(binding,request,authority,ordered,e)||!history_intent(binding,request,intent,e)){
+       !command_scope(binding,request,ordered,e)||!history_intent(binding,request,intent,e)){
         if(e.empty())e="Selection history exact pending action/role unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){e="Selection history already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!authority->selection_move_settlement.empty()){e="Selection history Host settlement evidence not admitted";return action::Outcome::RejectedNoEffect;}
     auto& source=operations.at(request.target_action_uuid);
     if(source.ordered!=ordered){e="Selection history source execution route differs";return action::Outcome::RejectedNoEffect;}
     if(ordered){action::Context context;if(!action::selected_session().current(context,e))return action::Outcome::RejectedNoEffect;
@@ -50,10 +49,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     evidence.selection_move_after=action::SelectionMoveState{};
     for(const auto& row:intent.rows)evidence.selection_move_after->rows.push_back(row.after);
     evidence.undo_confirmed=true;
-    if(authority&&(authority->before!=money||authority->after!=money||
-       authority->selection_move_before!=evidence.selection_move_before||authority->selection_move_after!=evidence.selection_move_after||
-       !authority->undo_confirmed||authority->selection_confirmed||authority->target_retired)){
-        e="Selection history Client complete before/effect differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=history_operations.emplace(request.action_uuid,HistoryOperation{binding,request,poses,evidence,before}).first->second;
     op.ordered=ordered;
     auto unknown=[&](const std::string& why){e=op.cause=why;return action::Outcome::Unknown;};

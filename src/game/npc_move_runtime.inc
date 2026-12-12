@@ -217,8 +217,7 @@ void move_failed(const std::string& cause) {
     if(found==state.ui_jobs.end())return;
     found->second["cause"]=cause;found->second["unknown"]=true;
 }
-action::Outcome move_perform(const action::Binding& binding,const action::Request& request,
-                             const action::Evidence* authority,std::string& error) {
+action::Outcome move_perform(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(!state.ready||GetCurrentThreadId()!=state.thread||
        request.action!=action::Action::MoveNPC||!npc_target_key::request(request.canonical_record_key,request.target_action_uuid))
         return fail(error,"NPC Move runtime or typed target invalid"),action::Outcome::RejectedNoEffect;
@@ -228,7 +227,7 @@ action::Outcome move_perform(const action::Binding& binding,const action::Reques
     if(!controller.value("pending",false)||
        controller.value("action_uuid",std::string{})!=request.action_uuid)
         return fail(error,"NPC Move lacks exact pending Controller request"),action::Outcome::RejectedNoEffect;
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     ui::LocalBinding local;uintptr_t region=0;npc_census::State census;npc_census::Row old;
     if(!move_target(npc_target_key::argument(request.canonical_record_key),binding,request.snapshot_uuid,
                     local,region,census,old,error))return action::Outcome::RejectedNoEffect;
@@ -244,13 +243,6 @@ action::Outcome move_perform(const action::Binding& binding,const action::Reques
                     old.type==0,old.type==0?&before_tasks:nullptr)||
        undo_before.active_graph||before.undo_count>=100000)
         return fail(error,error.empty()?"NPC Move requires idle Undo and valid count":error),
-            action::Outcome::RejectedNoEffect;
-    if(authority&&(before.count!=authority->npc_before.count||
-        before.roster_sha256!=authority->npc_before.roster_sha256||
-        before.undo_count!=authority->npc_before.undo_count||
-        before.quest_targets_sha256!=authority->npc_before.quest_targets_sha256||
-        before.created!=authority->npc_before.created||money!=authority->before))
-        return fail(error,"NPC Move Client before Quest pool, roster, Actor, Undo or Ledger differs"),
             action::Outcome::RejectedNoEffect;
     host::LookupApi api;
     if(!host::resolve_lookup(memory.process,state.image,exe_sha,api,error))
@@ -279,12 +271,6 @@ action::Outcome move_perform(const action::Binding& binding,const action::Reques
     op.local_pointer=local.object;op.spawn_before=spawn_before;
     op.quest_tasks_before=before_tasks;
     auto unknown=[&](const std::string& cause){error=op.cause=cause;return action::Outcome::Unknown;};
-    if(authority){const auto seh=seed(state.image,authority->npc_before.global_random);
-        if(seh)return unknown("NPC Move Host RNG adoption SEH="+std::to_string(seh));
-        if(!read_effect(memory,state.image,region,local.uid,before,money,undo_before,census,error,
-                        old.type==0,old.type==0?&op.quest_tasks_before:nullptr)||
-           before!=authority->npc_before||money!=authority->before)
-            return unknown(error.empty()?"NPC Move Host before RNG/Actor differs":error);}
     op.evidence.before=money;op.evidence.npc_before=before;
     op.attempted|=1;move_kiss::Receipt receipt;
     const auto moved=move_kiss::execute_once(calls,local.object,pose,receipt,error);
@@ -331,10 +317,7 @@ action::Outcome move_perform(const action::Binding& binding,const action::Reques
     op.evidence.after=after_money;op.evidence.npc_after=after;
     op.evidence.undo_confirmed=true;op.evidence.selection_confirmed=true;
     if(op.attempted!=op.returned||op.move_original_calls!=1||
-       !action::valid_npc_effect(request,op.evidence)||
-       (authority&&(op.evidence.npc_before!=authority->npc_before||
-                    op.evidence.npc_after!=authority->npc_after||
-                    op.evidence.before!=authority->before||op.evidence.after!=authority->after)))
+       !action::valid_npc_effect(request,op.evidence))
         return unknown("NPC Move Host Actor, Commit RNG or full Ledger differs");
     op.confirmed=true;error.clear();return action::Outcome::Confirmed;
 }

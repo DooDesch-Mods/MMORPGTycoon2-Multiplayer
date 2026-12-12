@@ -95,10 +95,9 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(actual.role==action::Role::Host))return fail(e,"Ordered terrain actual role differs");
     return action::tick_commands::authority::matches(actual,binding,request,e);
 }
-bool command_scope(const action::Binding& binding,const action::Request& request,const action::Evidence* host,bool& ordered,std::string& e){
+bool command_scope(const action::Binding& binding,const action::Request& request,bool& ordered,std::string& e){
     ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(host)return fail(e,"Ordered terrain forbids Host result or RNG adoption");
         return ordered_scope(binding,request,e);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(e,"Ordered terrain requires current consumed command authority");
@@ -304,10 +303,6 @@ uint32_t finish_private(TerrainOperation& operation) {
         operation.returned=true;return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-uint32_t seed(uintptr_t region_random,uintptr_t global_random,const action::Evidence& authority) {
-    __try{std::memcpy(reinterpret_cast<void*>(region_random),authority.region_before.random.data(),32);std::memcpy(reinterpret_cast<void*>(global_random),authority.terrain_before.global_random.data(),32);return 0;}
-    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
-}
 
 #include "ui_terrain_height.inc"
 }
@@ -315,16 +310,16 @@ bool enable(std::string& e) {
     auto* r=runtime(e);if(!r)return false;
     if(terrain.attempted)return fail(e,"terrain hook installation already attempted");terrain.attempted=true;
     if(!terrain_settlement::enable(*r,e)||!native_code(*r,false,e))return false;
-    struct Hook{uintptr_t rva;void* replacement;void** original;};
-    const Hook hooks[]{
-        {0x5e6e50,reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&terrain.press)},
-        {0x5e6b00,reinterpret_cast<void*>(&start_entry),reinterpret_cast<void**>(&terrain.start)},
-        {0x5e65c0,reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&terrain.paint)},
-        {0x5e6c00,reinterpret_cast<void*>(&end_entry),reinterpret_cast<void**>(&terrain.end)},
-        {0x5e7370,reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&terrain.finished)},
-        {0x5e6df0,reinterpret_cast<void*>(&cancel_entry),reinterpret_cast<void**>(&terrain.cancel)}};
-    for(const auto& h:hooks){const auto status=MH_CreateHook(reinterpret_cast<void*>(r->image+h.rva),h.replacement,h.original);if(status!=MH_OK||!*h.original)return fail(e,"terrain MH_CreateHook RVA="+std::to_string(h.rva)+" status="+std::to_string(status));}
-    if(!mt2mp::hooks::enable_prepared_routes(r->image,hooks,"terrain hook",e))return false;
+    namespace fam=families;
+    constexpr std::string_view paint="Terrain paint";
+    const fam::Hook routes[]{
+        {paint,{0x5e6e50,16,"3f93d8928215cdf2c963c7e83e5626090436a103345702eab9a2e2df8a21dc99"},reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&terrain.press)},
+        {paint,{0x5e6b00,16,"57440887f29b963c893716c799b9494d3e94cb2a69d8e76e66d91eea8b330120"},reinterpret_cast<void*>(&start_entry),reinterpret_cast<void**>(&terrain.start)},
+        {paint,{0x5e65c0,16,"b6ed601670f9cb773d1a75ed62d116d2ff978b58daa30a4b75c14cedca08e1a4"},reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&terrain.paint)},
+        {paint,{0x5e6c00,16,"a3c527c83dce2c23119ac451e2fb4cec7077333a9bfa0ab29e725796d47f13a7"},reinterpret_cast<void*>(&end_entry),reinterpret_cast<void**>(&terrain.end)},
+        {paint,{0x5e7370,16,"4742273e7d287e5bc35c50722c6ea545f194778f2e98c4d6ae9f0c8781efc286"},reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&terrain.finished)},
+        {paint,{0x5e6df0,16,"ab8f8b1b1450738194e26402c91f844f28c2d1ebd0b93d245e0b72b3eaf4d98f"},reinterpret_cast<void*>(&cancel_entry),reinterpret_cast<void**>(&terrain.cancel)}};
+    if(!fam::install(fam::terrain::family,r->thread,r->image,{},routes,e))return false;
     if(!native_code(*r,true,e)||!height_enable(*r,e))return false;terrain.ready=true;return true;
 }
 void tick() {
@@ -368,28 +363,26 @@ void tick() {
 }
 bool unresolved(){if(terrain.capture||terrain.pending)return true;for(const auto& [token,job]:terrain.ui_jobs){(void)token;if(!job.value("confirmed",false))return true;}return false;}
 #include "terrain_history_runtime.inc"
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e) {
-    if(request.terrain.height)return height_perform(binding,request,authority,e);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e) {
+    if(request.terrain.height)return height_perform(binding,request,e);
     auto* r=runtime(e);if(!r||!terrain.ready||request.action!=action::Action::TerrainStroke||!action::valid_terrain(request.terrain)){e="terrain native runtime or intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
     if(terrain.operations.contains(request.action_uuid)){e="terrain action already attempted; no replay";return action::Outcome::Unknown;}
     if(!native_code(*r,true,e))return action::Outcome::RejectedNoEffect;
     const auto controller=typed_action_runtime::status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="terrain lacks exact Controller request";return action::Outcome::RejectedNoEffect;}
-    bool ordered=false;if(!command_scope(binding,request,authority,ordered,e))return action::Outcome::RejectedNoEffect;
+    bool ordered=false;if(!command_scope(binding,request,ordered,e))return action::Outcome::RejectedNoEffect;
     region::LocalView before;action::TerrainState terrain_before;action::Ledger money;uintptr_t global=0;undo::UndoWitness undo_before;
     if(!region::read(*r,request.terrain.id,0,before,e,true,SIZE_MAX)||!region::bound(before,binding,request.snapshot_uuid,e)||!region::ledger(money,e)||
        !terrain_state(*r,before,terrain_before,global,e)||!undo::read_undo(r->memory,r->image,undo_before,e))return action::Outcome::RejectedNoEffect;
     if(undo_before.active_graph){e="terrain requires idle Undo graph";return action::Outcome::RejectedNoEffect;}
     if(!action::terrain_receipt_fits(request,money,before.state,e))return action::Outcome::RejectedNoEffect;
     json bindings;if(!world_targets::bindings(bindings,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(money!=authority->before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(terrain_before,authority->terrain_before))){e="terrain client before content differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& operation=terrain.operations[request.action_uuid];operation.binding=binding;operation.request=request;operation.ordered=ordered;
-    operation.evidence.before=money;operation.evidence.region_before=authority?authority->region_before:before.state;
-    operation.evidence.terrain_before=authority?authority->terrain_before:terrain_before;
+    operation.evidence.before=money;operation.evidence.region_before=before.state;
+    operation.evidence.terrain_before=terrain_before;
     if(!history_capture(*r,before,bindings,operation,e))return action::Outcome::RejectedNoEffect;
     operation.attempted=true;
     auto unknown=[&]{operation.cause=e;return action::Outcome::Unknown;};
-    if(authority&&!native_error(seed(before.random,global,*authority),"authority RNG seed",e))return unknown();
     region::NativeString label{request.terrain.start_label.data(),request.terrain.start_label.size(),{}};
     if(!native_error(start_private(r->image,operation,before.region,label),"StartEdit",e)||!inverse(*r,operation.graph,before.region,terrain_before.contours_sha256,e))return unknown();
     size_t stamp_index=0;
@@ -420,8 +413,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     std::set_difference(before.scenery_uids.begin(),before.scenery_uids.end(),after.scenery_uids.begin(),after.scenery_uids.end(),std::back_inserter(operation.removed_scenery_uids));
     if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,operation.removed_scenery_uids,operation.keys,e)||
        !region::sha256(json(operation.keys).dump(),operation.evidence.region_retired_sha256,e))return unknown();
-    if(operation.native_cost!=0||operation.evidence.after!=money||after.state.preset!=before.state.preset||after.state.styles!=before.state.styles||
-       (authority&&(operation.evidence.region_after!=authority->region_after||operation.evidence.terrain_after!=authority->terrain_after||operation.evidence.region_retired_sha256!=authority->region_retired_sha256))) {
+    if(operation.native_cost!=0||operation.evidence.after!=money||after.state.preset!=before.state.preset||after.state.styles!=before.state.styles) {
         e="terrain original cost/content/side effects differ from authority";return unknown();
     }
     if(!history_source(*r,before,after,operation,e))return unknown();

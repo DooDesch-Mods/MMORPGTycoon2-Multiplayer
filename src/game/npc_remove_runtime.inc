@@ -440,8 +440,7 @@ bool native_remove_ui(const json& args,json& result,std::string& error) {
     result=job;error.clear();return true;
 }
 
-action::Outcome remove_perform(const action::Binding& binding,const action::Request& request,
-                               const action::Evidence* authority,std::string& error) {
+action::Outcome remove_perform(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(!state.ready||GetCurrentThreadId()!=state.thread||request.action!=action::Action::RemoveNPC||
        !ui_remove_runtime::enabled()){
         error="NPC Remove native hook, Mainthread or typed request invalid";return action::Outcome::RejectedNoEffect;}
@@ -451,7 +450,7 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||
        !npc_target_key::request(request.canonical_record_key,request.target_action_uuid)){
         error="NPC Remove lacks exact pending Controller or Place key";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     ui::LocalBinding local;uintptr_t region=0;npc_census::State census;
     if(!target_binding(npc_target_key::argument(request.canonical_record_key),binding,request.snapshot_uuid,local,region,census,error))
         return action::Outcome::RejectedNoEffect;
@@ -468,39 +467,18 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
     if(!read_effect(memory,state.image,region,local.uid,before,money,undo_before,census,error,
                     quest_target,&before_tasks)||
        undo_before.active_graph)return action::Outcome::RejectedNoEffect;
-    if(authority&&(before.count!=authority->npc_before.count||
-        before.roster_sha256!=authority->npc_before.roster_sha256||
-        before.undo_count!=authority->npc_before.undo_count||
-        before.created!=authority->npc_before.created||
-        before.quest_targets_sha256!=authority->npc_before.quest_targets_sha256||money!=authority->before)){
-        error="NPC Remove Client before actor/roster/Undo/Ledger differs from Host";
-        return action::Outcome::RejectedNoEffect;}
     npc_qr::Witness quests_before;json refs_before;action::NpcQuestRemovalProof quest_proof;
     if(!world_quest_history::read(binding,request.snapshot_uuid,quests_before,error)||
        !npc_quest_cascade::select(quests_before,local.object,local.uid,request.canonical_record_key,error)||
        !world_quest_history::references(binding,request.snapshot_uuid,quests_before,refs_before,error)||
        !npc_remove_quest_before(quests_before,refs_before,quest_proof,error)||
        !action::npc_quest_removal_wire_fits(request,before,money,quest_proof,error))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!authority->npc_quest_removal||
-       !action::valid_npc_quest_removal(*authority->npc_quest_removal,request.canonical_record_key)||
-       quest_proof.quests.before_sha256!=authority->npc_quest_removal->quests.before_sha256||
-       quest_proof.quests.before_count!=authority->npc_quest_removal->quests.before_count||
-       quest_proof.quests.completed_before!=authority->npc_quest_removal->quests.completed_before||
-       quest_proof.quests.removed!=authority->npc_quest_removal->quests.removed||
-       quest_proof.references_before!=authority->npc_quest_removal->references_before)){
-        error="NPC Remove Client complete Quest records or active references differ from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=state.operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
     op.ordered=action::tick_commands::authority::active();
     op.target_action_uuid=request.target_action_uuid;op.local_uid=local.uid;op.local_pointer=local.object;
     op.target_type=target_type;
     if(!field(memory,region,0x834,op.target_region,error))return action::Outcome::RejectedNoEffect;
     auto unknown=[&](const std::string& cause){error=op.cause=cause;return action::Outcome::Unknown;};
-    if(authority){const auto seh=seed(state.image,authority->npc_before.global_random);
-        if(seh)return unknown("NPC Remove Client Host RNG adoption SEH="+std::to_string(seh));
-        if(!read_effect(memory,state.image,region,local.uid,before,money,undo_before,census,error,
-                        quest_target,&before_tasks)||
-           before!=authority->npc_before||money!=authority->before)
-            return unknown(error.empty()?"NPC Remove Client Host before RNG/actor differs":error);}
     op.evidence.before=money;op.evidence.npc_before=before;op.quest_tasks_before=before_tasks;
     op.npc_remove_quests_before=std::move(quests_before);op.npc_remove_refs_before=std::move(refs_before);
     action::ui_native_call::Api api;
@@ -537,7 +515,7 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
        !world_quest_history::references(binding,request.snapshot_uuid,selected_quests,selected_refs,error)||
        !npc_qr::unchanged(op.npc_remove_quests_before,selected_quests,error)||selected_refs!=op.npc_remove_refs_before)
         return unknown(error.empty()?"NPC original Select changed complete Quest records or active references":error);
-    ui::Replay replay{op.ordered?ui::ReplayPurpose::OrderedExecution:authority?ui::ReplayPurpose::ConfirmedHostApplication:ui::ReplayPurpose::HostExecution,
+    ui::Replay replay{op.ordered?ui::ReplayPurpose::OrderedExecution:ui::ReplayPurpose::HostExecution,
                       {request.action_uuid,request.snapshot_uuid,request.canonical_record_key},local};
     const auto old_replays=ui_remove_runtime::status().value("replay_originals",uint64_t{});
     if(state.remove_replay)return unknown("NPC Remove private replay is reentrant");
@@ -589,10 +567,7 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
     op.evidence.npc_quest_removal=std::move(quest_proof);
     op.evidence.undo_confirmed=true;op.evidence.target_retired=true;op.evidence.selection_confirmed=true;
     if(op.attempted!=op.returned||after_money!=money||
-       !action::valid_npc_effect(request,op.evidence)||
-       (authority&&(op.evidence.before!=authority->before||op.evidence.after!=authority->after||
-                     op.evidence.npc_before!=authority->npc_before||op.evidence.npc_after!=authority->npc_after||
-                     op.evidence.npc_quest_removal!=authority->npc_quest_removal)))
+       !action::valid_npc_effect(request,op.evidence))
         return unknown("NPC original Remove actor, Host state or full Ledger differs");
     if(!request.target_action_uuid.empty())state.operations.at(request.target_action_uuid).target_absent=true;op.confirmed=true;error.clear();return action::Outcome::Confirmed;
 }

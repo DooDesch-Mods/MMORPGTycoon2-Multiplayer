@@ -30,11 +30,4 @@ inline uint32_t clear(uintptr_t image,uintptr_t receiver){
         *reinterpret_cast<uint8_t*>(receiver+0x3b1)=0;return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-inline uint32_t seed(uintptr_t owner,const std::array<uint64_t,4>& before,const std::array<uint64_t,4>& target,bool& attempted){
-    __try{
-        if(*reinterpret_cast<std::array<uint64_t,4>*>(owner)!=before)return 0xE0040002;
-        attempted=true;*reinterpret_cast<std::array<uint64_t,4>*>(owner)=target;
-        return *reinterpret_cast<std::array<uint64_t,4>*>(owner)==target?0:0xE0040003;
-    }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
-}
 }

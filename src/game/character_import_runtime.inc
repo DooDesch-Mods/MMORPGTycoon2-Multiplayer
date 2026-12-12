@@ -90,7 +90,7 @@ bool import_same_local(const Sample& before,const Sample& after,std::string& err
             return fail(error,"Character image import changed an existing definition lifetime/owning collection");}
     return true;
 }
-a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Request& request,const a::Evidence* authority,const Sample& before,std::string& error){
+a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Request& request,const Sample& before,std::string& error){
     uintptr_t view=0,editor=0,outer=0;
     if(!import_route(memory,error)||!ability_edit::view_route(memory,error)||!character_rename::window(memory,0,view,editor,outer,error))return a::Outcome::RejectedNoEffect;
     character_import_view::State saved;if(!import_view(memory,view,saved,error))return a::Outcome::RejectedNoEffect;
@@ -105,7 +105,7 @@ a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Requ
     const auto unknown=[&](const std::string& why){executing=false;import_tail={};error=op.cause=why.empty()?"Character image import failed without cause":why;return a::Outcome::Unknown;};
     const auto cleanup=[&](){std::string failure;const auto ok=character_import_native::discard(state.image,image,input,failure);
         last_import_input=input;if(!ok){if(!error.empty())error+="; ";error+=failure;}return ok;};
-    op.seed_attempted=true;const auto random=authority?authority->character_membership_before.global_random:before.value.global_random;
+    op.seed_attempted=true;const auto random=before.value.global_random;
     const auto seeded=action_runtime::seed(state.image,random);
     if(seeded){error="Character image import Host RNG adoption SEH="+std::to_string(seeded);cleanup();return unknown(error);}
     if(!sample(memory,binding,request.snapshot_uuid,request.character_membership,op.before,error,nullptr,&request)||op.before.value.global_random!=random||
@@ -120,8 +120,6 @@ a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Requ
        !import_same_local(op.before,op.after,error)||!a::character_membership_transition(request.character_membership,op.before.value,op.after.value))
         return unknown(error.empty()?"Character image import original complete definition/Art/Actor/Quest readback differs":error);
     op.evidence.after=op.after.money;op.evidence.character_membership_after=op.after.value;
-    if(authority){auto expected=std::make_unique<a::Evidence>(*authority);expected->retirement_confirmed=false;
-        if(op.evidence!=*expected)return unknown("Character image import Client original complete result differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }
 }
