@@ -219,6 +219,8 @@ include(lobby_assets_checks.cmake)
 
 include("${CMAKE_CURRENT_LIST_DIR}/coop_session_checks.cmake")
 
+include("${CMAKE_CURRENT_LIST_DIR}/net_checks.cmake")
+
 include("${CMAKE_CURRENT_LIST_DIR}/world_edit_checks.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/network_history_checks.cmake")
