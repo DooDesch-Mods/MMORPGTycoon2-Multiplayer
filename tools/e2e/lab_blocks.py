@@ -626,6 +626,9 @@ def bootstrap_rng_match(ctx, name, timeout):
 
 
 DIGEST_COMPONENTS = re.compile(r'components=([\w,]+)')
+# The plugin's hook backend refuses a game function that has no name in the generated Framework catalog
+# (src/hooks/framework_catalog.inc). Such a hook never installs, so its feature silently falls back.
+CATALOG_GAPS = re.compile(r'.*(?:not in the pinned Framework EXE catalog|has no pinned catalog name).*')
 
 
 def status_digest(ctx, peer):
@@ -646,11 +649,21 @@ def digest_mismatches(name, source, digests):
         fail(name, 'postcondition', f'state digest differs ({source}): components {", ".join(parts) or "not named"}; {found}')
 
 
+def catalog_gaps(name, ctx):
+    """Fail when any peer log since the run started shows a hook target missing from the Framework catalog."""
+    found = {peer: hits for peer in ctx.peers if (hits := CATALOG_GAPS.findall(ctx.log_text(peer)))}
+    if found:
+        fail(name, 'postcondition', f'hook target without a Framework catalog name: {found}')
+
+
 @block('digest_equal', 'Check the per-tick world digest on every peer: the host agreed_tick advances by at least advance '
        'ticks and no peer reports a mismatch, in ordered_snapshot.state_digest of the status and in '
-       'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components.',
+       'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components. '
+       'It also fails when a peer log shows a hook the plugin could not install because its target has no '
+       'Framework catalog name.',
        advance=3, timeout=60)
 def digest_equal(ctx, name, advance, timeout):
+    catalog_gaps(name, ctx)
     deadline = time.monotonic() + timeout
     start = None
     while True:
@@ -682,8 +695,11 @@ def digest_equal(ctx, name, advance, timeout):
         if differing:
             fail(name, 'postcondition', f'state digest differs at tick {ticks["host"]}: components {", ".join(differing)}; {components}')
     unread = {peer: sorted(key for key, value in values.items() if value is None) for peer, values in components.items()}
+    # A difference that only warns (object_ids while the preview ID redirect is not installed) is reported here
+    # and does not fail the block.
+    reported = {peer: value['report'] for peer, value in live.items() if value.get('report')}
     return {'agreed_tick': [start, live['host'].get('agreed_tick')], 'ticks': ticks,
-            'unread': {peer: keys for peer, keys in unread.items() if keys}}
+            'unread': {peer: keys for peer, keys in unread.items() if keys}, 'reported': reported}
 
 
 @block('screenshot', 'Capture the client area of a peer window without focus (PrintWindow).',
