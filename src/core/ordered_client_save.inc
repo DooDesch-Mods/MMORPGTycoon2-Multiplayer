@@ -4,7 +4,7 @@ static MT2FW_MT2_StepReceipt owner{};
 static std::set<std::string> consumed_requests;
 static json local_request;
 static std::filesystem::path target,staging;
-static std::string virtual_target,capture_id,completed_nonce;
+static std::string virtual_target,capture_id;
 static std::unique_ptr<files::PublicationGroup> publication;
 static bool cache_complete=false,file_confirmed=false;
 static bool current(std::string& error){
@@ -102,7 +102,6 @@ static bool request_client_save(const json& request,std::string& nonce,std::stri
     if(!net::request_save_export(nonce,target,staging,request.at("kind").get<uint32_t>(),request.at("option").get<bool>(),error))return false;
     return true;
 }catch(const std::exception& cause){error=cause.what();return false;}
-bool ordered_client_save_complete(const std::string& nonce){return !nonce.empty()&&client_save_owner::completed_nonce==nonce;}
 static bool finish_client_save_tick()try{
     using namespace client_save_owner;
     if(ordinary_save_id.empty())return false;
@@ -128,9 +127,8 @@ static bool finish_client_save_tick()try{
             game::typed_action_runtime::ordered_snapshot_active())return true;
         if(!net::complete_save_export(error))throw std::runtime_error(error);
     }else if(!state.value("released",false))return true;
-    completed_nonce=ordinary_save_id;
     ordinary_save_last["state"]="completed";ordinary_save_last["cause"]="";
-    LOG_INFO("[NativeSave] Client export published, cache completed and all peers released id={}",completed_nonce);
+    LOG_INFO("[NativeSave] Client export published, cache completed and all peers released id={}",ordinary_save_id);
     if(!ordered_save_export_retire(error)||!ordered_save_export_begin(error))throw std::runtime_error(error);
     return true;
 }catch(const std::exception& cause){

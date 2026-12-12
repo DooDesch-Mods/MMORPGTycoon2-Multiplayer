@@ -8,6 +8,7 @@
 #include "tick_wire.h"
 #include "snapshot_barrier.h"
 #include "periodic_requests.h"
+#include "save_owner.h"
 #include "../preview_id_space.h"
 #ifdef MT2MP_FRAMEWORK_PLUGIN
 #include "../state_digest_native.h"
