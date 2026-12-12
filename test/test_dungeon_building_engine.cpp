@@ -294,7 +294,7 @@ struct NativeEngine {
         if(!fixture::step("observe-original",error))return false;
         const auto& saved=*dungeon_buildings_.at(request.action_uuid);out.before=saved.ledger_before;out.after=fixture::ledger;return true;
     }
-#include "dungeon_building_engine.inc"
+#include "families/buildings/dungeon_building_engine.inc"
 };
 namespace fixture {
 std::unique_ptr<NativeEngine> setup(bool peer){

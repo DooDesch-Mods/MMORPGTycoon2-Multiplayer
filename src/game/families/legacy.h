@@ -1,27 +1,17 @@
 #pragma once
 #include "family.h"
-#include "../typed_action/ordered_building_family.h"
 
 // Families whose runtime still lives in its old module. Their rows feed the derived lists in register.h; their
 // native calls run on the old per-action chains in typed_action_runtime.cpp until each family moves into its folder.
 namespace mt2mp::game::families::legacy {
-inline constexpr std::string_view no_executor = "no deterministic ordered executor yet; the Controller refuses it before ordering";
-inline constexpr std::string_view no_history = "its Undo/Redo has no deterministic ordered executor yet";
 using action_session::monster_history;
 using action_session::network_history;
 using action_session::npc_history;
-using action_session::tick_commands::ordered_dungeon_action;
 
 #define MT2MP_FAMILY_HISTORY(fn, prefix) inline bool fn(const Request& r) { return history_key(r, prefix); }
-MT2MP_FAMILY_HISTORY(selection_history, "selection:")
-MT2MP_FAMILY_HISTORY(group_history, "groups:")
-MT2MP_FAMILY_HISTORY(duplicate_history, "duplicate:")
-MT2MP_FAMILY_HISTORY(scenery_history, "scenery-stroke:")
-MT2MP_FAMILY_HISTORY(group_object_history, "group-object:")
 MT2MP_FAMILY_HISTORY(district_edit_history, "district-edit:")
 MT2MP_FAMILY_HISTORY(district_stroke_history, "district-stroke:")
 MT2MP_FAMILY_HISTORY(zone_edit_history, "zone-edit:")
-MT2MP_FAMILY_HISTORY(modular_history, "modular:")
 MT2MP_FAMILY_HISTORY(quest_history, "quests:")
 #undef MT2MP_FAMILY_HISTORY
 inline bool dungeon_history(const Request& r) { return history_key(r, "dungeon-input:") || history_key(r, "dungeon-tiles:"); }
@@ -29,16 +19,6 @@ inline bool is(const Request& r, std::initializer_list<Action> actions) {
     for (const auto action : actions) if (r.action == action) return true;
     return false;
 }
-
-// Building place, move, remove and the Undo/Redo of building records; Dungeon exterior and portal requests.
-// Ordered admission also needs the native source check of ordered_building_family in typed_action_runtime.cpp.
-inline constexpr ActionRow buildings_actions[]{{Action::PlaceBuilding}, {Action::MoveBuilding}, {Action::RemoveSnapshotBuilding},
-                                               {Action::UndoBuilding}, {Action::RedoBuilding}};
-inline constexpr std::string_view buildings_hooks[]{"Building and Scenery capture", "Building history Undo/Redo", "Remove ownership observers",
-    "Move Purchase capture", "Ordered clearance original MakeScenery observation", "Root building load identity", "Normal load registration",
-    "Building array capture", "Native Free ownership"};
-inline bool buildings_evidence(const Request& r) { return ordered_dungeon_action(r); }
-inline constexpr Family buildings{.name = "buildings", .actions = buildings_actions, .hooks = buildings_hooks, .evidence = buildings_evidence};
 
 inline constexpr ActionRow logo_actions[]{{Action::SetLogo}};
 inline constexpr std::string_view logo_hooks[]{"Co-op source-first native Logo editor and owned adoption"};
@@ -104,10 +84,6 @@ inline constexpr ActionRow service_membership_actions[]{{Action::EditServiceMemb
 inline constexpr std::string_view service_membership_hooks[]{"Co-op source-first original Building Service membership"};
 inline constexpr Family service_membership{.name = "service_membership", .actions = service_membership_actions, .hooks = service_membership_hooks};
 
-inline constexpr ActionRow selection_move_actions[]{{Action::MoveSelection}};
-inline bool selection_evidence(const Request& r) { return r.action == Action::MoveSelection || selection_history(r); }
-inline constexpr Family selection_move{.name = "selection_move", .actions = selection_move_actions, .history = selection_history, .evidence = selection_evidence};
-
 inline constexpr ActionRow district_text_actions[]{{Action::EditDistrictText, no_executor}};
 inline constexpr std::string_view district_text_hooks[]{"Co-op source-first District name and description setters"};
 inline constexpr Family district_text{.name = "district_text", .actions = district_text_actions, .hooks = district_text_hooks};
@@ -115,22 +91,6 @@ inline constexpr Family district_text{.name = "district_text", .actions = distri
 inline constexpr ActionRow district_title_actions[]{{Action::MoveDistrictTitle, no_executor}};
 inline constexpr std::string_view district_title_hooks[]{"Co-op source-first original District title position setter"};
 inline constexpr Family district_title{.name = "district_title", .actions = district_title_actions, .hooks = district_title_hooks};
-
-inline constexpr ActionRow group_edit_actions[]{{Action::EditGroup}};
-inline constexpr std::string_view group_edit_hooks[]{"Co-op source-first original selection Group/Ungroup commands"};
-inline bool group_evidence(const Request& r) { return r.action == Action::EditGroup || group_history(r); }
-inline constexpr Family group_edit{.name = "group_edit", .actions = group_edit_actions, .history = group_history, .hooks = group_edit_hooks, .evidence = group_evidence};
-
-inline constexpr ActionRow duplicate_actions[]{{Action::DuplicateSelection}};
-inline bool duplicate_evidence(const Request& r) { return r.action == Action::DuplicateSelection || duplicate_history(r); }
-inline constexpr Family duplicate{.name = "duplicate", .actions = duplicate_actions, .history = duplicate_history, .evidence = duplicate_evidence};
-
-inline constexpr ActionRow scenery_stroke_actions[]{{Action::SceneryBrushStroke}, {Action::SceneryEraseStroke}};
-inline constexpr std::string_view scenery_stroke_hooks[]{"Co-op source-first original Scenery brush and eraser stroke"};
-inline constexpr Family scenery_stroke{.name = "scenery_stroke", .actions = scenery_stroke_actions, .history = scenery_history, .hooks = scenery_stroke_hooks};
-
-inline constexpr ActionRow group_object_actions[]{{Action::MoveGroup, no_executor}, {Action::RemoveGroup, no_executor}};
-inline constexpr Family group_object{.name = "group_object", .actions = group_object_actions, .history = group_object_history, .history_unshared = no_history};
 
 inline constexpr ActionRow boss_placement_actions[]{{Action::PlaceBoss, no_executor}};
 inline constexpr std::string_view boss_placement_hooks[]{"Private authored Boss cursor release admission"};
@@ -154,10 +114,6 @@ inline constexpr ActionRow district_stroke_actions[]{{Action::DistrictStroke, no
 inline constexpr std::string_view district_stroke_hooks[]{"District paint, erase and finish capture"};
 inline constexpr Family district_stroke{.name = "district_stroke", .actions = district_stroke_actions, .history = district_stroke_history, .history_unshared = no_history,
                                         .hooks = district_stroke_hooks};
-
-inline constexpr ActionRow modular_actions[]{{Action::EditModularBuilding, no_executor}};
-inline constexpr std::string_view modular_hooks[]{"Modular building input capture"};
-inline constexpr Family modular{.name = "modular", .actions = modular_actions, .history = modular_history, .history_unshared = no_history, .hooks = modular_hooks};
 
 inline constexpr ActionRow general_project_actions[]{{Action::GeneralProject}};
 inline bool always(const Request&) { return true; }

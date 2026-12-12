@@ -5,7 +5,6 @@
 // statistics, plus GM policy, design rules and interventions. Capture: the native management windows and
 // setters. Execution: the native commit functions on the bound Business inside the consumed ordered command.
 namespace mt2mp::game::families::management {
-inline constexpr std::string_view no_executor = "no deterministic ordered executor yet; the Controller refuses it before ordering";
 inline constexpr ActionRow actions[]{
     {Action::ManagementCommand},
     {Action::GmPolicy},

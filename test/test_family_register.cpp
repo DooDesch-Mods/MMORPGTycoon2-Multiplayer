@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     Request dungeon;
     dungeon.action = Action::RemoveSnapshotBuilding;
     dungeon.dungeon_building = true;
-    need(f::find(dungeon) == &f::legacy::buildings, "Dungeon building requests belong to buildings");
+    need(f::find(dungeon) == &f::buildings::family, "Dungeon building requests belong to buildings");
 
     // An unshared action is never ordered and never needs evidence.
     for (const auto* family : f::all())

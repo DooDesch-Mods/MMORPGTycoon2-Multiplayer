@@ -13,6 +13,7 @@
 // Families still marked Executor::Legacy keep their calls in typed_action_runtime.cpp.
 namespace mt2mp::game::families {
 namespace a = action_session;
+namespace buildings { class Engine; }
 
 // Native engine services a family runtime needs around its own calls.
 class World {
@@ -30,6 +31,8 @@ public:
     virtual bool restore_buildings(uint64_t revision, const a::Request&, const std::vector<std::string>& keys, std::string& error) = 0;
     // retire_effects for the pending Controller request; fails when the Controller holds another request.
     virtual bool retire_rows(const a::Request&, const std::vector<std::string>& keys, std::string& error) = 0;
+    // Receipts of the building families. They live as long as this engine, so no receipt outlives its session.
+    virtual buildings::Engine& buildings() = 0;
 };
 
 struct Native {
@@ -50,6 +53,8 @@ struct Native {
     // True while a captured edit waits in the family; Leave waits for it.
     bool (*pending_ui)() = nullptr;
     bool (*retire_lobby)(std::string&) = nullptr;
+    // Ordered admission that reads the family's retained state; nullptr leaves admission to families::ordered().
+    bool (*admit)(World&, const a::Binding&, const a::Request&, std::string&) = nullptr;
 };
 
 std::span<const Native* const> natives();

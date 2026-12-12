@@ -13,13 +13,25 @@ namespace management { const Native& native(); }
 namespace prices { const Native& native(); }
 namespace paths { const Native& native(); }
 namespace monster_zone { const Native& native(); }
+namespace buildings {
+const Native& native();
+const Native& selection_native();
+const Native& group_edit_native();
+const Native& duplicate_native();
+const Native& scenery_stroke_native();
+const Native& group_object_native();
+const Native& modular_native();
+}
 
 std::span<const Native* const> natives() {
     // Pump and tick order follows the old chains: region, terrain, management, prices, paths, monster zone.
     // Enable order: management installs before prices. Region, terrain and paths install during capture preparation,
-    // the monster zone at its place in enable_action_features.
+    // the monster zone at its place in enable_action_features. The building families install, pump and report
+    // through their old steps in typed_action_runtime.cpp; their entries only route execution.
     static const Native* const list[]{&region::native(), &terrain::native(), &management::native(), &prices::native(),
-                                      &paths::native(), &monster_zone::native()};
+                                      &paths::native(), &monster_zone::native(), &buildings::native(),
+                                      &buildings::selection_native(), &buildings::group_edit_native(), &buildings::duplicate_native(),
+                                      &buildings::scenery_stroke_native(), &buildings::group_object_native(), &buildings::modular_native()};
     return list;
 }
 
@@ -45,9 +57,11 @@ void append_pumps(std::vector<void (*)()>& pumps) {
 }
 
 void tick() {
+    // A family without a tick opens no timing scope.
     for (const auto* entry : natives()) {
+        if (!entry->tick) continue;
         live_host_state::apply_timing::Scope measured(entry->timing);
-        if (entry->tick) entry->tick();
+        entry->tick();
     }
 }
 
