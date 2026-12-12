@@ -1,4 +1,7 @@
 #include "native_building_catalog.h"
+#ifndef MT2MP_CATALOG_TEST
+#include "mt2mp/hooks/original_body.h"
+#endif
 #include "mt2mp/game/native_engine.h"
 #include <algorithm>
 #include <cstring>
@@ -61,8 +64,17 @@ bool prologues(const Backend& b,State& state) {
         {0x1270eb0,"\x41\x54\x55\x57\x56\x53\x48\x83\xec\x70\x48\x89\xcb\x48\x89\xd5",16}};
     unsigned char bytes[32]{};
     for(const auto& g:guards) {
-        if(!b.read(b.user,b.base+g.rva,bytes,g.size)||std::memcmp(bytes,g.bytes,g.size))
-            return reject(state,"prologue_mismatch","rva="+std::to_string(g.rva));
+        if(!b.read(b.user,b.base+g.rva,bytes,g.size))
+            return reject(state,"prologue_mismatch","rva="+std::to_string(g.rva)+" unreadable");
+        std::string detail;
+#ifndef MT2MP_CATALOG_TEST
+        // FindUID carries the preview ID redirect hook during a session; compare its original bytes.
+        const bool matches=mt2mp::hooks::framework::verify_original_bytes(b.base+g.rva,bytes,g.bytes,g.size,detail);
+#else
+        const bool matches=!std::memcmp(bytes,g.bytes,g.size);
+#endif
+        if(!matches)
+            return reject(state,"prologue_mismatch","rva="+std::to_string(g.rva)+" "+detail);
     }
     return true;
 }
