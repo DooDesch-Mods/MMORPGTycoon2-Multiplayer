@@ -6,6 +6,7 @@
 #include "../intervention_census.h"
 #include "../release_ui_owner.h"
 #include "../typed_action_runtime.h"
+#include "../typed_action/tick_authority.h"
 #include "../session_provider.h"
 #include "../time_integration.h"
 #include "../live_host_state/native_port.h"
@@ -156,15 +157,14 @@ void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!active(*r)
     if(!current(*r,r->context,r->binding,error)||!game::typed_action_runtime::submit_intervention(next.id,next.intent,error)){rejected(*r,error);r->queue.pop_front();return;}
     r->queue.pop_front();r->cause.clear();
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* host,std::string& error){
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error){
     auto* r=published.load(std::memory_order_acquire);if(!r||!current(*r,r->context,binding,error)||request.action!=a::Action::Intervention||!intervention::valid(request.intervention)||!intervention::control_command(request.intervention.command))return a::Outcome::RejectedNoEffect;
-    const auto controller=game::typed_action_runtime::controller_status();
-    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||request.snapshot_uuid!=r->context.snapshot_uuid||(host!=nullptr)!=(r->context.role==a::Role::Client)||r->receipts.contains(request.action_uuid)){error="Control requires exact pending ordered Controller/role/token";return a::Outcome::RejectedNoEffect;}
+    const auto controller=game::typed_action_runtime::controller_status();const bool ordered=a::tick_commands::authority::active();
+    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||request.snapshot_uuid!=r->context.snapshot_uuid||(!ordered&&r->context.role==a::Role::Client)||r->receipts.contains(request.action_uuid)){error="Control requires exact pending ordered Controller/role/token";return a::Outcome::RejectedNoEffect;}
     const auto intent=lease_intent(request.intervention);
     if(!r->leases.preflight(request.peer,request.action_uuid,intent,error))return a::Outcome::RejectedNoEffect;
     a::Evidence evidence;intervention::Proof before;
     if(!action_proof(*r,request.intervention,before,error)||!ledger(*r,evidence.before,error))return a::Outcome::RejectedNoEffect;evidence.intervention_before=before;
-    if(host&&(!host->intervention_before||!host->intervention_after||*host->intervention_before!=before||host->before!=evidence.before)){error="Control native before-proof/full Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     if(request.peer==r->context.local_peer&&(intent.operation==Operation::Acquire||intent.operation==Operation::Release)){
         NativePort native(r->context,binding,true);ActorState actor;PresentationBinding local;
         if(!native.read(intent.actor,actor,error)||!presentation(*r,actor.pointer,local,error))return a::Outcome::RejectedNoEffect;
@@ -179,13 +179,13 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     else okay=native.ability(intent.actor,intent.ability,intent.prototype,intent.operation==Operation::Activate,receipt,error);
     r->replay=false;
     if(!okay){if(receipt.attempted)return unknown();r->receipts.erase(request.action_uuid);return a::Outcome::RejectedNoEffect;}
-    if(intent.operation==Operation::Acquire&&r->context.role==a::Role::Host){const auto report=game::time_integration::instance().submit(game::time_session::Intent::Normal);if(!report.okay()){error="Control original normal-time request failed: "+report.cause;return unknown();}}
+    if(intent.operation==Operation::Acquire&&r->context.role==a::Role::Host){const auto report=game::time_integration::instance().submit(game::time_session::Intent::Normal);if(!report.okay()){error="Control original normal-time request failed: "+report.cause;return unknown();}} // role-origin: the time session carries the Host speed request to every peer, so one origin keeps it single
     if(!r->leases.commit(request.peer,request.action_uuid,intent,GetTickCount64(),error))return unknown();
     if(request.peer==r->context.local_peer&&(intent.operation==Operation::Acquire||intent.operation==Operation::Release)){
         if(!present(*r,intent.actor,intent.operation==Operation::Acquire,error))return unknown();r->sample.reset();r->local_sequence=0;r->local_jump=0;
     }
     intervention::Proof after;if(!action_proof(*r,request.intervention,after,error)||!ledger(*r,operation.evidence.after,error))return unknown();operation.evidence.intervention_after=after;
-    if(!intervention::effect(request.intervention,before,after)||(host&&(*host->intervention_after!=after||host->after!=operation.evidence.after))){error="Control original replica native proof/full Ledger differs from Host";return unknown();}
+    if(!intervention::effect(request.intervention,before,after)){error="Control original replica native proof/full Ledger differs from Host";return unknown();}
     operation.confirmed=true;error.clear();return a::Outcome::Confirmed;
 }
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& out,std::string& error){

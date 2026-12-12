@@ -82,16 +82,15 @@ action::Outcome perform(action::Action direction,const std::string& id,std::stri
     return action::Outcome::Confirmed;
 }
 }
-bool command_scope(const action::Binding& binding,const action::Request& request,const action::Evidence* host,bool& ordered,std::string& e){
+bool command_scope(const action::Binding& binding,const action::Request& request,bool& ordered,std::string& e){
     ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(host){e="Ordered selection forbids Host evidence";return false;}
         action::Context context;if(!action::selected_session().current(context,e))return false;
         if(Config::instance().is_host!=(context.role==action::Role::Host)){e="Ordered selection actual role differs";return false;}
         return action::tick_commands::authority::matches(context,binding,request,e);
     }
     if(typed_action_runtime::controller_status().value("ordered",false)){e="Ordered selection requires consumed command authority";return false;}
-    if(bool(host)==Config::instance().is_host){e="Selection role/authority differs";return false;}
+    if(!Config::instance().is_host){e="Selection role/authority differs";return false;}
     return true;
 }
 
@@ -112,53 +111,46 @@ action::Request setup(){
 }
 }
 int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3};
-    auto successful=[&](const action::Evidence* authority=nullptr){auto r=setup();Config::instance().is_host=!authority;
-        need(perform_history(binding,r,authority,e)==action::Outcome::Confirmed,e);
+    {auto r=setup();
+        need(perform_history(binding,r,e)==action::Outcome::Confirmed,e);
         need(native_calls==1&&refresh_calls==3&&current_calls==2,"history did not run one graph/all target readbacks");
         action::Evidence out;need(observe_history(binding,r,out,e)&&out.undo_confirmed&&!out.selection_confirmed&&out.before==out.after,e);
-        need(retire_history(binding,r,e),e);need(observe_history(binding,r,out,e)&&out.retirement_confirmed,e);++cases;return out;};
-    const auto authority=successful();successful(&authority);
+        need(retire_history(binding,r,e),e);need(observe_history(binding,r,out,e)&&out.retirement_confirmed,e);++cases;}
     for(bool host:{true,false}){
         auto r=setup();Config::instance().is_host=host;controller["ordered"]=true;
         auto& scope=action::tick_commands::authority::enabled;scope=true;
         action::selected_session().context.role=host?action::Role::Host:action::Role::Client;
         operations.at(source_id).ordered=true;operations.at(source_id).ordered_context=action::selected_session().context;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::Confirmed&&native_calls==1,e);
+        need(perform_history(binding,r,e)==action::Outcome::Confirmed&&native_calls==1,e);
         need(retire_history(binding,r,e),e);++cases;
     }
     {auto r=setup();controller["ordered"]=true;operations.at(source_id).ordered=true;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"missing scope accepted");++cases;}
+        need(perform_history(binding,r,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"missing scope accepted");++cases;}
     {auto r=setup();controller["ordered"]=true;action::tick_commands::authority::enabled=true;
         action::tick_commands::authority::matched=false;operations.at(source_id).ordered=true;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"wrong scope accepted");++cases;}
+        need(perform_history(binding,r,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"wrong scope accepted");++cases;}
     {auto r=setup();controller["ordered"]=true;action::tick_commands::authority::enabled=true;
         action::selected_session().context.role=action::Role::Client;operations.at(source_id).ordered=true;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"wrong local role accepted");++cases;}
-    {auto r=setup();controller["ordered"]=true;action::tick_commands::authority::enabled=true;
-        action::selected_session().context.role=action::Role::Host;operations.at(source_id).ordered=true;
-        need(perform_history(binding,r,&authority,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"Host evidence accepted");++cases;}
-    {auto r=setup();Config::instance().is_host=false;auto host=authority;
-        host.selection_move_settlement.push_back({0,source_id,1,2});
-        need(perform_history(binding,r,&host,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"legacy Host settlement accepted");++cases;}
+        need(perform_history(binding,r,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"wrong local role accepted");++cases;}
     {auto r=setup();controller["ordered"]=true;action::tick_commands::authority::enabled=true;
         action::selected_session().context.role=action::Role::Host;operations.at(source_id).ordered=true;
         operations.at(source_id).ordered_context=action::selected_session().context;
         ++action::selected_session().context.session;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"stale source session accepted");++cases;}
+        need(perform_history(binding,r,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"stale source session accepted");++cases;}
     {auto r=setup();controller["ordered"]=true;action::tick_commands::authority::enabled=true;action::selected_session().context.role=action::Role::Host;
         auto& source=operations.at(source_id);source.ordered=true;source.ordered_context=action::selected_session().context;settle_delta=1;
         const auto original_request=source.request;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::Confirmed,e);need(source.history_before.rows[0].y==1&&history_operations.at(r.action_uuid).evidence.selection_move_settlement.size()==3,"Undo settled endpoint/proof differs");need(retire_history(binding,r,e),e);
+        need(perform_history(binding,r,e)==action::Outcome::Confirmed,e);need(source.history_before.rows[0].y==1&&history_operations.at(r.action_uuid).evidence.selection_move_settlement.size()==3,"Undo settled endpoint/proof differs");need(retire_history(binding,r,e),e);
         auto redo=r;redo.action=action::Action::RedoBuilding;redo.action_uuid=redo_id;controller["action_uuid"]=redo_id;controller["host_revision"]=uint64_t{6};
-        need(perform_history(binding,redo,nullptr,e)==action::Outcome::Confirmed,e);need(source.history_after.rows[0].y==1,e);need(retire_history(binding,redo,e),e);
+        need(perform_history(binding,redo,e)==action::Outcome::Confirmed,e);need(source.history_after.rows[0].y==1,e);need(retire_history(binding,redo,e),e);
         auto again=r;again.action_uuid="55555555-5555-4555-8555-555555555555";controller["action_uuid"]=again.action_uuid;controller["host_revision"]=uint64_t{7};
-        need(perform_history(binding,again,nullptr,e)==action::Outcome::Confirmed,e);need(source.history_before.rows[0].y==2&&source.request==original_request,"inverse graph endpoint or immutable request differs");++cases;}
+        need(perform_history(binding,again,e)==action::Outcome::Confirmed,e);need(source.history_before.rows[0].y==2&&source.request==original_request,"inverse graph endpoint or immutable request differs");++cases;}
 
-    {auto r=setup();need(perform_history(binding,r,nullptr,e)==action::Outcome::Confirmed&&retire_history(binding,r,e),e);
+    {auto r=setup();need(perform_history(binding,r,e)==action::Outcome::Confirmed&&retire_history(binding,r,e),e);
         auto redo=r;redo.action=action::Action::RedoBuilding;redo.action_uuid=redo_id;controller["action_uuid"]=redo_id;controller["host_revision"]=uint64_t{6};
-        need(perform_history(binding,redo,nullptr,e)==action::Outcome::Confirmed&&retire_history(binding,redo,e),e);
+        need(perform_history(binding,redo,e)==action::Outcome::Confirmed&&retire_history(binding,redo,e),e);
         need(native_calls==2&&refresh_calls==6,"Redo split native transaction");++cases;}
-    auto reject=[&](auto mutate){auto r=setup();mutate(r);need(perform_history(binding,r,nullptr,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"invalid history reached original");++cases;};
+    auto reject=[&](auto mutate){auto r=setup();mutate(r);need(perform_history(binding,r,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"invalid history reached original");++cases;};
     reject([](auto&){operations.at(source_id).retired=false;});
     reject([](auto&){operations.at(source_id).confirmed=false;});
     reject([](auto&){operations.at(source_id).binding.native_generation++;});
@@ -167,16 +159,14 @@ int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3}
     reject([](auto&){controller["locked"]=true;});
     reject([](auto&){graph_direction=action::Action::RedoBuilding;});
     reject([](auto&){actors.begin()->second.live.x+=1;});
-    {auto r=setup();Config::instance().is_host=false;auto bad=authority;bad.selection_move_after->rows[1].x+=1;
-        need(perform_history(binding,r,&bad,e)==action::Outcome::RejectedNoEffect&&native_calls==0,"wrong Host group accepted");++cases;}
     auto unknown=[&](bool& flag,const std::string& expected){auto r=setup();flag=true;
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::Unknown&&e.find(expected)!=std::string::npos,e);
+        need(perform_history(binding,r,e)==action::Outcome::Unknown&&e.find(expected)!=std::string::npos,e);
         const auto original=e;need(!history_operations.at(r.action_uuid).confirmed&&native_calls==1,"partial native state confirmed");
-        need(perform_history(binding,r,nullptr,e)==action::Outcome::Unknown&&native_calls==1,"uncertain graph was replayed");
+        need(perform_history(binding,r,e)==action::Outcome::Unknown&&native_calls==1,"uncertain graph was replayed");
         need(history_operations.at(r.action_uuid).cause==original,"original failure cause replaced");++cases;};
     unknown(native_failure,"original history failure");unknown(bad_pose,"full pose differs");unknown(bad_ledger,"Ledger differs");
     unknown(fail_refresh,"original history refresh failure");unknown(fail_inverse,"original inverse graph missing");
-    {auto r=setup();need(perform_history(binding,r,nullptr,e)==action::Outcome::Confirmed,e);actors.begin()->second.live.x+=1;
+    {auto r=setup();need(perform_history(binding,r,e)==action::Outcome::Confirmed,e);actors.begin()->second.live.x+=1;
         action::Evidence out;need(!observe_history(binding,r,out,e),"changed group acknowledged");++cases;}
     std::cout<<cases<<" actual Selection history orchestration cases passed\n";return 0;
 }catch(const std::exception& failure){std::cerr<<failure.what()<<'\n';return 1;}}

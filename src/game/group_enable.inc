@@ -11,8 +11,10 @@ bool enable(std::string& e){
         {0x4d4ef0,{0x53,0x48,0x83,0xec,0x20,0x48,0x89,0xcb,0xe8,0x13,0xfd,0xff,0xff,0xba,0x40,0x02}},
         {0x481f60,{0x53,0x45,0x31,0xc0,0x48,0x85,0xc9,0x74,0x31,0x48,0x83,0x3d,0x67,0xb4,0x5b,0x01}}};
     for(const auto& guard:guards){std::array<uint8_t,16> actual{};
-        if(!r->memory.read(r->image+guard.rva,actual.data(),actual.size(),e)||actual!=guard.bytes){
-            if(e.empty())e="Group original helper entry differs RVA="+std::to_string(guard.rva);install_cause=e;return false;}}
+        if(!r->memory.read(r->image+guard.rva,actual.data(),actual.size(),e)){install_cause=e;return false;}
+        std::string original;
+        if(!mt2mp::hooks::framework::verify_original_bytes(r->image+guard.rva,actual.data(),guard.bytes.data(),guard.bytes.size(),original)){
+            e=install_cause="Group original helper entry differs RVA="+std::to_string(guard.rva)+" original="+original;return false;}}
     struct Hook{uintptr_t rva;void* entry;void** original;};
     const Hook hooks[]{{0x2daac0,reinterpret_cast<void*>(&group_entry),reinterpret_cast<void**>(&original_group)},
         {0x2d9400,reinterpret_cast<void*>(&ungroup_entry),reinterpret_cast<void**>(&original_ungroup)},

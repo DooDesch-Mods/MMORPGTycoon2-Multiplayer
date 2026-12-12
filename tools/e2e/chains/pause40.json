@@ -1,0 +1,7 @@
+{
+  "name": "pause-40",
+  "description": "Lab: let the shared world run 40 s, for example between monster_place and terrain_after to catch a drifting monster simulation.",
+  "steps": [
+    {"block": "pause", "seconds": 40}
+  ]
+}

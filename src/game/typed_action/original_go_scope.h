@@ -12,7 +12,7 @@ struct OriginalGoObservation {
     OriginalGoBoundary boundary;
     Context context;
     Binding binding;
-    bool ordered=false,started=false,locked=false,retiring=false,state_copy=false;
+    bool ordered=false,started=false,locked=false,retiring=false;
     bool original_running=false;
 };
 // The runtime owner reads the current Framework lease and its real Controller.
@@ -65,8 +65,8 @@ private:
         }
         if(value.boundary!=claim.boundary||value.context!=claim.context||actual!=claim.context||value.binding!=claim.binding)
             return fail(cause,"OriginalGo current lease, tick, Session, or native Binding changed");
-        if(!value.ordered||!value.started||value.locked||value.retiring||value.state_copy)
-            return fail(cause,"OriginalGo requires the exclusive active ordered Controller without state-copy ownership");
+        if(!value.ordered||!value.started||value.locked||value.retiring)
+            return fail(cause,"OriginalGo requires the exclusive active ordered Controller");
         if(value.original_running!=running)
             return fail(cause,running?"OriginalGo admission is outside the current native continuation":"OriginalGo boundary is not held before or after continuation");
         if(!claim.engine.current(claim.binding,claim.context.snapshot_uuid,cause)){
