@@ -61,45 +61,6 @@ Admission admit(uint64_t sender,const Context& c,uint64_t epoch,uint64_t generat
     if(last&&f.revision<last->revision){e="live frame stale; no stores";return Admission::Stale;}
     if(!f.for_action.empty()||pending||f.base_action_revision>action_revision||f.time_revision>time_revision){e="live frame waits for existing action/time Controller order; no stores";return Admission::Wait;}
     if(f.base_action_revision<action_revision||f.time_revision<time_revision){e="live frame superseded by action/time authority; no stores";return Admission::Stale;}e.clear();return Admission::New;}
-Admission admit_before_result(uint64_t sender,const Context& c,uint64_t epoch,uint64_t generation,const Frame* last,const Frame& f,const action_session::Message& result,uint64_t previous,uint64_t time_revision,std::string& e){
-    if(result.kind!=action_session::Kind::HostResult||result.outcome!=action_session::Outcome::Confirmed||previous==UINT64_MAX||result.revision!=previous+1||result.session!=c.session||result.request.snapshot_uuid!=c.snapshot_uuid||f.for_action.empty()||f.for_action!=result.request.action_uuid||f.base_action_revision!=previous||ledger(f.values)!=result.evidence.before){fail(e,"live before-result exact UUID/previous revision/authority ledger differs");return Admission::Rejected;}
-    if(result.evidence.intervention_before&&result.evidence.intervention_before->control){
-        if(!f.control){fail(e,"Control action-before Frame component missing");return Admission::Rejected;}
-        const auto& proof=*result.evidence.intervention_before;const auto& expected=*proof.control;
-        const auto row=std::find_if(f.control->begin(),f.control->end(),[&](const auto& value){return value.actor==proof.target;});
-        if(expected.controlled){
-            if(row==f.control->end()){fail(e,"Control action-before native lease absent");return Admission::Rejected;}
-            auto actual=row->state;actual.moving=false;
-            if(result.request.intervention.command==interventions::Command::ControlRelease)actual.selected.reset();
-            if(actual!=expected){fail(e,"Control action-before native owner/lease/input proof differs");return Admission::Rejected;}
-        }else if(row!=f.control->end()){fail(e,"Control acquisition actor already has a Frame owner");return Admission::Rejected;}
-    }
-    if(result.evidence.developers_before&&f.developers!=result.evidence.developers_before){fail(e,"live before-result exact Developer BEFORE pool differs");return Admission::Rejected;}
-    if(result.evidence.management_before){
-        if(!f.management){fail(e,"live before-result exact Management BEFORE component missing");return Admission::Rejected;}
-        auto expected=management_simulation::project(*result.evidence.management_before);expected.services=f.management->services;expected.project=f.management->project;expected.gm=f.management->gm;expected.policies=f.management->policies;expected.rules=f.management->rules;expected.subscriber_interventions=f.management->subscriber_interventions;expected.intervention_actors=f.management->intervention_actors;expected.actor_lifecycle=f.management->actor_lifecycle;
-        if(expected!=*f.management){fail(e,"live before-result exact Management BEFORE state differs");return Admission::Rejected;}
-    }
-    if(result.evidence.general_project_before&&(!f.management||f.management->project!=result.evidence.general_project_before->progress)){fail(e,"live before-result exact General project BEFORE progress differs");return Admission::Rejected;}
-    if(result.evidence.game_rules_before){
-        if(!f.management||!f.management->rules||!f.tutorial){fail(e,"Design rules action-before complete rules/tutorial values missing");return Admission::Rejected;}
-        const auto encoded=tutorial_replication::encode(*f.tutorial).dump();const auto& proof=*result.evidence.game_rules_before;
-        if(*f.management->rules!=proof.state||mt2mp::sha256(std::vector<unsigned char>(encoded.begin(),encoded.end()))!=proof.tutorial_sha256){fail(e,"Design rules action-before full rules/tutorial proof differs");return Admission::Rejected;}
-    }
-    if(result.evidence.gm_policy_before){
-        if(!f.management||!f.management->gm||!f.management->policies){fail(e,"GM policy action-before complete values missing");return Admission::Rejected;}
-        const auto encoded=gm_ticket::encode(*f.management->gm).dump();const auto& proof=*result.evidence.gm_policy_before;
-        if(*f.management->policies!=proof.state||mt2mp::sha256(std::vector<unsigned char>(encoded.begin(),encoded.end()))!=proof.gm_sha256){fail(e,"GM policy action-before complete GM/policy proof differs");return Admission::Rejected;}
-    }
-    if(result.evidence.release_cycle_before){
-        if(!f.release){fail(e,"Release exact action-before complete value missing");return Admission::Rejected;}
-        const auto& proof=*result.evidence.release_cycle_before;
-        const auto encoded=nlohmann::json::array({release_graph::encode(f.release->graph),release_graph::encode(f.release->prepared)}).dump();
-        if(f.release->cycle!=proof.cycle||f.release->phase!=proof.phase||f.release->random!=proof.random||mt2mp::sha256(std::vector<unsigned char>(encoded.begin(),encoded.end()))!=proof.graph_sha256){fail(e,"Release complete action-before graph/cycle/RNG proof differs");return Admission::Rejected;}
-    }
-    Frame ordinary=f;ordinary.for_action.clear();const auto outcome=admit(sender,c,epoch,generation,nullptr,ordinary,previous,time_revision,false,e);if(outcome!=Admission::New)return outcome;
-    if(last&&f.revision<=last->revision){if(f==*last){e.clear();return Admission::Duplicate;}fail(e,"live before-result stale/conflicting retained frame");return Admission::Rejected;}e.clear();return Admission::New;
-}
 ApplyReceipt apply(Port& io,const Pin& expected,const Frame& target){ApplyReceipt r;try{if(!valid(target,r.cause))return r;Pin actual;if(!io.read(actual,r.cause))return r;
     if(actual.context.role!=action_session::Role::Client||actual.selected!=0||actual!=expected||actual.context.session!=target.session||actual.context.snapshot_uuid!=target.snapshot||actual.common_epoch!=target.epoch){r.cause="live frame actual Client/nativeClock0/expected local pin/common epoch differs";return r;}
     if(target.values.calendar[3]!=actual.values.calendar[3]||target.values.record[0]!=actual.values.record[0]){r.cause="live frame rollover requires native History append and closed-day receipt; retagging existing CurrentRecord is rejected before stores";return r;}

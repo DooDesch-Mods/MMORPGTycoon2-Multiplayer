@@ -40,7 +40,7 @@ struct Port {
     virtual bool input(const Control&,Input,std::string&)=0;
 };
 bool parse(const nlohmann::json&,Request&,std::string&);
-bool ready_controller(const nlohmann::json&,bool live_active,std::string&);
+bool ready_controller(const nlohmann::json&,std::string&);
 size_t index(Scope);
 const char* property(Scope);
 bool same_owner(const Snapshot&,const Snapshot&);

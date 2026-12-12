@@ -211,9 +211,6 @@ bool direct_destination(uintptr_t pointer,std::string& key,std::string& e){
     uintptr_t actor_shard=0;
     if(!field(m,pointer,0x170,actor_shard,e))return false;
     if(actor_shard!=p.world.root){
-        bool held=false;
-        if(!typed_action_runtime::resolve_held_dungeon_destination(pointer,key,held,e))return false;
-        if(held)return true;
         dungeon_scene_identity_runtime::Census scenes;
         if(!dungeon_scene_identity_runtime::read_current(scenes,e))return false;
         if(scenes.world.uuid!=p.world.origin.uuid||scenes.world.world_epoch!=p.world.origin.world_epoch||

@@ -118,10 +118,6 @@ void live_frame(){
     std::vector<uint8_t> bytes;live::Frame decoded;need(live::encode(frame,bytes,e)&&live::decode(bytes.data(),bytes.size(),decoded,e)&&decoded==frame,e);need(nlohmann::json::parse(bytes)["schema"]==19,"Management component not carried by complete Frame");
     auto malformed=nlohmann::json::parse(bytes);malformed["management"]=nullptr;auto text=malformed.dump();need(!live::decode(reinterpret_cast<const uint8_t*>(text.data()),text.size(),decoded,e),"armed Management component null");
     malformed=nlohmann::json::parse(bytes);malformed["schema"]=18;malformed.erase("management");text=malformed.dump();need(!live::decode(reinterpret_cast<const uint8_t*>(text.data()),text.size(),decoded,e),"legacy schema18 mandatory Monster component weakened");
-    Context client{77,2,1,3,Role::Client,snapshot};Message host;host.kind=Kind::HostResult;host.outcome=Outcome::Confirmed;host.session=77;host.revision=1;host.request.snapshot_uuid=snapshot;host.request.action_uuid=token;host.evidence.before=live::ledger(frame.values);host.evidence.management_before=initial();frame.for_action=token;
-    need(live::admit_before_result(1,client,3,9,nullptr,frame,host,0,0,e)==live::Admission::New,e);frame.management->free_points=0;
-    need(live::admit_before_result(1,client,3,9,nullptr,frame,host,0,0,e)==live::Admission::Rejected,"pending action-before Management drift accepted");
-    frame.management.reset();need(live::admit_before_result(1,client,3,9,nullptr,frame,host,0,0,e)==live::Admission::Rejected,"pending Management action lacked complete before component");
 }
 }
 int main(){try{policy();codec();ordered_price_evidence();ordered_evidence();ordered_evidence(ManagementOp::HireGameMaster);ordered_evidence(ManagementOp::FireGameMaster);ordered_evidence(ManagementOp::TakeLoan);ordered_evidence(ManagementOp::RepayLoan);ordered_evidence(ManagementOp::StartCampaign);ordered_evidence(ManagementOp::SetServiceSync);live_frame();std::cout<<assertions<<" management policy/codec/Controller/Frame assertions passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

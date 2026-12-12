@@ -13,7 +13,6 @@ struct Status {bool started=true,locked=false;};
 struct Controller {action::Context context;action::Binding binding;Status value;
     Status status()const{return value;}const action::Context& bound_context()const{return context;}action::Binding bound_binding()const{return binding;}};
 struct Session {action::Context context;bool valid=true;bool current(action::Context& out,std::string& e){if(!valid){e="actual Session unavailable";return false;}out=context;return true;}};
-struct Bridge {bool is_locked=false;bool locked()const{return is_locked;}};
 struct Fence {bool is_locked=false;std::string failure;bool locked()const{return is_locked;}const std::string& cause()const{return failure;}
     void journal_failed(const std::string& e){is_locked=true;failure=e;}};
 Fence fence;
@@ -38,7 +37,7 @@ namespace mt2mp::game::typed_action_runtime {
 struct Runtime {
     fixture::Controller controller;fixture::Session session;
     uint32_t thread=GetCurrentThreadId();bool lobby_retiring=false;
-    std::unique_ptr<fixture::Bridge> live_state=std::make_unique<fixture::Bridge>();std::string live_error;
+    std::string live_error;
     scenario_vip_authority::Receipt vip_last,vip_failure;uint64_t vip_suppressed=0;
 };
 std::atomic<Runtime*> published_runtime=nullptr;
@@ -76,13 +75,11 @@ int main(){try{
     {World w;vip::Receipt r;std::string e;need(rt::vip_client_active()&&w.owner(r,e)&&r.owned,"current Client owner rejected");
         need(r.receiver==uintptr_t(w.receiver.data())&&r.log==uintptr_t(w.log.data())&&r.snapshot=="common"&&r.origin=="local"&&r.native_generation==3,"owner identity not retained");
         need(fixture::reads==9,"unexpected owner read cost or Subscriber census");}
-    {World w;w.runtime.live_state.reset();vip::Receipt r;std::string e;need(w.owner(r,e)&&r.owned,"started pre-first-frame Client must be fenced");}
     {World w;w.runtime.controller.context.role=action::Role::Host;vip::Receipt r;std::string e;need(!rt::vip_client_active()&&w.owner(r,e)&&!r.owned&&!fixture::reads,"Host must not enter Client reader");}
     {World w;w.runtime.controller.value.started=false;vip::Receipt r;std::string e;need(!rt::vip_client_active()&&w.owner(r,e)&&!r.owned&&!fixture::reads,"unjoined must not enter Client reader");}
     {World w;w.runtime.lobby_retiring=true;vip::Receipt r;std::string e;need(!rt::vip_client_active()&&w.owner(r,e)&&!r.owned&&!fixture::reads,"retired Runtime must not own old world");}
     {World w;w.runtime.thread=0;w.rejected("Mainthread");}
     {World w;w.runtime.controller.value.locked=true;w.rejected("authority locked");}
-    {World w;w.runtime.live_state->is_locked=true;w.rejected("authority locked");}
     {World w;fixture::fence.journal_failed("first fence");w.rejected("first fence");}
     {World w;w.runtime.live_error="first failure";w.rejected("first failure");}
     {World w;w.runtime.session.valid=false;w.rejected("actual Session unavailable");}

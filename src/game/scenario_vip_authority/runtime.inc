@@ -13,8 +13,7 @@ bool vip_owner(uintptr_t receiver,scenario_vip_authority::Receipt& receipt,std::
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     const auto reject=[&](const char* cause){error=cause;return false;};
     if(runtime->thread!=GetCurrentThreadId())return reject("VIP Client update is not on bound Mainthread");
-    if(runtime->controller.status().locked||(runtime->live_state&&runtime->live_state->locked())||
-       live_host_state::economic_fence().locked()||!runtime->live_error.empty()){
+    if(runtime->controller.status().locked||live_host_state::economic_fence().locked()||!runtime->live_error.empty()){
         error="VIP Client authority locked: "+runtime->live_error+" fence="+live_host_state::economic_fence().cause();return false;
     }
     action::Context context;

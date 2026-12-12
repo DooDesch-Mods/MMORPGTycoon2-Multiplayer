@@ -68,9 +68,6 @@ void effects(){Memory m;constexpr uintptr_t image=0x100000,features=0x2000,value
 }
 void codec_frame(){std::string e;a::Message m,decoded;m.session=77;m.request.action=a::Action::GeneralProject;m.request.action_uuid=id;m.request.snapshot_uuid=snapshot;m.request.peer=2;m.request.sequence=1;m.request.canonical_record_key="development:project";m.request.general_project={p::Command::Start,initial().catalogue[0].source,0};std::vector<uint8_t> bytes;
     need(a::encode(m,bytes,e)&&a::decode(bytes.data(),bytes.size(),decoded,e)&&decoded==m,e);need(nlohmann::json::parse(bytes)["schema"]==35,"General project divergent schema");
-    namespace live=mt2mp::game::live_host_state;live::Frame frame;frame.session=77;frame.epoch=3;frame.source_generation=9;frame.revision=1;frame.snapshot=snapshot;frame.for_action=id;frame.values.calendar={1,1,1,0,0,7};frame.management=mt2mp::game::management_simulation::LiveState{};
-    auto state=initial();state.progress.current=state.catalogue[0].source;state.progress.workers=-1;frame.management->project=state.progress;a::Message result;result.kind=a::Kind::HostResult;result.outcome=a::Outcome::Confirmed;result.session=77;result.revision=1;result.request=m.request;result.evidence.before=live::ledger(frame.values);result.evidence.general_project_before=proof(state);a::Context client{77,2,1,3,a::Role::Client,snapshot};
-    need(live::admit_before_result(1,client,3,9,nullptr,frame,result,0,0,e)==live::Admission::New,e);++frame.management->project.lines;need(live::admit_before_result(1,client,3,9,nullptr,frame,result,0,0,e)==live::Admission::Rejected,"pending ActionBefore hid wrong project progress");
 }
 void bugs(){namespace b=mt2mp::game::bug_authority;b::Lifetimes life;std::string e;int births=0;b::Local row;row.collection=20;row.bug=30;row.row.birth={b::BirthKind::Action,id,1,1};
     auto born=[&](std::string& x){++births;return life.born(row,x);};

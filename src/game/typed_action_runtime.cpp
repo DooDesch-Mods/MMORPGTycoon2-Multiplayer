@@ -42,7 +42,15 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "time_integration.h"
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/session_wire.h"
-#include "live_host_state/bridge.h"
+#include "live_host_state/state.h"
+#include "live_host_state/vip_port.h"
+#include "live_host_state/marketing_port.h"
+#include "live_host_state/management_port.h"
+#include "live_host_state/release_port.h"
+#include "live_host_state/monster_port.h"
+#include "live_host_state/party_port.h"
+#include "live_host_state/day_rollover/sync.h"
+#include "live_host_state/day_rollover/economy/coupling.h"
 #include "live_host_state/apply_timing.h"
 #include "live_host_state/economic_fence.h"
 #include "live_host_state/day_rollover/native_day.h"
@@ -687,30 +695,17 @@ struct Runtime {
     action::Session& session;
     action::Transport& transport;
     action::Controller controller;
-    uint32_t thread=GetCurrentThreadId();bool attempted=false,live_attempted=false,lobby_retiring=false;
+    uint32_t thread=GetCurrentThreadId();bool attempted=false,lobby_retiring=false;
     // Set once the ordered session has failed for good; its Leave then abandons instead of draining.
     bool terminal=false;
     bool can_leave()const{return terminal?controller.can_abandon_lobby():controller.can_retire_lobby();}
     std::optional<uint64_t> recovery_retirement_tick;
-    std::unique_ptr<live_host_state::NativePort> live_port;
-    std::unique_ptr<live_host_state::PartyPort> parties;
-    std::unique_ptr<scenario_vip_authority::FrameAdapter> vip_presentation;
-    std::unique_ptr<families::management::LivePort> management;
-    std::unique_ptr<release_runtime::LivePort> release;
-    std::unique_ptr<marketing_authority::NativePort> marketing;
-    std::unique_ptr<live_host_state::Bridge> live_state;
-    std::unique_ptr<live_host_state::day::economy::NativePort> economy_port;
-    std::unique_ptr<live_host_state::day::economy::Coupling> economy_state;
-    std::unique_ptr<live_host_state::day::NativePort> day_port;
-    std::unique_ptr<live_host_state::day::Sync> day_state;
-    std::string live_error,live_publication_wait;
-    bool live_failure_terminal=false;
+    // First failure cause of a Client visual or time owner; it locks the economic fence once.
+    std::string live_error;
     toon_weapon_visual::Receipt weapon_receipt;
     uintptr_t weapon_toon=0;
     toon_weapon_visual::Receipt weapon_hook_receipt;
     uintptr_t weapon_hook_toon=0;
-    std::optional<action::Context> weapon_bootstrap_context;
-    action::Binding weapon_bootstrap_binding;
     toon_time_fence::Receipt toon_time_receipt,toon_time_discarded;
     uintptr_t toon_time_receiver=0,toon_time_discarded_receiver=0;
     uint64_t toon_time_confirmed=0;
@@ -732,7 +727,6 @@ std::atomic<Runtime*> published_runtime{nullptr};
 #include "toon_weapon_visual/animation_probe_runtime.inc"
 #include "toon_time_fence/runtime.inc"
 #include "scenario_vip_authority/runtime.inc"
-#include "scenario_vip_authority/alert_runtime.inc"
 namespace {
 bool vip_initialized=false,vip_initialize_attempted=false;
 std::string vip_initialize_error;
@@ -761,7 +755,6 @@ bool enable_action_features(std::string& error){
     if(!weapon_initialize(error))return false;
     if(!toon_time_initialize(error))return false;
     if(!vip_initialize(error))return false;
-    if(!vip_alert_initialize(error))return false;
     if(!release_runtime::enable(error)||!general_project_runtime::enable(error)||!logo_runtime::enable(error)||!families::enable(error)||!npc_probe::action_runtime::enable(error)||!developer_staff::action_runtime::enable(error)||!npc_probe::zone_action_runtime::enable(error)||!npc_probe::zone_edit_runtime::enable(error)||!npc_probe::monster_action_runtime::enable(error)||!npc_probe::monster_action_runtime::quest_authoring::enable(error)||!npc_probe::monster_action_runtime::quest_list::enable(error)||!npc_probe::monster_action_runtime::character_membership::enable(error)||!npc_probe::monster_action_runtime::character_rename::enable(error)||!npc_probe::monster_action_runtime::ability_membership::enable(error)||!npc_probe::monster_action_runtime::ability_edit::enable(error)||!npc_probe::monster_action_runtime::costume_edit::enable(error)||!npc_probe::monster_action_runtime::dungeon_config::enable(error)||!npc_probe::monster_action_runtime::dungeon_sound::enable(error)||!npc_probe::monster_action_runtime::dungeon_gizmo::enable(error)||!npc_probe::monster_action_runtime::dungeon_palette::enable(error)||!npc_probe::monster_action_runtime::dungeon_input::enable(error)||!npc_probe::monster_action_runtime::dungeon_light::enable(error)||!npc_probe::monster_action_runtime::building_status::enable(error)||!bug_authority::manual_action::enable(error))return false;
     return true;
     };
@@ -772,12 +765,12 @@ bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action
     uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,action::tick_commands::OrderedRuntime::Maintain maintain,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime){runtime=new Runtime;published_runtime.store(runtime,std::memory_order_release);}
-    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||runtime->live_attempted||
-       runtime->live_state||runtime->live_port||runtime->ordered_steps||!proof||!maintain){error="Ordered binding requires unused Runtime and held transport maintenance";return false;}
+    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
+       runtime->ordered_steps||!proof||!maintain){error="Ordered binding requires unused Runtime and held transport maintenance";return false;}
     runtime->ordered_steps=std::make_unique<action::tick_commands::OrderedRuntime>(runtime->session,runtime->engine,runtime->controller,
         []{return GetTickCount64();},[]{return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());},
         &run_original_go,[runtime,maintain=std::move(maintain)](std::string& cause){
-            if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){cause="Ordered held service conflicts with Runtime ownership";return false;}
+            if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){cause="Ordered held service conflicts with Runtime ownership";return false;}
             MT2FW_MT2_StepReceipt before{};before.size=sizeof(before);
             if(!runtime->ordered_steps->read(before,cause))return false;
             if(runtime->ordered_steps->ordinary_save_pending()||runtime->ordered_steps->snapshot_active()||before.phase==MT2FW_MT2_STEP_FAILED)mt2mp::ordered_snapshot_diagnostics();
@@ -836,8 +829,7 @@ bool start_ordered(const action::tick_commands::Config& config,const shared_time
     const MT2FW_MT2_StepActivation& activation,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
-       runtime->live_attempted||runtime->live_state||runtime->live_port||!runtime->ordered_steps||
-       !runtime->ordered_steps->lease()||!runtime->ordered_steps->failure().empty()){
+       !runtime->ordered_steps||!runtime->ordered_steps->lease()||!runtime->ordered_steps->failure().empty()){
         error="Ordered start requires an armed Framework driver and inactive legacy ownership";return false;}
     runtime->attempted=true;time_runtime::Native clock;
     if(!time_runtime::production_backend(clock_config,clock,error)||!enable_action_features(error)||
@@ -867,7 +859,7 @@ bool recovery_retirement_ready(const MT2FW_MT2_RecoveryReceipt& receipt,std::str
 bool recovery_idle(const MT2FW_MT2_RecoveryReceipt& receipt,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->ordered_steps||
-       !runtime->ordered_steps->failure().empty()||runtime->live_state||runtime->live_port||
+       !runtime->ordered_steps->failure().empty()||
        runtime->ordered_steps->snapshot_active()||runtime->ordered_steps->ordinary_save_pending()){
         error="Recovery retirement retains pending, unknown or conflicting native work";
         if(!runtime){error+=" runtime_present=0";return false;}
@@ -875,7 +867,6 @@ bool recovery_idle(const MT2FW_MT2_RecoveryReceipt& receipt,std::string& error){
         const auto* steps=runtime->ordered_steps.get();
         error+=" guards="+nlohmann::json{{"owner_thread",true},{"lobby_retiring",runtime->lobby_retiring},
             {"ordered_steps",steps!=nullptr},{"ordered_failure",steps?steps->failure():std::string{}},
-            {"legacy_live_state",bool(runtime->live_state)},{"legacy_live_port",bool(runtime->live_port)},
             {"snapshot_active",steps&&steps->snapshot_active()},{"ordinary_save_pending",steps&&steps->ordinary_save_pending()},
             {"controller_can_retire",runtime->controller.can_retire_lobby()},
             {"controller",nlohmann::json::parse(runtime->controller.retirement_diagnostic())}}.dump();
@@ -952,7 +943,7 @@ bool read_ordered_retirement(OrderedRetirementState& out,std::string& error){
     if(!runtime){error.clear();return true;}
     if(runtime->thread!=GetCurrentThreadId()){error="Ordered retirement read requires Runtime owner thread";return false;}
     if(!runtime->ordered_steps){
-        if(runtime->attempted||runtime->live_attempted||runtime->live_state||runtime->live_port){error="Ordered retirement conflicts with legacy Runtime owner";return false;}
+        if(runtime->attempted){error="Ordered retirement conflicts with legacy Runtime owner";return false;}
         error.clear();return true;
     }
     out.present=true;out.failure=runtime->ordered_steps->failure();
@@ -997,7 +988,7 @@ bool ordered_snapshot_active(){auto* runtime=published_runtime.load(std::memory_
 bool ordered_admission_ready(){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     return runtime&&runtime->thread==GetCurrentThreadId()&&runtime->ordered_steps&&
-        !runtime->lobby_retiring&&!runtime->live_failure_terminal&&runtime->ordered_steps->admission_ready();
+        !runtime->lobby_retiring&&runtime->ordered_steps->admission_ready();
 }
 nlohmann::json ordered_snapshot_status(){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -1031,7 +1022,7 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
         const auto& state=runtime->controller.status_view();
         out.context=runtime->controller.bound_context();out.binding=runtime->controller.bound_binding();
         out.ordered=runtime->controller.ordered_mode();out.started=state.started;out.locked=state.locked;
-        out.retiring=runtime->lobby_retiring;out.state_copy=bool(runtime->live_state)||bool(runtime->live_port);
+        out.retiring=runtime->lobby_retiring;
         return true;
     };
     const auto camera_scoped_next=[&](std::string& cause){
@@ -1074,7 +1065,7 @@ bool ordered_time_current(ordered_time_input::Current& out,std::string& error){
     if(!runtime){error.clear();return true;}
     out.ordered=runtime->controller.ordered_mode();
     if(!out.ordered){error.clear();return true;}
-    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){error="Ordered time requires current Mainthread and inactive state-copy ownership";return false;}
+    if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){error="Ordered time requires current Mainthread";return false;}
     const auto status=runtime->controller.status();
     if(!status.started||status.locked){error="Ordered time requires started unlocked Controller: "+status.cause;return false;}
     if(!runtime->session.current(out.context,error)||out.context!=runtime->controller.bound_context()){
@@ -1114,46 +1105,6 @@ void tick_ordered_time_input(){
     if(!runtime->time_input.flush(&ordered_time_current,&submit_ordered_time,error))LOG_ERROR("[OrderedTime] {}",error);
 }
 
-bool read_character_membership_actors(const action::Binding& binding,const action::Request& request,json& economy,json& monsters,std::string& error){
-    economy=monsters=nullptr;auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->economy_state||!runtime->live_state||!runtime->live_state->last()){
-        error="Character membership current actor read requires active bound native providers and Frame lineage";return false;}
-    const auto controller=runtime->controller.status();action::Context context;
-    if(!controller.started||controller.locked||!controller.pending||controller.action_uuid!=request.action_uuid||(request.action!=action::Action::EditCharacterMembership&&request.action!=action::Action::EditAbilityMembership)){
-        error="Character/Ability actor read requires its exact pending authoring action";return false;}
-    if(!runtime->session.current(context,error))return false;
-    if(context!=runtime->controller.bound_context()||binding!=runtime->controller.bound_binding()||context.snapshot_uuid!=request.snapshot_uuid){
-        error="Character membership current actor Session/Binding/snapshot differs";return false;}
-    if(!runtime->engine.current(binding,request.snapshot_uuid,error))return false;
-    live_host_state::day::economy::State actual;std::vector<uint8_t> bytes;
-    if(!runtime->economy_state->read_current(*runtime->live_state->last(),actual,error)||!live_host_state::day::economy::encode(actual,bytes,error))return false;
-    live_host_state::monsters::State current;
-    if(!npc_probe::monster_action_runtime::live_port().read_current(context,binding,net::current_world_epoch(),current,error))return false;
-    try{economy=json::parse(bytes);monsters=live_host_state::monsters::encode(current);}
-    catch(const std::exception& exception){error=std::string("Character membership actual actor serialization: ")+exception.what();return false;}
-    return runtime->engine.current(binding,request.snapshot_uuid,error);
-}
-bool read_intervention_live(const action::Context& expected,const action::Binding& binding,json& economy,json& monsters,json& marketing,std::string& error){
-    economy=monsters=marketing=nullptr;auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->economy_state||!runtime->marketing||!runtime->live_state||!runtime->live_state->last()){
-        error="Intervention current values require bound native providers and actual Frame lineage";return false;}
-    const auto controller=runtime->controller.status();action::Context context;
-    if(!controller.started||controller.locked){error="Intervention current values require a started unlocked Controller";return false;}
-    if(!runtime->session.current(context,error))return false;
-    if(context!=expected||context!=runtime->controller.bound_context()||binding!=runtime->controller.bound_binding()){
-        error="Intervention current Session/Controller Binding differs";return false;}
-    if(!runtime->engine.current(binding,context.snapshot_uuid,error))return false;
-    live_host_state::day::economy::State actual;std::vector<uint8_t> bytes;
-    if(!runtime->economy_state->read_current(*runtime->live_state->last(),actual,error)||!live_host_state::day::economy::encode(actual,bytes,error))return false;
-    live_host_state::monsters::State current;
-    if(!npc_probe::monster_action_runtime::live_port().read_current(context,binding,net::current_world_epoch(),current,error))return false;
-    marketing_authority::State current_marketing;
-    if(!runtime->marketing->read_current(context,binding,*runtime->live_state->last(),current_marketing,error))return false;
-    try{economy=json::parse(bytes);monsters=live_host_state::monsters::encode(current);marketing=current_marketing.values;}
-    catch(const std::exception& exception){error=std::string("Intervention actual actor serialization: ")+exception.what();return false;}
-    return runtime->engine.current(binding,context.snapshot_uuid,error);
-}
-bool live_state_active() {auto* runtime=published_runtime.load(std::memory_order_acquire);return runtime&&runtime->live_state!=nullptr;}
 bool construction_jobs(const action::Context& expected,const action::Binding& binding,
                        std::vector<developer_staff::construction::LocalJob>& out,std::string& error){
     out.clear();auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -1172,18 +1123,10 @@ bool bug_parent_alive(const action::Context& expected,const action::Binding& bin
         error="Bug parent current Session/Controller Binding differs";return false;}
     return runtime->engine.bug_parent_alive(binding,context.snapshot_uuid,key,known,alive,error);
 }
-bool bug_context(action::Context& context,action::Binding& binding,uint64_t& publication,bool& active,std::string& error){
-    active=false;context={};binding={};publication=0;
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->live_state||runtime->lobby_retiring)return true;
-    if(runtime->thread!=GetCurrentThreadId()){error="Bug authority requires Controller Mainthread";return false;}
-    if(!runtime->session.current(context,error))return false;
-    if(context!=runtime->controller.bound_context()){error="Bug authority current Session differs from Controller";return false;}
-    binding=runtime->controller.bound_binding();
-    if(!runtime->engine.current(binding,context.snapshot_uuid,error))return false;
-    publication=runtime->live_state->next_publication_revision();
-    if(!publication){error="Bug authority publication revision overflow";return false;}
-    active=true;return true;
+// The publication revision came from the removed state-copy publisher. The ordered session has no
+// such revision, so Bug authority and the co-op cursor see no active context.
+bool bug_context(action::Context& context,action::Binding& binding,uint64_t& publication,bool& active,std::string&){
+    active=false;context={};binding={};publication=0;return true;
 }
 bool held_tutorial_session_read(action::Session& session,action::Context& context,std::string& error){
     if(session.current(context,error))return true;
@@ -1216,41 +1159,12 @@ bool network_binding_with_mode(const std::string& snapshot,action::Binding& out,
     const auto state=runtime->controller.status();
     if(!state.started||state.locked||state.pending||runtime->lobby_retiring){error="network admission requires idle unlocked Controller";return false;}
     if(!read_binding(snapshot,out,error))return false;
-    if(ordered&&runtime->controller.ordered_mode()){
-        if(runtime->live_state||runtime->live_port){error="Ordered input requires inactive state-copy bridge";return false;}
-        *ordered=true;
-    }
+    if(ordered&&runtime->controller.ordered_mode())*ordered=true;
     return true;
-}
-bool observe_startingpoint_submission(const action::Context& expected_context,const action::Binding& expected_binding,
-                                     const std::string& id,std::string& error){
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()){error="startingpoint submission observation requires bound Controller Mainthread";return false;}
-    const auto state=runtime->controller.status();
-    if(!state.started||state.locked||!state.pending||runtime->lobby_retiring||state.outcome!=action::Outcome::Pending||
-       id.empty()||state.action_uuid!=id||!state.cause.empty()){
-        error="startingpoint submission observation requires exact pending unlocked action: "+state.cause;return false;}
-    if(!runtime->live_state){error="startingpoint submission observation live authority unavailable";return false;}
-    const auto receipt=runtime->live_state->receipt();const auto& fence=live_host_state::economic_fence();
-    if(runtime->live_state->locked()||receipt.unknown||fence.locked()||!runtime->live_error.empty()){
-        error="startingpoint submission observation live authority locked/Unknown: "+runtime->live_error+
-            " receipt="+receipt.cause+" fence="+fence.cause();return false;}
-    action::Context actual;if(!runtime->session.current(actual,error))return false;
-    if(expected_context.role!=action::Role::Client||actual!=expected_context||actual!=runtime->controller.bound_context()||
-       expected_binding!=runtime->controller.bound_binding()){
-        error="startingpoint submission observation immutable Controller Context/binding differs";return false;}
-    return runtime->engine.current(expected_binding,expected_context.snapshot_uuid,error);
-}
-bool live_state_available(std::string& error) {
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||runtime->thread!=GetCurrentThreadId()||!runtime->controller.status().started||runtime->controller.status().locked||runtime->controller.status().pending||runtime->live_attempted){error="live state actual Controller unavailable/pending/attempted";return false;}
-    action::Context context;if(!runtime->session.current(context,error))return false;if(context!=runtime->controller.bound_context()){error="live actual Session differs from Controller";return false;}
-    uint64_t time=0;if(!live_host_state::read_time_authority(context,time,error)||!live_host_state::economic_fence().can_arm(error))return false;
-    live_host_state::NativePort reader(context,runtime->controller.bound_binding(),nullptr);live_host_state::Pin actual;return reader.read(actual,error);
 }
 bool tick_ordered_ui_capture(std::string& error,bool held_service){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){error="Ordered UI capture requires held current Runtime without state-copy ownership";return false;}
+    if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring){error="Ordered UI capture requires held current Runtime";return false;}
     bool inside=false;if(!original_go_admission(inside,error))return false;
     if(inside){error="Ordered UI capture flush cannot run inside original Go";return false;}
     std::vector<void(*)()> pumps{(held_service?tutorial_replication::tick_ordered_tutorial_held:tutorial_replication::tick_ordered_tutorial),ui_move_runtime::tick};
@@ -1287,42 +1201,6 @@ void tick() {
     // Ordered captures and Controller maintenance run at the held service boundary.
     if(runtime&&runtime->ordered_steps)return;
     if(!runtime||runtime->lobby_retiring||!runtime->controller.status().started)return;
-    if(runtime->live_state&&!net::current_world_epoch()){
-        const auto failure=net::snapshot_progress().value("first_failure",std::string{});
-        if(!failure.empty()&&!runtime->live_failure_terminal){
-            runtime->live_failure_terminal=true;runtime->live_error=failure;
-            LOG_ERROR("[LiveState] Shared world ended: {}",failure);
-        }
-    }
-    if(runtime->live_failure_terminal){
-        return;
-    }
-    if(runtime->live_state&&!runtime->controller.status().locked) {
-        live_host_state::apply_timing::Scope measured_inner_TypedLiveState(live_host_state::apply_timing::Part::TypedLiveState);
-        std::string cause;const auto state=runtime->controller.status();auto& fence=live_host_state::economic_fence();
-        const bool applied=!fence.locked()&&runtime->live_state->tick(state.host_revision,state.pending,cause);
-        if(!applied||fence.locked()){
-            if(cause.empty())cause=fence.cause();
-            if(cause.empty())cause="live authoritative state failed without cause";
-            runtime->live_failure_terminal=true;runtime->live_error=cause;
-            LOG_ERROR("[LiveState] Shared world failed: {}",cause);
-            const auto context=runtime->controller.bound_context();
-            if(context.role==action::Role::Host){
-                std::string notice;
-                if(!net::fail_host_world(context.snapshot_uuid,cause,notice))LOG_ERROR("[LiveState] Host failure notification not confirmed: {}; retained_failure={}",notice,cause);
-            }
-            return;
-        }
-    }
-    if(runtime->live_state){
-        const auto& wait=runtime->live_state->publication_wait();
-        if(wait!=runtime->live_publication_wait){
-            if(!wait.empty())LOG_INFO("[LiveState] {}",wait);
-            else if(!runtime->live_publication_wait.empty())LOG_INFO("[LiveState] Native frame wait ended");
-            runtime->live_publication_wait=wait;
-        }
-    }
-    {live_host_state::apply_timing::Scope measured_inner_TypedWeaponBootstrap(live_host_state::apply_timing::Part::TypedWeaponBootstrap);weapon_bootstrap(*runtime);}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiMove(live_host_state::apply_timing::Part::TypedUiMove);ui_move_runtime::tick();}
     families::tick();
     {live_host_state::apply_timing::Scope measured_inner_TypedUiRelease(live_host_state::apply_timing::Part::TypedUiRelease);release_runtime::tick();}
@@ -1358,23 +1236,13 @@ void tick_after_transport() {
     live_host_state::apply_timing::Scope measured(live_host_state::apply_timing::Part::TypedController);
     if(!runtime->controller.tick(GetTickCount64(),error)&&error.empty())LOG_ERROR("[Action] Tick failed without cause");
 }
-bool resolve_held_dungeon_destination(uintptr_t pointer,std::string& key,bool& matched,std::string& error,std::string* scene){
-    if(scene)scene->clear();
-    key.clear();matched=false;
-    auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->live_state){error.clear();return true;}
-    if(runtime->thread!=GetCurrentThreadId()){
-        error="Held Dungeon destination requires the bound Mainthread";return false;
-    }
-    return runtime->live_state->resolve_held_dungeon_destination(pointer,key,matched,error,scene);
-}
 json controller_status() {
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime)return {{"initialized",false}};
     if(runtime->thread!=GetCurrentThreadId())return {{"initialized",false},{"error","typed action status requires bound Mainthread"}};
     const auto s=runtime->controller.status();
     // Frame guards need Controller receipts, not a diagnostic rescan of the whole economy.
-    return {{"initialized",true},{"ordered",runtime->controller.ordered_mode()},{"ack_timeout_ms",runtime->controller.ack_timeout_ms()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},
+    return {{"initialized",true},{"ordered",runtime->controller.ordered_mode()},{"ack_timeout_ms",runtime->controller.ack_timeout_ms()},{"lobby_retiring",runtime->lobby_retiring},{"started",s.started},{"locked",s.locked},
         {"pending",s.pending||runtime->lobby_retiring},{"host_revision",s.host_revision},{"action_uuid",s.action_uuid},
         {"outcome",int(s.outcome)},{"cause",s.cause},{"live_error",runtime->live_error}};
 }
@@ -1387,61 +1255,22 @@ json ordered_completed_actions() {
         {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",1},{"confirmed",true}};
     return result;
 }
-json status() {return status(true);}
-json status(bool inspect_native_economy) {
+json status() {
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime)return {{"initialized",false}};
     if(runtime->thread!=GetCurrentThreadId())return {{"initialized",false},{"error","typed action status requires bound Mainthread"}};
     const auto s=runtime->controller.status();
-    const auto receipt=runtime->live_state?runtime->live_state->receipt():live_host_state::ApplyReceipt{};
-    nlohmann::json native_economy=nlohmann::json::object();std::string economy_read_error;
-    std::string economy_source="unavailable";uint64_t economy_revision=0;
-    if(runtime->economy_state&&runtime->live_state&&runtime->live_state->last()){
-        live_host_state::day::economy::State actual;std::vector<uint8_t> encoded;
-        const live_host_state::day::economy::State* selected=nullptr;
-        if(inspect_native_economy){
-            economy_source="current_native";
-            if(runtime->economy_state->read_current(*runtime->live_state->last(),actual,economy_read_error))selected=&actual;
-        }else{
-            // Periodic diagnostics report the accepted frame without another native capture.
-            selected=runtime->live_state->committed_economy();
-            if(selected)economy_source="committed_frame";
-        }
-        if(selected){
-            economy_revision=selected->day.frame.revision;
-            if(live_host_state::day::economy::encode(*selected,encoded,economy_read_error))native_economy=nlohmann::json::parse(encoded);
-        }
-    }
-    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
+    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
         {"host_revision",s.host_revision},{"attempted",s.attempted},{"confirmed",s.confirmed},{"failed",s.failed},
         {"duplicates",s.duplicates},{"suppressed_errors",s.suppressed_errors},{"required_mask",s.required_mask},{"ack_mask",s.ack_mask},
         {"outcome",int(s.outcome)},{"action_uuid",s.action_uuid},{"cause",s.cause},{"last_packet_accepted",s.last_packet_accepted},
-        {"subscriber_additions",runtime->economy_state?runtime->economy_state->addition_receipt():nlohmann::json(nullptr)},
-        {"frame_transport",runtime->live_state?runtime->live_state->frame_transport_status():nlohmann::json(nullptr)},
         {"toon_time",toon_time_status(*runtime)},
         {"vip_authority",vip_status(*runtime)},
-        {"release_frame",runtime->live_state?runtime->live_state->release_status():nlohmann::json(nullptr)},
-        {"management_frame",runtime->live_state?runtime->live_state->management_status():nlohmann::json(nullptr)},
-        {"marketing_frame",runtime->live_state?runtime->live_state->marketing_status():nlohmann::json(nullptr)},
-        {"monster_frame",runtime->live_state?runtime->live_state->monster_status():nlohmann::json(nullptr)},
-        {"vip_frame",runtime->live_state?runtime->live_state->vip_status():nlohmann::json(nullptr)},
-        {"vip_presentation",runtime->vip_presentation?runtime->vip_presentation->status():nlohmann::json(nullptr)},
-        {"network_receipt",runtime->live_state?live_host_state::network::encode_receipt(runtime->live_state->network_receipt()):nlohmann::json::object()},
-        {"network_activation_receipt",runtime->live_state?runtime->live_state->network_activation_receipt().status():nlohmann::json(nullptr)},
-        {"network_frame_revision",runtime->live_state&&runtime->live_state->last()?runtime->live_state->last()->revision:0},
-        {"network_target",runtime->live_state&&runtime->live_state->last()&&runtime->live_state->last()->network?live_host_state::network::encode(*runtime->live_state->last()->network):nlohmann::json(nullptr)},
-        {"native_economy",native_economy},{"native_economy_read_error",economy_read_error},
-        {"native_economy_source",economy_source},{"native_economy_revision",economy_revision},
         {"quest_completion",live_host_state::day::economy::quest_completion_status()},
-        {"economy_receipt",runtime->economy_state?nlohmann::json{{"attempted",runtime->economy_state->receipt().attempted},{"confirmed",runtime->economy_state->receipt().confirmed},{"unknown",runtime->economy_state->receipt().unknown},{"attempted_stores",runtime->economy_state->receipt().attempted_stores},{"completed_stores",runtime->economy_state->receipt().stores},{"cause",runtime->economy_state->receipt().cause}}:nlohmann::json::object()},
-        {"live_state",{{"requested",runtime->live_attempted},{"active",runtime->live_state!=nullptr},{"locked",(runtime->live_state&&runtime->live_state->locked())||live_host_state::economic_fence().locked()},
-            {"publication_wait",runtime->live_state?runtime->live_state->publication_wait():std::string{}},
-            {"publication_wait_receipt",runtime->live_state?runtime->live_state->publication_wait_status():nlohmann::json(nullptr)},
-            {"application_wait_receipt",runtime->live_state?runtime->live_state->application_wait_status():nlohmann::json(nullptr)},
-            {"day_record_sequence",runtime->day_state?runtime->day_state->sequence():0},{"day_receipt",runtime->day_state?nlohmann::json{{"attempted",runtime->day_state->day_receipt().attempted},{"confirmed",runtime->day_state->day_receipt().confirmed},{"unknown",runtime->day_state->day_receipt().unknown},{"created",runtime->day_state->day_receipt().created_records},{"appended",runtime->day_state->day_receipt().appended_records},{"pruned",runtime->day_state->day_receipt().pruned_records},{"cause",runtime->day_state->day_receipt().cause}}:nlohmann::json::object()},
+        // Lab fixtures read active and unknown; without a state-copy session both stay false.
+        {"live_state",{{"active",false},{"unknown",false},{"locked",live_host_state::economic_fence().locked()},
             {"economic_fence_locked",live_host_state::economic_fence().locked()},{"economic_fence_cause",live_host_state::economic_fence().cause()},{"economic_retired_cause",live_host_state::economic_fence().retired_cause()},{"economic_suppressed",live_host_state::economic_fence().suppressed()},
-            {"attempted",receipt.attempted},{"confirmed",receipt.confirmed},{"unknown",receipt.unknown},{"attempted_stores",receipt.attempted_stores},{"completed_stores",receipt.completed_stores},
-            {"cause",runtime->live_error.empty()?receipt.cause:runtime->live_error}}}};
+            {"cause",runtime->live_error}}}};
     families::status(out);return out;
 }
 bool request_remove(const json& args,json& out,std::string& error) {
@@ -1724,8 +1553,8 @@ static bool read_ordered_tutorial_capture_impl(action::Context& context,action::
     ready=false;context={};binding={};
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||
-       runtime->live_state||runtime->live_port||!runtime->controller.ordered_mode()){
-        error="Tutorial capture requires current ordered Mainthread without state-copy or retirement";return false;
+       !runtime->controller.ordered_mode()){
+        error="Tutorial capture requires current ordered Mainthread without retirement";return false;
     }
     const auto initial=runtime->controller.status();
     if(!initial.started||initial.locked){error="Tutorial capture Controller unavailable: "+initial.cause;return false;}
@@ -1929,11 +1758,6 @@ static bool begin_retirement(bool leave_lobby,std::string& e,const MT2FW_MT2_Rec
         // in normal teardown GameUpdate, outside the service callback.
         if(recovery)r->recovery_retirement_tick=recovery->completed_tick;
         r->lobby_retiring=true;net::session_wire::suspend_actions();
-        if(r->live_state){
-            if(!r->live_state->suspend_lobby(e)){if(r->live_error.empty())r->live_error=e;return false;}
-            if(!e.empty()){LOG_WARN("[VIPPresentation] {}",e);e.clear();}
-        }
-        if(r->live_port&&!live_host_state::economic_fence().suspend_lobby(e)){if(r->live_error.empty())r->live_error=e;return false;}
     }else net::session_wire::suspend_actions();
     time_integration::Status time;
     if(time_integration::instance().status(time,e)){
@@ -1982,7 +1806,6 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
        !npc_probe::monster_action_runtime::dungeon_gizmo::retire_lobby(e))return false;
     dungeon_scene_identity_runtime::invalidate();
     ui_path_runtime::retire_world();
-    if(r&&r->vip_presentation)r->vip_presentation->retire_lobby();
     live_host_state::day::bind_host_journal(nullptr);published_runtime.store(nullptr,std::memory_order_release);delete r;
     ready=true;e.clear();return true;
 }

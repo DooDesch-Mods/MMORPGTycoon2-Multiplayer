@@ -177,8 +177,6 @@ include("${CMAKE_CURRENT_LIST_DIR}/toon_time_timing_checks.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/vip_frame_checks.cmake")
 
-include("${CMAKE_CURRENT_LIST_DIR}/vip_runtime_checks.cmake")
-
 include("${CMAKE_CURRENT_LIST_DIR}/monster_edit_history_checks.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/npc_history_checks.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/character_import_checks.cmake")

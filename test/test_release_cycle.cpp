@@ -33,9 +33,6 @@ void policy(){std::string e;auto s=scalar();auto value=initial();auto b=proof(s,
     live::Frame frame;frame.session=77;frame.epoch=3;frame.source_generation=9;frame.revision=1;frame.snapshot=snapshot;frame.values.calendar={1,1,1,0,0,7};frame.release=value;
     std::vector<uint8_t> bytes;live::Frame decoded;need(live::encode(frame,bytes,e)&&live::decode(bytes.data(),bytes.size(),decoded,e)&&decoded==frame,e);need(nlohmann::json::parse(bytes)["schema"]==20,"Frame20 reserved schema");
     auto wire=nlohmann::json::parse(bytes);wire["release"]["prepared"]["kind"]=0;auto data=wire.dump();need(!live::decode(reinterpret_cast<const uint8_t*>(data.data()),data.size(),decoded,e),"wrong native prepared value kind rejected");
-    frame.for_action=birth;a::Message result;result.kind=a::Kind::HostResult;result.outcome=a::Outcome::Confirmed;result.session=77;result.revision=1;result.request.action_uuid=birth;result.request.snapshot_uuid=snapshot;result.evidence.before=live::ledger(frame.values);result.evidence.release_cycle_before=b;
-    a::Context client{77,2,1,3,a::Role::Client,snapshot};need(live::admit_before_result(1,client,3,9,nullptr,frame,result,0,0,e)==live::Admission::New,e);
-    result.evidence.release_cycle_before->graph_sha256=digest("wrong");need(live::admit_before_result(1,client,3,9,nullptr,frame,result,0,0,e)==live::Admission::Rejected,"complete action-before graph hash required");
 }
 struct Session:a::Session {a::Context c;explicit Session(uint64_t peer):c{77,peer,1,3,peer==1?a::Role::Host:a::Role::Client,snapshot}{}bool current(a::Context& out,std::string&)override{out=c;return true;}};
 struct Engine:a::Engine {

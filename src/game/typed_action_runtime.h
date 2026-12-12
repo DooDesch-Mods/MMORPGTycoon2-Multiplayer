@@ -77,10 +77,6 @@ bool tick_ordered_ui_capture(std::string&,bool held_service=false);
 bool read_subscriber_weapon(int32_t serialized_id,nlohmann::json& out,std::string& error);
 void tick();
 void tick_after_transport();
-bool live_state_active();
-bool read_character_membership_actors(const action_session::Binding&,const action_session::Request&,
-    nlohmann::json& economy,nlohmann::json& monsters,std::string&);
-bool live_state_available(std::string&);
 bool request_remove(const nlohmann::json&,nlohmann::json&,std::string&);
 bool submit_place(const std::string& action_uuid,const action_session::BuildingState&,std::string&);
 bool submit_move(const std::string& action_uuid,const std::string& object_key,const action_session::BuildingState&,std::string&);
@@ -94,8 +90,6 @@ bool submit_developer(bool hire,const std::string& id,std::string& error);
 bool submit_bug_fix(const std::string&,const action_session::BugFixIntent&,std::string&);
 bool submit_startingpoint_workers(const std::string& id,int32_t desired,std::string& error);
 bool submit_start_startingpoint(const std::string& action_uuid,std::string&);
-bool read_intervention_live(const action_session::Context&,const action_session::Binding&,
-                            nlohmann::json& economy,nlohmann::json& monsters,nlohmann::json& marketing,std::string&);
 bool submit_intervention(const std::string&,const action_session::InterventionIntent&,std::string&);
 bool submit_game_rules(const std::string&,const action_session::GameRulesIntent&,std::string&);
 bool submit_gm_policy(const std::string&,const action_session::GmPolicyIntent&,std::string&);
@@ -147,8 +141,6 @@ bool submit_npc(const std::string& action_uuid,const action_session::NpcIntent&,
 bool submit_remove_npc(const std::string& action_uuid,const std::string& target_action_uuid,std::string&);
 bool submit_move_npc(const std::string& action_uuid,const std::string& target_action_uuid,
     const action_session::BuildingState& transform,std::string&);
-bool observe_startingpoint_submission(const action_session::Context& expected_context,
-    const action_session::Binding& expected_binding,const std::string& action_uuid,std::string&);
 bool bug_parent_alive(const action_session::Context&,const action_session::Binding&,const std::string& key,
     bool& known,bool& alive,std::string&);
 bool bug_context(action_session::Context&,action_session::Binding&,uint64_t& publication,bool& active,std::string&);
@@ -162,17 +154,12 @@ bool construction_jobs(const action_session::Context&,const action_session::Bind
 bool request_place(const nlohmann::json&,nlohmann::json&,std::string&);
 bool request_move(const nlohmann::json&,nlohmann::json&,std::string&);
 nlohmann::json controller_status();
-// A matched retained destination must validate its original graph-owned scene.
-// An unmatched pointer continues through the existing current-owner resolver.
-bool resolve_held_dungeon_destination(uintptr_t pointer,std::string& key,bool& matched,std::string& error,std::string* scene=nullptr);
 bool submit_dungeon_building(const std::string& id,action_session::Action,const std::string& key,
     const std::string& scene,const action_session::BuildingState&,const std::string& target_action,std::string& error);
 nlohmann::json status();
 nlohmann::json toon_motion_diagnostic();
 bool read_subscriber_motion(int32_t id,nlohmann::json& out,std::string& error);
 bool read_subscriber_animation(int32_t id,nlohmann::json& out,std::string& error);
-// Periodic diagnostics may report the labeled committed frame; explicit inspection stays fresh.
-nlohmann::json status(bool inspect_native_economy);
 bool authorize_ui_replay(const action_session::ui_capture::Replay&,std::string&);
 }
 

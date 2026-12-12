@@ -14,13 +14,17 @@ namespace {
 namespace fs = std::filesystem;
 
 // Identifiers of the removed model: the RequestRejected wire kind, the Client apply and Host-before virtuals, the
-// Controller handlers and members of the Host/Client exchange and the state-copy bindings of the live session.
+// Controller handlers and members of the Host/Client exchange, the state-copy bindings of the live session and the
+// readers of its frame publisher.
 const char* const removed[] = {
     "RequestRejected", "AuthorityReadiness", "apply_remove", "apply_action", "apply_action_native",
     "receive_authority_state", "capture_host_authority_before", "publish_host_authority_before",
     "client_authority_before_ready", "apply_client_authority_before", "before_ready", "reject_request",
     "arm_deadline", "local_request_", "authority_waiting_", "live_result_", "bind_live_state",
     "active_host_evidence_", "enable_live_state", "ActionMeasurement",
+    "live_state_available", "admit_before_result", "NetworkActivationReceipt", "FrameApplyAcks",
+    "read_intervention_live", "read_character_membership_actors", "observe_startingpoint_submission",
+    "vip_alert_authorize", "live_publication_wait", "state_copy",
 };
 
 struct Hit {

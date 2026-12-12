@@ -29,8 +29,6 @@ public:
     void journal_failed(const std::string&);
     bool enter_game_update(std::string&);
     void leave_game_update();
-    bool begin_action(const action_session::Message&,const Pin&,std::string&);
-    bool end_action(std::string&);
     bool allow_needs(void* receiver);
     bool quest_binding(Context& context,Binding& binding)const{
         if(!armed_||suspended_)return false;

@@ -43,7 +43,7 @@ struct NativePort final:Port {
         if(!mt2mp::lab::unlocked()||!Config::instance().is_host||first.thread!=GetCurrentThreadId()||first.image!=uintptr_t(GetModuleHandleW(nullptr)))
             return fail(e,"Bug-C policy UI requires owned local Host/GameUpdate/Mainthread/process");
         const auto status=typed_action_runtime::controller_status();
-        if(!ready_controller(status,typed_action_runtime::live_state_active(),e))return false;
+        if(!ready_controller(status,e))return false;
         action_session::Context context;action_session::Binding binding;
         if(!action_session::selected_session().current(context,e)||context.role!=action_session::Role::Host||context.local_peer!=context.host_peer||
            !typed_action_runtime::network_binding(context.snapshot_uuid,binding,e))return fail(e,e.empty()?"Bug-C policy actual Host session/live authority unavailable":e);

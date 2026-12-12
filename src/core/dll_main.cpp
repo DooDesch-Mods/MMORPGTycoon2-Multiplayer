@@ -959,13 +959,7 @@ struct GameUpdateFrame {
     game::developer_staff::FixtureUpdateScope developer_fixture_scope;
     game::tutorial_startingpoint_fixture::UpdateScope startingpoint_fixture_scope;
     GameUpdateLiveScope live;
-    explicit GameUpdateFrame(void* receiver):release_fixture_scope(receiver),developer_fixture_scope(receiver),startingpoint_fixture_scope(receiver) {
-        if(game::typed_action_runtime::live_state_active()) {
-            std::string error;
-            live.active=game::live_host_state::economic_fence().enter_game_update(error);
-            report_live_scope_entry(live.active,error);
-        }
-    }
+    explicit GameUpdateFrame(void* receiver):release_fixture_scope(receiver),developer_fixture_scope(receiver),startingpoint_fixture_scope(receiver) {}
 };
 static game_update_pair::Trace game_update_trace;
 namespace game_update_pair {
@@ -1234,7 +1228,7 @@ static json status(bool inspect_native_economy) {
     result["native_free"]=game::native_free_diagnostics::status();
     result["native_remove"]=game::remove_diagnostics::status();
     result["dungeon_instance_hooks"]={{"attempted",instance_initialization_attempted},{"ready",instance_hooks_ready},{"error",instance_initialization_error}};
-    result["typed_actions"]=game::typed_action_runtime::status(inspect_native_economy);
+    result["typed_actions"]=game::typed_action_runtime::status();
     result["ui_remove"]=game::ui_remove_runtime::status();
     result["ui_build"]=game::ui_build_runtime::status();
     result["ui_move"]=game::ui_move_runtime::status();

@@ -33,11 +33,6 @@ void frame(){live::Frame value;value.session=77;value.epoch=3;value.source_gener
     std::vector<uint8_t> bytes;std::string error;live::Frame decoded;need(live::encode(value,bytes,error)&&live::decode(bytes.data(),bytes.size(),decoded,error)&&decoded==value,error);const auto wire=nlohmann::json::parse(bytes);need(wire.at("schema")==22,"complete policy must selectFrame22");
     auto reject=[&](nlohmann::json bad){const auto text=bad.dump();need(!live::decode(reinterpret_cast<const uint8_t*>(text.data()),text.size(),decoded,error),"malformed policy full Frame accepted");};
     auto bad=wire;bad["schema"]=21;reject(bad);bad=wire;bad["management"].erase("policies");reject(bad);bad=wire;bad["management"].erase("gm");reject(bad);bad=wire;bad["management"]["policies"][0][1]=3601;reject(bad);
-    Message result;result.kind=Kind::HostResult;result.outcome=Outcome::Confirmed;result.session=77;result.revision=1;result.request.snapshot_uuid=snapshot;result.request.action_uuid=fixture_action_id;result.evidence.before=live::ledger(value.values);result.evidence.gm_policy_before=proof();
-    const auto text=gm::encode(*value.management->gm).dump();result.evidence.gm_policy_before->gm_sha256=mt2mp::sha256(std::vector<unsigned char>(text.begin(),text.end()));value.for_action=fixture_action_id;Context client{77,2,1,3,Role::Client,snapshot};
-    need(live::admit_before_result(1,client,3,9,nullptr,value,result,0,0,error)==live::Admission::New,error);value.management->policies->policies[1][0]=1;
-    need(live::admit_before_result(1,client,3,9,nullptr,value,result,0,0,error)==live::Admission::Rejected,"action-before wrong other policy accepted");value.management->policies->policies[1][0]=0;value.management->gm->queue.records.push_back({0,0,{1,0,"ticket"},{}});
-    need(live::admit_before_result(1,client,3,9,nullptr,value,result,0,0,error)==live::Admission::Rejected,"action-before incomplete Ticket graph accepted");
 }
 }
 int main()try{codec();frame();std::cout<<checks<<" GM policy Controller/cascade proof/Frame22 assertions passed\n";return 0;}catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
