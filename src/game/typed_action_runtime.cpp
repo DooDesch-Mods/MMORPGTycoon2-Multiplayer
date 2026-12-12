@@ -406,7 +406,7 @@ public:
         if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,error);
         if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,error);
         if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,error);
-        if(action::network_history(request))return network_history_runtime::perform(binding,request,nullptr,error);
+        if(action::network_history(request))return network_history_runtime::perform(binding,request,error);
         if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,error);
         error="Undo/Redo record key has no family runtime";return action::Outcome::RejectedNoEffect;
     }
@@ -416,7 +416,7 @@ public:
         if(request.action==action::Action::TutorialAcknowledge)return tutorial_replication::perform_ordered_tutorial(binding,request,error);
         if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,error);
         if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,error);
-        if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,error);
         if(research_action(request.action))return perform_research(binding,request,error);
         if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,error);
         if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,error);
@@ -446,7 +446,7 @@ public:
             return developer_staff::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
             return perform_history(binding,request,error);
-        if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);
+        if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,error);
         if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,error);
         if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,error);
         if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,error);

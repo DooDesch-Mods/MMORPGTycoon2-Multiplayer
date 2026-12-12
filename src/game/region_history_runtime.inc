@@ -25,12 +25,12 @@ bool history_inverse(Runtime& r,uintptr_t graph,uintptr_t region,const action::R
 
 #include "region_ownership_history.inc"
 
-action::Outcome region_history_perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome region_history_perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
     if(!r||!r->ready||!properties.ready){e="Region history native runtime unavailable";return action::Outcome::RejectedNoEffect;}
     if(GetCurrentThreadId()!=r->thread){e="Region history Mainthread differs";return action::Outcome::RejectedNoEffect;}
     if(request.snapshot_uuid!=net::current_snapshot_id()){e="Region history snapshot differs";return action::Outcome::RejectedNoEffect;}
-    if(bool(authority)==Config::instance().is_host){e="Region history authority/role differs";return action::Outcome::RejectedNoEffect;}
+    if(!Config::instance().is_host){e="Region history authority/role differs";return action::Outcome::RejectedNoEffect;}
     if(!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,e))return action::Outcome::RejectedNoEffect;
     if(region_history_operations.contains(request.action_uuid)){e="Region history already attempted; no replay";return action::Outcome::Unknown;}
     const auto found=properties.operations.find(request.target_action_uuid);
@@ -42,7 +42,7 @@ action::Outcome region_history_perform(const action::Binding& binding,const acti
        source.request.action!=action::Action::EditRegionProperty||(!ownership&&source.request.region_property.kind!=action::RegionPropertyKind::LevelRange)||
        source.request.canonical_record_key!=request.canonical_record_key||(!ownership&&!source.level_graph)){
         e="Region history lacks current confirmed source";return action::Outcome::RejectedNoEffect;}
-    if(ownership)return ownership_history_perform(*r,binding,request,source,authority,e);
+    if(ownership)return ownership_history_perform(*r,binding,request,source,e);
     const bool undo_direction=request.action==action::Action::UndoBuilding;
     const auto& destination=undo_direction?source.evidence.property_before:source.evidence.property_after;
     const std::array<int32_t,2> range{destination.level,destination.max_level};
@@ -51,23 +51,13 @@ action::Outcome region_history_perform(const action::Binding& binding,const acti
        !building_history_slice::graph_for(request.action,request.target_action_uuid,source_graph,e))return action::Outcome::RejectedNoEffect;
     if(!before.owned||range[0]<1||range[1]<range[0]||
        std::array<int32_t,2>{before.level,before.max_level}==range){e="Region history requires changed owned level range";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!authority->property_before.actors||!authority->property_after.actors||authority->after!=money||
-       !authority->undo_confirmed||authority->selection_confirmed||authority->target_retired||
-       authority->before!=money||!property_same_before(before,authority->property_before)||
-       authority->property_after.level!=range[0]||authority->property_after.max_level!=range[1])){
-        e="Region history Client complete before/desired range differs from Host";return action::Outcome::RejectedNoEffect;}
     RegionHistoryOperation value;value.binding=binding;value.request=request;value.region_id=source.request.region_property.id;value.range=range;
-    value.evidence.before=money;value.evidence.property_before=authority?authority->property_before:before;
+    value.evidence.before=money;value.evidence.property_before=before;
     auto& op=region_history_operations.emplace(request.action_uuid,std::move(value)).first->second;
     auto unknown=[&](const std::string& why){e=op.cause=why;return action::Outcome::Unknown;};
-    if(authority){
-        std::memcpy(reinterpret_cast<void*>(view.random),authority->property_before.content.random.data(),32);
-        std::memcpy(reinterpret_cast<void*>(view.region+0x268),authority->property_before.type_random.data(),32);
-        std::memcpy(reinterpret_cast<void*>(global),authority->property_before.actors->global_random.data(),32);
-    }
     op.attempted=true;
     const auto outcome=building_history_slice::perform(request.action,request.target_action_uuid,e);
-    if(outcome!=action::Outcome::Confirmed){op.cause=e;return authority||outcome==action::Outcome::Unknown?unknown(e):outcome;}
+    if(outcome!=action::Outcome::Confirmed){op.cause=e;return outcome==action::Outcome::Unknown?unknown(e):outcome;}
     const auto inverse=undo_direction?action::Action::RedoBuilding:action::Action::UndoBuilding;
     if(!building_history_slice::graph_for(inverse,request.target_action_uuid,op.inverse_graph,e)||
        !history_inverse(*r,op.inverse_graph,view.region,before,e))return unknown(e);
@@ -83,8 +73,6 @@ action::Outcome region_history_perform(const action::Binding& binding,const acti
     if(after!=expected||before.actors->counts!=after.actors->counts||before.actors->roster_sha256!=after.actors->roster_sha256||
        before.actors->expected_sha256!=after.actors->levels_sha256||after.actors->expected_sha256!=after.actors->levels_sha256||money!=op.evidence.after)
         return unknown("Region history original clamp/roster/Ledger consequence differs");
-    if(authority&&(op.evidence.property_after!=authority->property_after||op.evidence.after!=authority->after||
-       op.evidence.region_retired_sha256!=authority->region_retired_sha256))return unknown("Region history original result differs from Host");
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 

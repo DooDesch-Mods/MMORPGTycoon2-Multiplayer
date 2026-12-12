@@ -28,10 +28,9 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(error,"Ordered Network actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,bool& ordered,std::string& error){
+bool execution_admission(const action::Binding& binding,const action::Request& request,bool& ordered,std::string& error){
     ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(authority)return fail(error,"Ordered Network execution forbids Host result and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(error,"Ordered Network execution requires consumed command scope");
@@ -229,9 +228,9 @@ bool enable(std::string& e){
     if(!code(*r,true,e)||!pipe::enable(*r,e))return false;state.ready=true;return true;
 }
 bool enabled()noexcept{return state.ready;}
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    if(request.action==action::Action::PlaceNetworkPipe)return pipe::perform(binding,request,authority,e);
-    bool ordered=false;if(!execution_admission(binding,request,authority,ordered,e))return action::Outcome::RejectedNoEffect;
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
+    if(request.action==action::Action::PlaceNetworkPipe)return pipe::perform(binding,request,e);
+    bool ordered=false;if(!execution_admission(binding,request,ordered,e))return action::Outcome::RejectedNoEffect;
     auto* r=runtime(e);if(!r||!state.ready||request.action!=action::Action::PlaceNetworkNode||!action::valid_network(request.network)){e="network runtime/intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
     if(state.operations.contains(request.action_uuid)){e="network original action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::status();
@@ -247,7 +246,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!region::at(*r,r->image,0x13eb440,shards,e)||!reader::read::ap(r->memory,shards,r->image,0x1708ea0,e)||!region::at(*r,shards,0x60,view_shard,e))return action::Outcome::RejectedNoEffect;
     if(view_shard!=before.world.root){e="network original Purchase requires target root to be actual view shard";return action::Outcome::RejectedNoEffect;}
     if(!native_error(preflight(r->image,tool,cursor,request.network,actual_region,height,legal),"position preflight",e)||!legal||actual_region!=before.region||!std::isfinite(height)){if(e.empty())e="network original position/region preflight rejected";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(money!=authority->before||network!=authority->network_before)){e="network client before differs from Host";return action::Outcome::RejectedNoEffect;}
     network_history_runtime::Snapshot history_before;if(!network_history_runtime::capture(before_graph,{},history_before,e))return action::Outcome::RejectedNoEffect;
     auto& op=state.operations[request.action_uuid];op.binding=binding;op.request=request;op.ordered=ordered;op.evidence.before=money;op.evidence.network_before=network;op.attempted=true;
     auto unknown=[&]{op.cause=e;return action::Outcome::Unknown;};auto surface=request.network.position;surface[1]=height;CommitStorage storage;
@@ -262,7 +260,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(op.calls!=3||!op.returned){e="network original Purchase/Add/Undo call count differs";return unknown();}
     if(!inverse(*r,before_undo,after_undo,op,surface,e))return unknown();op.evidence.undo_confirmed=true;
     if(!action::network_effect(request,op.evidence,e))return unknown();
-    if(authority&&(op.evidence.after!=authority->after||op.evidence.network_after!=authority->network_after)){e="network original commit differs from Host result";return unknown();}
     network_history_runtime::Snapshot history_after;if(!network_history_runtime::capture(after_graph,{{op.uid,network_object_identity::birth(request.action_uuid,network_object_identity::Kind::Node)}},history_after,e)||!network_history_runtime::record(binding,request,history_before,history_after,after_undo.undo.back(),request.network.quoted_cost,e))return unknown();
     op.confirmed=true;return action::Outcome::Confirmed;
 }

@@ -196,23 +196,21 @@ bool native_delete(const json& args,json& out,std::string& e){
     if(before.state!=after.state||money_before!=money_after||undo_before!=undo_after||!path.delete_pending||path.delete_pending->intent!=action::PathDeleteIntent{int32_t(id),int32_t(index),before.state.graph_sha256}){e="path delete UI capture changed native world or differs from selected target";return failed();}
     job["captured"]=true;out=job;return true;
 }
-action::Outcome perform_remove(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_remove(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=runtime(e);if(!r||!path.ready||!action::valid_path_delete(request.path_delete)){e="path delete runtime/intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
     if(path.operations.contains(request.action_uuid)){e="path delete original action already attempted; no replay";return action::Outcome::Unknown;}
     if(!code(*r,true,e))return action::Outcome::RejectedNoEffect;
     const auto controller=typed_action_runtime::status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="path delete lacks exact Controller request";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return action::Outcome::RejectedNoEffect;
     region::LocalView before;Graph old;action::TerrainState state;action::Ledger money;undo::UndoWitness undo_before;uintptr_t global=0;
     if(!region::read(*r,request.path_delete.region,0,before,e)||!region::bound(before,binding,request.snapshot_uuid,e)||!region::ledger(money,e)||!graph(*r,before,old,e)||!delete_binding(old,request.path_delete,e)||!terrain::terrain_state(*r,before,state,global,e)||!undo::read_undo(r->memory,r->image,undo_before,e))return action::Outcome::RejectedNoEffect;
     if(undo_before.active_graph){e="path delete requires idle Undo";return action::Outcome::RejectedNoEffect;}
     if(!money.record_present||!action::path_receipt_fits(request,money,before.state,e)){if(e.empty())e="path delete requires native cash record";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(money!=authority->before||old.state!=authority->path_before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(state,authority->terrain_before))){e="path delete client before content differs from Host";return action::Outcome::RejectedNoEffect;}
     const auto road=old.paths[size_t(request.path_delete.path_index)];int32_t price=-1;action::PathPoint position{};
     if(!native_error(delete_quote(r->image,road,price,position),"delete native Cost/CostPosition",e)||price<0)return action::Outcome::RejectedNoEffect;
-    auto& op=path.operations[request.action_uuid];op.ordered=action::tick_commands::authority::active();op.binding=binding;op.request=request;op.evidence.before=money;op.evidence.region_before=authority?authority->region_before:before.state;op.evidence.terrain_before=authority?authority->terrain_before:state;op.evidence.path_before=old.state;
+    auto& op=path.operations[request.action_uuid];op.ordered=action::tick_commands::authority::active();op.binding=binding;op.request=request;op.evidence.before=money;op.evidence.region_before=before.state;op.evidence.terrain_before=state;op.evidence.path_before=old.state;
     op.attempted=true;auto unknown=[&]{op.cause=e;return action::Outcome::Unknown;};
-    if(authority&&!native_error(terrain::seed(before.random,global,*authority),"delete authority RNG seed",e))return unknown();
     path.replay=&op;struct Reset{~Reset(){path.replay=nullptr;}} reset;bool returned=false;
     if(!native_error(delete_original(r->image,road,returned),"delete original Command",e)||!returned){if(e.empty())e="path delete original Command returned false";return unknown();}
     region::LocalView after;Graph current;undo::UndoWitness undo_after;uintptr_t after_global=0,selection=0,focused=0;
@@ -230,7 +228,6 @@ action::Outcome perform_remove(const action::Binding& binding,const action::Requ
         current=std::move(settled);after=std::move(settled_view);op.evidence.region_after=after.state;op.evidence.path_after=current.state;op.evidence.path_after.cost=price;
     }
     if(!action::path_delete_effect(request,op.evidence,e))return unknown();
-    if(authority&&(op.evidence.after!=authority->after||op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after||op.evidence.path_after!=authority->path_after)){e="path delete original result differs from Host";return unknown();}
     op.history_before=path_history_graph::Snapshot{old.path_uids,old.node_uids,old.rows};
     op.history_after=path_history_graph::Snapshot{current.path_uids,current.node_uids,current.rows};op.history_graph=undo_after.undo.back();
     op.confirmed=true;return action::Outcome::Confirmed;

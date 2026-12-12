@@ -75,13 +75,12 @@ bool styles_command_entry(void* window,void* record) {
         if(!styles_capture(*r,view,intent,e)){rejected(*r,e);return false;}return true;
     }catch(const std::exception& e){rejected(*r,std::string("region TerrainApply capture exception: ")+e.what());return false;}
 }
-uint32_t invoke_styles(uintptr_t image,uintptr_t region,const NativeString* styles,uintptr_t random,const uint64_t* authority_random,Operation& receipt) {
+uint32_t invoke_styles(uintptr_t image,uintptr_t region,const NativeString* styles,Operation& receipt) {
     // The original TerrainApply branch uses static EditManager calls and four SetStyle calls.
     static constexpr char label[]="region terrain types change";
     NativeString description{label,sizeof(label)-1,{}};
     uint32_t exception=0;
     __try {
-        if(authority_random)std::memcpy(reinterpret_cast<void*>(random),authority_random,32);
         if(reinterpret_cast<bool(*)()>(image+0x267d30)()) {
             reinterpret_cast<void(*)(const void*)>(image+0x268400)(&description);receipt.edit_opened=true;
         }

@@ -25,6 +25,8 @@ const char* const removed[] = {
     "live_state_available", "admit_before_result", "NetworkActivationReceipt", "FrameApplyAcks",
     "read_intervention_live", "read_character_membership_actors", "observe_startingpoint_submission",
     "vip_alert_authorize", "live_publication_wait", "state_copy",
+    "authority_seed", "authority_before", "authority_random", "quest_before_matches",
+    "quest_before_difference", "property_same_before",
 };
 
 struct Hit {

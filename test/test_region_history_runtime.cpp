@@ -58,10 +58,6 @@ bool level_state(Runtime&,const LocalView&,const std::array<int32_t,2>& range,ac
     for(auto& level:projected)level=std::clamp(level,range[0],range[1]);
     out.expected_sha256=fixture_levels_hash(projected);out.global_random=fixture_global_random;global=reinterpret_cast<uintptr_t>(fixture_global_random.data());return true;
 }
-bool property_same_before(action::RegionPropertyState left,action::RegionPropertyState right){
-    left.content.random=right.content.random={};left.type_random=right.type_random={};
-    if(left.actors&&right.actors)left.actors->global_random=right.actors->global_random={};return left==right;
-}
 namespace undo {
 struct GraphWitness {uint32_t operations=1;bool locked=true,pending_delete=false;};
 bool read_graph(int&,uintptr_t,uintptr_t graph,GraphWitness& out,std::string& e){
@@ -139,17 +135,14 @@ action::Request setup(){
 }
 }
 int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3};
-    auto request=setup();need(region_history_perform(binding,request,nullptr,e)==action::Outcome::Confirmed,e);
+    auto request=setup();need(region_history_perform(binding,request,e)==action::Outcome::Confirmed,e);
     need(fixture_calls==1&&fixture_region.level==1&&fixture_region.max_level==10&&fixture_actor_levels==std::vector<int32_t>{4,6},"Undo did not use original range clamp");
     action::Evidence authority;need(region_history_observe(binding,request,authority,e)&&region_history_retire(binding,request,e),e);++cases;
-    {request=setup();Config::instance().is_host=false;fixture_regional_random[0]=97;fixture_global_random[0]=79;
-        need(region_history_perform(binding,request,&authority,e)==action::Outcome::Confirmed,e);action::Evidence out;
-        need(region_history_observe(binding,request,out,e)&&out==authority,"Client did not adopt exact synchronous Host RNG/effect");++cases;}
-    {request=setup();need(region_history_perform(binding,request,nullptr,e)==action::Outcome::Confirmed&&region_history_retire(binding,request,e),e);
+    {request=setup();need(region_history_perform(binding,request,e)==action::Outcome::Confirmed&&region_history_retire(binding,request,e),e);
         auto redo=request;redo.action=action::Action::RedoBuilding;redo.action_uuid=fixture_redo_id;fixture_controller["action_uuid"]=redo.action_uuid;fixture_controller["host_revision"]=uint64_t{6};
-        need(region_history_perform(binding,redo,nullptr,e)==action::Outcome::Confirmed&&region_history_retire(binding,redo,e),e);
+        need(region_history_perform(binding,redo,e)==action::Outcome::Confirmed&&region_history_retire(binding,redo,e),e);
         need(fixture_calls==2&&fixture_region.level==4&&fixture_region.max_level==6&&fixture_actor_levels==std::vector<int32_t>{4,6},"Redo used synthetic actor restore");++cases;}
-    auto reject=[&](auto mutate,const std::string& expected=""){auto req=setup();mutate(req);need(region_history_perform(binding,req,nullptr,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"invalid history reached original");need(expected.empty()||e.find(expected)!=std::string::npos,"distinct guard cause lost: "+e);++cases;};
+    auto reject=[&](auto mutate,const std::string& expected=""){auto req=setup();mutate(req);need(region_history_perform(binding,req,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"invalid history reached original");need(expected.empty()||e.find(expected)!=std::string::npos,"distinct guard cause lost: "+e);++cases;};
     reject([](auto&){properties.operations.at(fixture_source_id).retired=false;});
     reject([](auto&){properties.operations.at(fixture_source_id).binding.native_generation++;});
     reject([](auto&){properties.operations.at(fixture_source_id).request.region_property.kind=action::RegionPropertyKind::Name;});
@@ -159,16 +152,14 @@ int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3}
     reject([](auto&){Config::instance().is_host=false;},"authority/role differs");
     reject([](auto&){fixture_controller["locked"]=true;});
     reject([](auto&){fixture_graph_direction=action::Action::RedoBuilding;});
-    {auto req=setup();Config::instance().is_host=false;auto bad=authority;bad.property_before.actors.reset();
-        need(region_history_perform(binding,req,&bad,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"missing Host census reached seed/original");++cases;}
     auto unknown=[&](bool& flag,const std::string& cause){auto req=setup();flag=true;
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Unknown&&e.find(cause)!=std::string::npos,e);
+        need(region_history_perform(binding,req,e)==action::Outcome::Unknown&&e.find(cause)!=std::string::npos,e);
         const auto retained=e;need(!region_history_operations.at(req.action_uuid).confirmed&&fixture_calls==1,"partial history confirmed");
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Unknown&&fixture_calls==1&&region_history_operations.at(req.action_uuid).cause==retained,"uncertain native history replayed/lost cause");++cases;};
+        need(region_history_perform(binding,req,e)==action::Outcome::Unknown&&fixture_calls==1&&region_history_operations.at(req.action_uuid).cause==retained,"uncertain native history replayed/lost cause");++cases;};
     unknown(fixture_native_failure,"original native history failed");unknown(fixture_bad_effect,"consequence differs");
     unknown(fixture_bad_ledger,"consequence differs");unknown(fixture_bad_roster,"consequence differs");
     unknown(fixture_bad_inverse,"inverse owner/type/range differs");unknown(fixture_fail_inverse,"original inverse graph unavailable");unknown(fixture_bad_owner,"owner changed");
-    {auto req=setup();need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Confirmed,e);
+    {auto req=setup();need(region_history_perform(binding,req,e)==action::Outcome::Confirmed,e);
         fixture_global_random[0]++;action::Evidence out;need(region_history_observe(binding,req,out,e),"later global draw changed synchronous receipt");
         fixture_actor_levels[0]++;need(!region_history_observe(binding,req,out,e),"changed actor levels acknowledged");++cases;}
     auto ownership_setup=[&](bool sale,action::Action direction,int32_t price=500){
@@ -188,20 +179,17 @@ int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3}
     };
     for(bool sale:{false,true})for(auto direction:{action::Action::UndoBuilding,action::Action::RedoBuilding})for(int32_t price:{0,500}){
         auto req=ownership_setup(sale,direction,price);const auto initial=fixture_money;const auto amount=fixture_inverse_cash;
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Confirmed,e);
+        need(region_history_perform(binding,req,e)==action::Outcome::Confirmed,e);
         action::Evidence host;need(region_history_observe(binding,req,host,e)&&region_history_retire(binding,req,e),e);
         need(fixture_calls==1&&host.after.record_income-initial.record_income==amount&&host.after.record_expense==initial.record_expense,
-            "ownership history did not use original signed AddCash category6");
-        req=ownership_setup(sale,direction,price);Config::instance().is_host=false;fixture_global_random[0]+=91;fixture_regional_random[0]+=71;
-        need(region_history_perform(binding,req,&host,e)==action::Outcome::Confirmed,e);
-        action::Evidence actual;need(region_history_observe(binding,req,actual,e)&&actual==host,"ownership Client receipt differs from Host");++cases;
+            "ownership history did not use original signed AddCash category6");++cases;
     }
     {auto req=ownership_setup(false,action::Action::UndoBuilding);fixture_inverse_cash=-500;
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"wrong native signed Cash reached original");++cases;}
+        need(region_history_perform(binding,req,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"wrong native signed Cash reached original");++cases;}
     {auto req=ownership_setup(true,action::Action::UndoBuilding);fixture_inverse_property.content.styles[0]="wrong";
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"wrong native style reached original");++cases;}
+        need(region_history_perform(binding,req,e)==action::Outcome::RejectedNoEffect&&fixture_calls==0,"wrong native style reached original");++cases;}
     {auto req=ownership_setup(false,action::Action::UndoBuilding);fixture_bad_ledger=true;
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Unknown&&fixture_calls==1,"partial ownership cash confirmed");
-        need(region_history_perform(binding,req,nullptr,e)==action::Outcome::Unknown&&fixture_calls==1,"uncertain ownership history replayed");++cases;}
+        need(region_history_perform(binding,req,e)==action::Outcome::Unknown&&fixture_calls==1,"partial ownership cash confirmed");
+        need(region_history_perform(binding,req,e)==action::Outcome::Unknown&&fixture_calls==1,"uncertain ownership history replayed");++cases;}
     std::cout<<cases<<" actual Region history original-clamp/RNG/inverse/ACK cases passed\n";return 0;
 }catch(const std::exception& failure){std::cerr<<failure.what()<<'\n';return 1;}}
