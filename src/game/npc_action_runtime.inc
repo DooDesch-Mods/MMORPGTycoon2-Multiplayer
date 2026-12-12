@@ -123,6 +123,11 @@ uint32_t transform(uintptr_t image,uintptr_t behaviour,const action::NpcIntent& 
         reinterpret_cast<void*>(behaviour+0x368),intent.rotation.data(),intent.position.data(),intent.scale.data());return 0;}
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
+uint32_t seed(uintptr_t image,const std::array<uint64_t,4>& words) noexcept {
+    __try {auto* source=*reinterpret_cast<void**>(image+0x1650830);
+        if(!source)return ERROR_INVALID_ADDRESS;std::memcpy(source,words.data(),32);return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
 std::string uuid(std::string& error) {
     unsigned char bytes[16];const auto result=BCryptGenRandom(nullptr,bytes,sizeof bytes,BCRYPT_USE_SYSTEM_PREFERRED_RNG);
     if(result){error="NPC UUID NTSTATUS="+std::to_string(result);return {};}
