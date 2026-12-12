@@ -107,7 +107,7 @@ bool capture_adjustment_impl(void* receiver,void* record,bool& handled,std::stri
     if(!quest_bridge::sha256(record_json(before.value.record).dump(),intent.before_sha256,error))return false;
     pending=Pending{binding,snapshot,intent,uintptr_t(receiver),context};++captures;return true;
 }
-a::Outcome perform_adjustment(Memory& memory,const a::Binding& binding,const a::Request& request,const a::Evidence* authority,const Sample& before,std::string& error){
+a::Outcome perform_adjustment(Memory& memory,const a::Binding& binding,const a::Request& request,const Sample& before,std::string& error){
     const auto& intent=request.ability_edit;a::AbilityRecord expected;
     const bool ordered=a::tick_commands::authority::active();
     if(ordered&&!ordered_protected(before,before,error))return a::Outcome::RejectedNoEffect;
@@ -121,7 +121,7 @@ a::Outcome perform_adjustment(Memory& memory,const a::Binding& binding,const a::
         error="Ability adjustment initiating native proposal changed before ordered execution";return a::Outcome::RejectedNoEffect;}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.ordered=ordered;
     const auto unknown=[&](const std::string& why){view_tail={};error=op.cause=why.empty()?"Ability adjustment failed without cause":why;return a::Outcome::Unknown;};
-    const auto random=authority?authority->ability_edit_before.owner.global_random:before.value.owner.global_random;
+    const auto random=before.value.owner.global_random;
     if(!ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,random);
         if(seed)return unknown("Ability adjustment Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.owner.global_random!=random)
@@ -137,6 +137,5 @@ a::Outcome perform_adjustment(Memory& memory,const a::Binding& binding,const a::
        (ordered?!ordered_protected(op.before,op.after,error):op.before.value.owner!=op.after.value.owner))
         return unknown(error.empty()?"Ability adjustment original effect/owner/full census/ledger/Undo differs":error);
     op.evidence.after=op.after.character.money;op.evidence.ability_edit_after=op.after.value;
-    if(authority){auto exact=*authority;exact.retirement_confirmed=false;if(op.evidence!=exact)return unknown("Ability adjustment Client original effect differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }

@@ -398,16 +398,16 @@ public:
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
         if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,error);
         if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,error);
-        if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,nullptr,error);
+        if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,error);
         if(request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding) {
             error="building history direction invalid";return action::Outcome::RejectedNoEffect;
         }
-        if(request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_cells::perform_history(binding,request,nullptr,error);
-        if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,nullptr,error);
-        if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,nullptr,error);
-        if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,nullptr,error);
+        if(request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_cells::perform_history(binding,request,error);
+        if(action::npc_history(request))return npc_probe::action_runtime::history::perform(binding,request,error);
+        if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,error);
+        if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,error);
         if(action::network_history(request))return network_history_runtime::perform(binding,request,nullptr,error);
-        if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,nullptr,error);
+        if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,error);
         error="Undo/Redo record key has no family runtime";return action::Outcome::RejectedNoEffect;
     }
     action::Outcome execute_action_native(const action::Binding& binding,const action::Request& request,std::string& error) {
@@ -419,29 +419,29 @@ public:
         if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,nullptr,error);
         if(research_action(request.action))return perform_research(binding,request,error);
         if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,error);
-        if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonPalette)return npc_probe::monster_action_runtime::dungeon_palette::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::DungeonInput)return npc_probe::monster_action_runtime::dungeon_input::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetDungeonAtmosphere)return npc_probe::monster_action_runtime::dungeon_sound::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::ConfigureDungeonInstances)return npc_probe::monster_action_runtime::dungeon_config::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterCostume)return npc_probe::monster_action_runtime::costume_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterAbility)return npc_probe::monster_action_runtime::ability_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditAbilityMembership)return npc_probe::monster_action_runtime::ability_membership::perform(binding,request,nullptr,error);
-        if((request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed))return npc_probe::monster_action_runtime::character_rename::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditCharacterMembership)return npc_probe::monster_action_runtime::character_membership::perform(binding,request,nullptr,error);
-        if((request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest))return npc_probe::monster_action_runtime::quest_list::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,nullptr,error);
-        if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,nullptr,error);
-        if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,error);
+        if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonPalette)return npc_probe::monster_action_runtime::dungeon_palette::perform(binding,request,error);
+        if(request.action==action::Action::DungeonInput)return npc_probe::monster_action_runtime::dungeon_input::perform(binding,request,error);
+        if(request.action==action::Action::SetDungeonAtmosphere)return npc_probe::monster_action_runtime::dungeon_sound::perform(binding,request,error);
+        if(request.action==action::Action::ConfigureDungeonInstances)return npc_probe::monster_action_runtime::dungeon_config::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterCostume)return npc_probe::monster_action_runtime::costume_edit::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterAbility)return npc_probe::monster_action_runtime::ability_edit::perform(binding,request,error);
+        if(request.action==action::Action::EditAbilityMembership)return npc_probe::monster_action_runtime::ability_membership::perform(binding,request,error);
+        if((request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed))return npc_probe::monster_action_runtime::character_rename::perform(binding,request,error);
+        if(request.action==action::Action::EditCharacterMembership)return npc_probe::monster_action_runtime::character_membership::perform(binding,request,error);
+        if((request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest))return npc_probe::monster_action_runtime::quest_list::perform(binding,request,error);
+        if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::perform(binding,request,error);
+        if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,error);
+        if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,error);
+        if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,error);
         if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,error);
         if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,error);
         if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,error);
         if(request.action==action::Action::PlaceNPC||request.action==action::Action::RemoveNPC||
            request.action==action::Action::MoveNPC||request.action==action::Action::EditNpcProperty)
-            return npc_probe::action_runtime::perform(binding,request,nullptr,error);
+            return npc_probe::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::HireDeveloper||request.action==action::Action::FireDeveloper)
             return developer_staff::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
@@ -452,7 +452,7 @@ public:
         if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,error);
         if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,error);
         if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,error);
-        if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,error);
         if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,error);
         if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,error);
         if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,error);

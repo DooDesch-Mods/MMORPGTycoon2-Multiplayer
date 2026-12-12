@@ -169,10 +169,10 @@ bool remember(const action::Binding& binding,const action::Request& request,std:
     if(!building_history_slice::remember_npc(request.action_uuid,pointer,error))return false;
     source.registered=true;sources.emplace(request.action_uuid,std::move(source));error.clear();return true;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error)try{
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error)try{
     uint64_t revision=0;
     if(!state.ready||GetCurrentThreadId()!=state.thread||!action::npc_history(request)||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
+       !Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="NPC history requires its exact pending current Mainthread/authority";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="NPC history already attempted; no replay";return action::Outcome::Unknown;}
     const auto found=sources.find(request.target_action_uuid);
@@ -206,14 +206,8 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(current.cash!=cash){error="NPC history actual original Cash differs from its operation/type/direction";return action::Outcome::RejectedNoEffect;}
     action::Context context;
     if(!action::selected_session().current(context,error)||!npc_history_budget::preflight(context,request,source.origin,before,money,cash,uint32_t(quests.quests.size()),quests.completed,error))return action::Outcome::RejectedNoEffect;
-    if(authority){auto comparable=before;comparable.global_random=authority->npc_before.global_random;
-        if(comparable!=authority->npc_before||money!=authority->before||!authority->npc_history_proof||authority->npc_history_proof->origin!=source.origin){error="NPC history Client complete current before/source differs from Host";return action::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.world=world;op.uid=source.uid;
     auto unknown=[&](const std::string& why){error=op.cause=why.empty()?"NPC history failed without cause":why;return action::Outcome::Unknown;};
-    if(authority){const auto seh=action_runtime::seed(state.image,authority->npc_before.global_random);if(seh)return unknown("NPC history Host RNG seed SEH="+std::to_string(seh));
-        action::NpcState seeded;action::Ledger seeded_money;undo::UndoWitness seeded_stack;npc_census::State seeded_census;uintptr_t seeded_object=0;
-        if(!target(memory,api,region,source,!restoring,seeded,seeded_money,seeded_stack,seeded_census,seeded_object,error)||seeded!=authority->npc_before||seeded_money!=money||seeded_object!=object)return unknown(error.empty()?"NPC history Host RNG seed readback differs":error);
-        before=std::move(seeded);}
     op.evidence.before=money;op.evidence.npc_before=before;op.attempted=true;
     const auto result=building_history_slice::perform(request.action,request.target_action_uuid,error);
     if(result!=action::Outcome::Confirmed)return unknown(error);
@@ -250,8 +244,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     op.evidence.npc_history_proof=std::move(proof);op.evidence.npc_after=after;op.evidence.after=after_money;
     op.evidence.undo_confirmed=true;op.evidence.target_retired=removing;op.object=after_object;op.quests=std::move(actual);op.references=std::move(actual_refs);
     if(!action::valid_npc_history_effect(request,op.evidence))return unknown("NPC history complete original effect differs from its operation");
-    if(authority){auto expected_evidence=std::make_unique<action::Evidence>(*authority);expected_evidence->retirement_confirmed=false;
-        if(op.evidence!=*expected_evidence)return unknown("NPC history complete original effect differs from Host");}
     source.retained=op.inverse;op.confirmed=true;error.clear();return action::Outcome::Confirmed;
 }catch(const std::exception& exception){error=std::string("NPC original history boundary: ")+exception.what();return action::Outcome::Unknown;}
 catch(...){error="NPC original history non-standard boundary exception";return action::Outcome::Unknown;}

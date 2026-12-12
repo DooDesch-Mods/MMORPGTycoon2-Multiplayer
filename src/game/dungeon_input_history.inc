@@ -24,10 +24,10 @@ bool history_cash(Memory& memory,const dungeon_cells::BoundGraph& graph,bool und
     return count==unsigned(required)||fail(error,"Dungeon input retained original Cash node count differs from Door/Key contract");
 }
 }
-a::Outcome perform_history(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform_history(const a::Binding& binding,const a::Request& request,std::string& error)try{
     uint64_t revision=0;
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||request.canonical_record_key!="dungeon-input:"+request.target_action_uuid||
+       !Config::instance().is_host||request.canonical_record_key!="dungeon-input:"+request.target_action_uuid||
        (request.action!=a::Action::UndoBuilding&&request.action!=a::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Dungeon input history requires exact pending Mainthread world/authority";return a::Outcome::RejectedNoEffect;}
@@ -52,14 +52,8 @@ a::Outcome perform_history(const a::Binding& binding,const a::Request& request,c
             restored_names.push_back(row.value.name);}
     }
     if(!a::dungeon_input_wire_fits(request,before.value,before.source.palette.dungeon.dungeon.dungeon.money,error,&intent,!undo&&source.after.value.birth?&*source.after.value.birth:nullptr,restored_names.empty()?nullptr:&restored_names))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.protected_state.dungeon.global_random=authority->dungeon_input_before.protected_state.dungeon.global_random;
-        if(!authority->dungeon_input_origin||*authority->dungeon_input_origin!=intent||portable!=authority->dungeon_input_before||before.source.palette.dungeon.dungeon.dungeon.money!=authority->before){
-            error="Dungeon input history Client retained source/complete native before differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=history_operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){dungeon_cells::creating=nullptr;replaying=false;error=op.cause=why.empty()?"Dungeon input original history failure without cause":why;return a::Outcome::Unknown;};
-    if(authority){if(!original_result(action_runtime::seed(state.image,authority->dungeon_input_before.protected_state.dungeon.global_random),"history Host RNG adoption",error)||
-        !sample(memory,binding,request.snapshot_uuid,intent,before,error,&source.current_graph.quests,request.target_action_uuid)||before.value!=authority->dungeon_input_before)
-        return unknown(error.empty()?"Dungeon input history adopted RNG complete readback differs":error);}
     op.before=std::move(before);op.evidence.before=op.before.source.palette.dungeon.dungeon.dungeon.money;
     op.evidence.dungeon_input_before=op.before.value;op.evidence.dungeon_input_origin=intent;
     if(!npc_quest_target_runtime::prepare_dungeon_cells(binding,request,op.zones,error))return unknown(error);
@@ -77,7 +71,6 @@ a::Outcome perform_history(const a::Binding& binding,const a::Request& request,c
     if(!building_history_slice::graph_for(opposite,request.target_action_uuid,inverse,error)||
        !dungeon_cells::graph_capture(memory,op.before.source,op.after.source,inverse,op.inverse,error,source.current_graph.policy))return unknown(error);
     op.evidence.after=op.after.source.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_input_after=op.after.value;op.evidence.undo_confirmed=true;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon input history Client complete original result differs from Host");}
     source.current_graph=op.inverse;op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){dungeon_cells::creating=nullptr;replaying=false;error=std::string("Dungeon input history original boundary: ")+exception.what();return a::Outcome::Unknown;}
 catch(...){dungeon_cells::creating=nullptr;replaying=false;error="Dungeon input history original non-standard boundary exception";return a::Outcome::Unknown;}

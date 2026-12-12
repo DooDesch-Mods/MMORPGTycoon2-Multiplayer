@@ -14,7 +14,7 @@ bool rename_apply(const action_session::Binding&,const std::string& snapshot,con
 bool capture_live(const action_session::Context&,const action_session::Binding&,dungeon_gizmo_live::State&,std::string&);
 bool apply_live(const action_session::Context&,const action_session::Binding&,const dungeon_gizmo_live::State&,dungeon_gizmo_live::Receipt&,std::string&);
 bool retire_lobby(std::string&);bool pending_ui();void tick();
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,const action_session::Evidence*,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
 nlohmann::json status();

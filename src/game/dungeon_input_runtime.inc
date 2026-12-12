@@ -110,19 +110,16 @@ bool retire_lobby(std::string& error){
         return fail(error,"Dungeon input lobby retirement requires actual idle Title and no active original call");
     stroke.reset();pending.reset();operations.clear();clear_history();control_local_sources.clear();fault=false;cause.clear();last_action.clear();error.clear();return true;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     uint64_t revision=0;
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::DungeonInput||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
+       !Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Dungeon input requires exact pending Mainthread world and authority";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Dungeon input original operation already entered; replay forbidden";return a::Outcome::Unknown;}
     Memory memory;Sample before;std::string prior;
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,request.dungeon_input,before,error)||
        !digest(before,prior,error)||prior!=request.dungeon_input.before_sha256){
         if(error.empty())error="Dungeon input captured complete native records changed before Host ordering";return a::Outcome::RejectedNoEffect;}
-    if(authority){auto portable=before.value;portable.protected_state.dungeon.global_random=authority->dungeon_input_before.protected_state.dungeon.global_random;
-        if(portable!=authority->dungeon_input_before||before.source.palette.dungeon.dungeon.dungeon.money!=authority->before){
-            error="Dungeon input Client complete native scene/Quest/layout or full ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     std::vector<std::string> name_bounds;
     if(request.dungeon_input.controls&&request.dungeon_input.controls->command==ControlCommand::Duplicate){
         std::string separator;const auto read=[&](uintptr_t address,void* output,size_t copy_size,std::string& read_error){return memory.copy(address,output,copy_size,read_error);};
@@ -136,7 +133,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     else{Port preview{memory,binding,request,before};if(!preview.preflight(dungeon_input_native::Tool(request.dungeon_input.tool),error))return a::Outcome::RejectedNoEffect;}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){replaying=false;op.unknown=true;op.cause=why.empty()?"Dungeon input original failure without cause":why;error=op.cause;return a::Outcome::Unknown;};
-    const auto random=authority?authority->dungeon_input_before.protected_state.dungeon.global_random:before.value.protected_state.dungeon.global_random;
+    const auto random=before.value.protected_state.dungeon.global_random;
     op.seed_attempted=true;if(!original_result(action_runtime::seed(state.image,random),"Host RNG adoption",error)||
        !sample(memory,binding,request.snapshot_uuid,request.dungeon_input,op.before,error)||op.before.value.protected_state.dungeon.global_random!=random)
         return unknown(error.empty()?"Dungeon input Host RNG readback differs":error);
@@ -168,7 +165,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        (controls&&!control_graph(memory,request,op.current_graph,error))||
        !building_history_slice::remember_dungeon_input(request.action_uuid,op.native.graph,error))return unknown(error.empty()?"Dungeon input original graph commit/retained payload differs":error);
     op.evidence.after=op.after.source.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_input_after=op.after.value;op.evidence.undo_confirmed=true;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon input Client complete original result differs from exact Host evidence");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){control_ui_active=false;control_ui_owners.clear();replaying=false;error=std::string("Dungeon input original boundary: ")+exception.what();
     const auto retained=operations.find(request.action_uuid);if(retained!=operations.end()){retained->second.unknown=true;retained->second.cause=error;}return a::Outcome::Unknown;}

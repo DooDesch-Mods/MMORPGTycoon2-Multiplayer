@@ -8,7 +8,7 @@ namespace {
 void (*const pumps[])(){rt::tick};
 
 a::Outcome run(World&, const a::Binding& binding, const a::Request& request, std::string& error) {
-    return rt::perform(binding, request, nullptr, error);
+    return rt::perform(binding, request, error);
 }
 bool look(World&, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
     return rt::observe(binding, request, out, error);

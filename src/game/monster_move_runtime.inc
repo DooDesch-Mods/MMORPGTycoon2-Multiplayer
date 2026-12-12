@@ -143,8 +143,8 @@ bool submit_restored_move(const move_kiss::Intent& intent,const std::string& id,
 }catch(const std::exception& x){move_fault=true;return fail(e,std::string("Monster Move visibility boundary: ")+x.what());}
  catch(...){move_fault=true;return fail(e,"Monster Move visibility non-standard exception");}
 
-a::Outcome move_perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+a::Outcome move_perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     if(request.action!=a::Action::MoveMonster||!a::valid_monster_move(request.monster_move)||
        !monster_move_key::request(request.canonical_record_key,request.target_action_uuid)||!state.ready||GetCurrentThreadId()!=state.thread||move_fault){
         e="Monster Move runtime/Mainthread/intent unavailable";return a::Outcome::RejectedNoEffect;}
@@ -171,18 +171,11 @@ a::Outcome move_perform(const a::Binding& binding,const a::Request& request,cons
         " skeleton_visible="+std::to_string(actor.visible)+" local_uid="+std::to_string(row.uid);
         move_preflight["cause"]=e;return a::Outcome::RejectedNoEffect;}
     move_preflight["phase"]="registered_actor";move_preflight["cause"]="";
-    if(authority&&(!a::zone_shared_content(value.roster,authority->monster_before.roster)||!a::monster_shared_actor(value.actor,authority->monster_before.actor)||ledger(before.money)!=authority->before)){
-        e="Monster Move Client before content/actor/Undo/ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     a::BuildingState pose=move_pose(row);pose.x=request.monster_move.position[0];pose.y=request.monster_move.position[1];pose.z=request.monster_move.position[2];
     pose.rotation=request.monster_move.rotation;pose.scale=request.monster_move.scale;
     std::array<unsigned char,0x6c> transform{};if(!move_kiss::character_transform(pose,transform,e))return a::Outcome::RejectedNoEffect;
     auto& op=moves.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=p;op.ordered=a::tick_commands::authority::active();op.pointer=row.pointer;op.uid=row.uid;op.actor_before=actor;
     const auto unknown=[&](const std::string& cause){e=op.cause=cause.empty()?"Monster Move failed without cause":cause;return a::Outcome::Unknown;};
-    if(authority){op.seed_attempted=true;const auto seh=action_runtime::seed(state.image,authority->monster_before.roster.global_random);
-        if(seh)return unknown("Monster Move Host RNG adoption SEH="+std::to_string(seh));
-        const auto local=before.state.region_random;
-        if(!effect(m,p,before,value,e,row.uid)||before.state.region_random!=local||!a::monster_shared_state(value,authority->monster_before))
-            return unknown(e.empty()?"Monster Move Host RNG readback differs":e);}
     op.evidence.before=ledger(before.money);op.evidence.monster_before=value;
     if(!move_kiss::execute_once(calls,row.pointer,transform,op.receipt,e))return unknown(e);
     Pin after;d::Sample result;monster_zone_read::Monster moved;
@@ -197,8 +190,7 @@ a::Outcome move_perform(const a::Binding& binding,const a::Request& request,cons
     if(!undo_probe::read_graph(m.process,state.image,op.receipt.graph,graph,e)||!undo_probe::validate_undo_commit(before.undo,result.undo,graph,e)||
        !move_inverse(m,op.receipt.graph,row.uid,value.actor,e)||!move_selected(m,after,row.pointer,e))return unknown(e);
     op.evidence.after=ledger(result.money);op.evidence.monster_after=final;op.evidence.undo_confirmed=true;op.evidence.selection_confirmed=true;
-    if(!a::monster_move_transition(request.monster_move,value,final)||op.evidence.before!=op.evidence.after||
-       (authority&&(!a::monster_shared_state(final,authority->monster_after)||op.evidence.after!=authority->after)))
+    if(!a::monster_move_transition(request.monster_move,value,final)||op.evidence.before!=op.evidence.after)
         return unknown("Monster Move pose/identity/counters/Release/RNG/Undo/ledger differs from Host");
     if(!building_history_slice::remember_monster(request.action_uuid,op.receipt.graph,e))return unknown(e);
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;

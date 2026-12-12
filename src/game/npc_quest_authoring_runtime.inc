@@ -268,12 +268,12 @@ void tick(){
     if(id.empty()||!typed_action_runtime::submit_npc_quest(id,saved.owner,saved.intent,e)){failed();return;}
     ++submitted;last_action=id;if(!saved.token.empty()){jobs.at(saved.token)["submitted"]=true;jobs.at(saved.token)["action_uuid"]=id;}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::SetNpcQuestDestination){e="Quest authoring runtime or action unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Quest edit already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="Quest edit requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     const bool ordered=a::tick_commands::authority::active();json refs_before;std::string targets_before;
     Memory m;Pin p;action_runtime::ui::LocalBinding local;qr::Witness before;d::Sample sample;a::NpcQuestState value;
     uintptr_t quest=0,target=0;uint64_t target_uid=0;const auto& intent=request.npc_quest;
@@ -283,16 +283,9 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !complete_effect(ordered,binding,request,before,value,refs_before,targets_before,e))return a::Outcome::RejectedNoEffect;
     auto actual=intent;if(!target_intent(m,binding,request.snapshot_uuid,target,actual,e)||actual!=intent||value.record!=intent.before||sample.undo.active_graph){
         if(e.empty())e="Quest edit intent, original destination semantics, before row or Undo differs";return a::Outcome::RejectedNoEffect;}
-    if(authority){auto local_before=value;local_before.global_random=authority->quest_before.global_random;
-        if(local_before!=authority->quest_before||ledger(sample.money)!=authority->before){e="Quest Client before row/global order/Undo/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=p;op.owner=local.object;op.quest=quest;op.destination=target;op.destination_uid=target_uid;
     op.ordered=ordered;op.refs_before=refs_before;op.targets_before=targets_before;
     const auto unknown=[&](const std::string& why){e=op.cause=why.empty()?"Quest edit failed without cause":why;return a::Outcome::Unknown;};
-    if(authority){op.seed_attempted=true;const auto seh=action_runtime::seed(state.image,authority->quest_before.global_random);
-        if(seh)return unknown("Quest Host RNG adoption SEH="+std::to_string(seh));
-        const auto region_random=sample.state.region_random;
-        if(!state_read(m,binding,request.snapshot_uuid,p,local.object,intent.before.sequence_id,before,sample,value,quest,e)||
-           value!=authority->quest_before||sample.state.region_random!=region_random)return unknown(e.empty()?"Quest Host RNG readback differs":e);}
     op.before=before;op.sample=sample;op.evidence.before=ledger(sample.money);op.evidence.quest_before=value;
     op.attempted=true;const auto seh=set_destination(quest,target,intent.action,intent.kills);
     if(seh)return unknown("Quest original SetDestination SEH="+std::to_string(seh));op.returned=true;
@@ -302,8 +295,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !complete_effect(ordered,binding,request,op.after,final,refs_after,targets_after,e)||!protected_effect(op,after,refs_after,targets_after,e)||
        !npc_quest_authoring_read::transition(before,op.after,quest,target,target_uid,intent,e)||!inverse(m,op,after,e))return unknown(e.empty()?"Quest original changed current owner or slot identity":e);
     op.evidence.quest_after=final;op.evidence.after=ledger(after.money);op.evidence.undo_confirmed=true;op.graph=after.undo.undo.back();
-    if(!a::npc_quest_transition(intent,value,final)||op.evidence.before!=op.evidence.after||sample.state.region_random!=after.state.region_random||
-       (authority&&(final!=authority->quest_after||op.evidence.after!=authority->after)))return unknown("Quest original row/RNG/Undo/ledger differs from Host");
+    if(!a::npc_quest_transition(intent,value,final)||op.evidence.before!=op.evidence.after||sample.state.region_random!=after.state.region_random)return unknown("Quest original row/RNG/Undo/ledger differs from Host");
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;
 }catch(const std::exception& x){e=std::string("Quest edit perform boundary: ")+x.what();auto it=operations.find(request.action_uuid);if(it!=operations.end())it->second.cause=e;return a::Outcome::Unknown;}
  catch(...){e="Quest edit perform non-standard exception";return a::Outcome::Unknown;}
