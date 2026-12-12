@@ -1020,7 +1020,13 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
             std::string error;
             if(!game::ordered_startup::tick_selected_unbound(error))native_lobby_error=error;
         }
-        if(game::ordered_startup::started()){GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();}
+        if(game::ordered_startup::started()){
+            GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();
+            // The ordered session has no step for these; without them co-op cursor markers never
+            // publish and NativeFree journal entries never reach the log.
+            game::coop_cursor::production::tick();
+            game::native_free_diagnostics::drain_logs();
+        }
         frame.live.close();return;
     }
     if(!native_lobby_attempted) {
