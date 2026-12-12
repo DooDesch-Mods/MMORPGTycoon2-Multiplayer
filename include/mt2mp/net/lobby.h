@@ -93,6 +93,9 @@ public:
     // The Host's last acknowledged publication for this lobby: whether new players may join.
     bool published_joinable(uint64_t lobby_id) const { return published_.lobby == lobby_id && published_.joinable; }
     bool can(Action action) const;
+    // A lobby whose metadata cannot be compared (the local relay) joins without the build check; the lobby
+    // log says so on every join.
+    void set_build_check(bool enabled) { check_build_ = enabled; }
 
     // Only from Idle. The result arrives through update(); a false return leaves the lobby Idle.
     bool host(bool is_public, const std::string& host_name, Clock::time_point now, std::string& error);
@@ -119,6 +122,7 @@ private:
     Backend& backend_;
     session_binding::Build local_;
     LogSink log_;
+    bool check_build_ = true;
     State state_ = State::Idle;
     Role role_ = Role::None;
     Cause cause_ = Cause::None;
