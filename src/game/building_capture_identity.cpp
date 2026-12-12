@@ -1,5 +1,6 @@
 #include "bug_authority/runtime.h"
 #include "building_capture_identity.h"
+#include "mt2mp/hooks/original_body.h"
 #include "mt2mp/net/snapshot_world_path.h"
 #include "npc_quest_target_runtime.h"
 #include "npc_saved_identity_runtime.h"
@@ -326,7 +327,9 @@ bool initialize(std::string& error) {
     for (const auto& [rva, expected] : helpers) {
         std::vector<unsigned char> body(expected.size());
         if (!image_range(rva, body.size(), true, error) || !read_bytes(reinterpret_cast<void*>(image), rva, body.data(), body.size(), error)) return rejected(error);
-        if (body != expected) return rejected("native helper prologue differs rva=" + std::to_string(rva));
+        std::string original;
+        if (!mt2mp::hooks::framework::verify_original_bytes(image + rva, body.data(), expected.data(), expected.size(), original))
+            return rejected("native helper prologue differs rva=" + std::to_string(rva) + " original=" + original);
     }
     for (uintptr_t rva : {0x1733b60,0x171e760,0x173c6c0,0x1726b30,0x1739f50,0x1749370,0x165c850,0x165a670,0x1678ee0,
         0x1749ae0,0x16ecad0,0x16e4cc0,0x1751290,0x1748c00})
