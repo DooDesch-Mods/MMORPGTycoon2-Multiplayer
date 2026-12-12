@@ -5,6 +5,7 @@
 #include "action_session.h"
 #include "held_service_interruption.h"
 #include "ordered_building_family.h"
+#include "../families/register.h"
 #include "place_trace.h"
 #include "tick_wire.h"
 #include "zone_edit_codec.h"
@@ -291,7 +292,7 @@ bool valid_npc_target(const Request& r) {
         r.canonical_record_key=="action:"+r.target_action_uuid;
 }
 #include "bug_fix_codec.inc"
-#include "management_codec.inc"
+#include "../families/management/codec.inc"
 #include "network_remove_codec.inc"
 json logo_state_json(const LogoState& v){return {{"present",v.present},{"sha256",v.sha256}};}
 LogoState logo_state_read(const json& j){exact(j,{"present","sha256"});if(!j.at("present").is_boolean())throw std::runtime_error("Logo presence is not Boolean");return {j.at("present").get<bool>(),j.at("sha256").get<std::string>()};}
@@ -2718,8 +2719,8 @@ bool Controller::submit_start_startingpoint(const std::string& id,uint64_t now,s
     request.canonical_record_key="tech:startingpoint";return submit(std::move(request),now,error);
 }
 bool Controller::submit(Request request,uint64_t now,std::string& error) {
-    if(ordered_&&tick_commands::ordered_unshared_action(request.action))
-        return fail("Ordered co-op does not share action "+std::to_string(unsigned(request.action))+" yet; the captured edit was discarded",error);
+    if(const auto reason=game::families::unshared(request.action);ordered_&&!reason.empty())
+        return fail("Ordered co-op does not share action "+std::to_string(unsigned(request.action))+" yet ("+std::string(reason)+"); the captured edit was discarded",error);
     if(ordered_&&busy_&&ordered_->capture_admission){
         bool admitted=false;
         if(!callback([&]{return ordered_->capture_admission(admitted,error);},error))return fail("Ordered UI scope admission: "+error,error,true);

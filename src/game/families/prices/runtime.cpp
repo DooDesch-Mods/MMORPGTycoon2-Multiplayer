@@ -1,10 +1,12 @@
-#include "ui_price_runtime.h"
-#include "typed_action_runtime.h"
-#include "live_host_state/native_port.h"
-#include "session_provider.h"
-#include "typed_action/tick_authority.h"
+#include "runtime.h"
+#include "family.h"
+#include "../runtime.h"
+#include "../../typed_action_runtime.h"
+#include "../../live_host_state/native_port.h"
+#include "../../session_provider.h"
+#include "../../typed_action/tick_authority.h"
 #include "mt2mp/core/config.h"
-#include "native_memory/process_memory.h"
+#include "../../native_memory/process_memory.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/hook_engine.h"
 #include "mt2mp/net/session_wire.h"
@@ -24,7 +26,7 @@ namespace mt2mp::game::typed_action_runtime {
 bool network_binding(const std::string&,action_session::Binding&,std::string&);
 bool submit_prices(const std::string&,const action_session::PriceIntent&,std::string&);
 }
-namespace mt2mp::game::ui_price_runtime {
+namespace mt2mp::game::families::prices {
 namespace {
 namespace action=action_session;
 using SetFee=void(__fastcall*)(void*,int32_t);
@@ -268,35 +270,26 @@ bool enable(std::string& e) {
         return fail(e,"price hook installation failed earlier; no retry: "+r->install_cause);
     case detail::HookGate::FirstInstall:break;
     }
-    r->install_attempted=true;uint32_t thread=0;std::string sha;
+    r->install_attempted=true;
     struct KeepInstallCause {Runtime& runtime;std::string& error;
         ~KeepInstallCause(){if(!error.empty())runtime.install_cause=error;}
     } keep{*r,e};
-    if(!native::read_resolver_receipt(r->image,thread,sha,e)||
-       sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb"||thread!=r->thread)
-        return fail(e,"price hooks exact EXE/Mainthread differs: "+e);
-    constexpr unsigned char purchase_body[]{0x89,0x51,0x40,0xc3};
-    constexpr unsigned char subscription_body[]{0x89,0x51,0x44,0xc3};
-    constexpr unsigned char purchase_call[]{0xe8,0x3b,0x16,0x8e,0xff};
-    constexpr unsigned char subscription_call[]{0xe8,0xcf,0x15,0x8e,0xff};
-    const struct {uintptr_t address;const unsigned char* expected;size_t size;} checks[]{
-        {0x551e0,purchase_body,sizeof purchase_body},{0x551f0,subscription_body,sizeof subscription_body},
-        {0x773ba0,purchase_call,sizeof purchase_call},{0x773c1c,subscription_call,sizeof subscription_call}};
-    for(const auto& item:checks){unsigned char bytes[5]{};
-        if(!r->memory.copy(r->image+item.address,bytes,item.size,e)||std::memcmp(bytes,item.expected,item.size))
-            return fail(e,e.empty()?"price exact native setter/UI callsite bytes differ":e);
-    }
+    // The two Business window call sites that make a setter call a player price edit.
+    constexpr CodeProof call_sites[]{
+        {0x773ba0,5,"10358d76e8f2f888b82429aa88c1d3293af5ee149b42548266befe873ed7c2db"},
+        {0x773c1c,5,"6d691d2321b3d807c03b2f52585f87462d618c126d14c4e669a9b878528d65ba"}};
     SetFee purchase=nullptr,subscription=nullptr;
-    const auto first=MH_CreateHook(reinterpret_cast<void*>(r->image+0x551e0),reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&purchase));
-    if(first!=MH_OK||!purchase)return fail(e,"price Purchase MinHook create status="+std::to_string(first));
+    const Hook routes[]{
+        {"Purchase/subscription price",{0x551e0,4,"660d0ebe221a416c0562b262b3b6d43304a1cc207e4a63b38936f4082b567126"},
+         reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&purchase)},
+        {"Purchase/subscription price",{0x551f0,4,"606eb72f7c606fe9039829d06bf76cb055ea402c69276e30c01d692a954cb5ae"},
+         reinterpret_cast<void*>(&subscription_entry),reinterpret_cast<void**>(&subscription)}};
+    if(!install(family,r->thread,r->image,call_sites,routes,e))return false;
     r->purchase.store(purchase,std::memory_order_release);
-    const auto second=MH_CreateHook(reinterpret_cast<void*>(r->image+0x551f0),reinterpret_cast<void*>(&subscription_entry),reinterpret_cast<void**>(&subscription));
-    if(second!=MH_OK||!subscription)return fail(e,"price Subscription MinHook create status="+std::to_string(second));
     r->subscription.store(subscription,std::memory_order_release);
-    const uintptr_t targets[]{r->image+0x551e0,r->image+0x551f0};
-    if(!mt2mp::hooks::enable_prepared_targets(targets,"price setters",e))return false;
     r->ready.store(true,std::memory_order_release);r->install_cause.clear();e.clear();return true;
 }
+bool pending_ui(){auto* r=published.load(std::memory_order_acquire);return r&&r->pending.has_value();}
 void tick() {
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||!r->pending)return;

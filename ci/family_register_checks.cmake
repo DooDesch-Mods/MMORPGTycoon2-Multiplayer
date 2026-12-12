@@ -1,0 +1,7 @@
+add_executable(test_family_register "${MT2MP_SOURCE_ROOT}/test/test_family_register.cpp" "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp" "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp" "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp" "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/state.cpp")
+target_include_directories(test_family_register PRIVATE "${MT2MP_SOURCE_ROOT}/src/game" "${MT2MP_SOURCE_ROOT}/include")
+target_compile_features(test_family_register PRIVATE cxx_std_20)
+if(MSVC)
+ target_compile_options(test_family_register PRIVATE /utf-8 /EHsc)
+endif()
+add_test(NAME family_register COMMAND test_family_register "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.h" "${MT2MP_SOURCE_ROOT}/src/game/entry_points.json")
