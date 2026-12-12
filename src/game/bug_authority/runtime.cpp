@@ -81,8 +81,8 @@ bool pin(const Context& expected,const Binding& binding,developer_staff::Capture
     if(!active_world(actual,current,revision,active,error))return false;
     if(!active||actual!=expected||current!=binding)return fail(error,"Bug frame current Controller context/binding differs");
     if(!developer_staff::read_process(capture,error))return false;
-    if(capture.image!=r.image||capture.thread!=r.thread||capture.pin.origin.world_epoch!=binding.native_epoch||capture.pin.origin.generation!=binding.native_generation||
-       (actual.role==action_session::Role::Client&&capture.pin.time_scale!=0))return fail(error,"Bug frame native Origin/thread/Client Clock0 differs");
+    if(capture.image!=r.image||capture.thread!=r.thread||capture.pin.origin.world_epoch!=binding.native_epoch||capture.pin.origin.generation!=binding.native_generation)
+        return fail(error,"Bug frame native Origin/thread differs");
     r.context=actual;r.binding=binding;r.lounge=capture.local.lounge;r.tracker=r.lounge+0x100;
     uintptr_t singleton=0;if(!field(r.image,0x13eb2e0,singleton,error))return false;
     if(singleton!=r.tracker)return fail(error,"Bug Tracker singleton differs from current Lounge");
