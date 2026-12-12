@@ -71,11 +71,11 @@ bool retire_source(const a::Binding& binding,const a::Request& request,std::stri
     found->second.retired=true;error.clear();return true;
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error){
-    using Outcome=a::Outcome;std::optional<a::Context> context;
+    using Outcome=a::Outcome;std::optional<a::Context> context;const bool ordered=a::tick_commands::authority::active();
     if(!command_context(binding,request,context,error))return Outcome::RejectedNoEffect;
     auto* runtime=nr::runtime(error);
     if(!runtime||!a::network_history(request)||selected_binding!=binding||selected_snapshot!=request.snapshot_uuid||
-       (!context&&!Config::instance().is_host)){if(error.empty())error="Network history current source/direction/authority unavailable";return Outcome::RejectedNoEffect;}
+       (!ordered&&!Config::instance().is_host)){if(error.empty())error="Network history current source/direction/authority unavailable";return Outcome::RejectedNoEffect;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Network history exact pending Controller differs";return Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Network history already attempted; no original graph replay";return Outcome::Unknown;}

@@ -154,9 +154,9 @@ json operation_status(){json out=json::object();
 }
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;
+    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.action!=action::Action::DistrictStroke||
-       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||!state::intent(request.district_stroke)||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||!state::intent(request.district_stroke)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!code(*runtime,error)){
         if(error.empty())error="District stroke exact Controller/input/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District original stroke already attempted; no replay";return action::Outcome::Unknown;}

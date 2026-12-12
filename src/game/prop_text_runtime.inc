@@ -155,13 +155,13 @@ void tick(){
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     if(!request.prop_text.gizmo_scene.empty())return perform_gizmo(binding,request,e);
-    auto* r=published.load(std::memory_order_acquire);
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditPropText||!action::valid_prop_text(request.prop_text)){
         e="Prop text runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Prop text action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){
         e="Prop text exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     world_targets::LocalTarget target;
     if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,e))return action::Outcome::RejectedNoEffect;

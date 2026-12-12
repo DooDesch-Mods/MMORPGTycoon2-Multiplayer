@@ -98,13 +98,13 @@ void tick(){
     const auto id=uuid(error);if(id.empty()||!typed_action_runtime::submit_district_text(id,value.key,value.intent,error)){reject(error);return;}++submitted;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* r=published.load(std::memory_order_acquire);
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditDistrictText||!action::valid_district_text(request.district_text)){
         error="District text runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District text already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){
         error="District text exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     if(request.snapshot_uuid!=net::current_snapshot_id()){
         error="District text request snapshot differs from current session";return action::Outcome::RejectedNoEffect;}

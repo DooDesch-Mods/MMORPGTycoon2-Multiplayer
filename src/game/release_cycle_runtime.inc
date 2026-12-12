@@ -141,8 +141,8 @@ bool cycle_adopt(Runtime& r,const a::Context& c,const a::Binding& b,const cycle:
 }
 a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,std::string& e){
     if(r.unknown||!cycle::valid(q.release_cycle)||cycle_runtime.operations.contains(q.action_uuid))return fail(e,"Release cycle unavailable or token already attempted; no replay"),a::Outcome::RejectedNoEffect;
-    const auto controller=typed_action_runtime::controller_status();a::Context c;
-    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||c.role==a::Role::Client||!code(r,e))return fail(e,e.empty()?"Release exact pending cycle Controller/context/role differs":e),a::Outcome::RejectedNoEffect;
+    const auto controller=typed_action_runtime::controller_status();a::Context c;const bool ordered=a::tick_commands::authority::active();
+    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||(!ordered&&c.role==a::Role::Client)||!code(r,e))return fail(e,e.empty()?"Release exact pending cycle Controller/context/role differs":e),a::Outcome::RejectedNoEffect;
     auto before_value=std::make_unique<cycle::Publication>();cycle::Proof before;a::Ledger money;
     if(!cycle_sample(r,c,b,*before_value,before,money,e)||!cycle::before(q.release_cycle,before,e))return a::Outcome::RejectedNoEffect;
     if(cycle_runtime.operations.size()>=a::history_limit){auto oldest=cycle_runtime.operations.end();for(auto i=cycle_runtime.operations.begin();i!=cycle_runtime.operations.end();++i)if(i->second.retired&&(oldest==cycle_runtime.operations.end()||i->second.request.host_revision<oldest->second.request.host_revision))oldest=i;

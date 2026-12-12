@@ -19,9 +19,9 @@ bool history_result(const action::DistrictState& current,const history::Stored& 
 }
 }
 action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;
+    auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||runtime->thread!=GetCurrentThreadId()||!installed||
-       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !history_source(binding,request,original,error)||!contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!code(*runtime,error)){
         if(error.empty())error="District history exact current request/role/Controller unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){error="District history original already attempted; no replay";return action::Outcome::Unknown;}

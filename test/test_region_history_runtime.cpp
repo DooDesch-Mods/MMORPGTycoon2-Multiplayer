@@ -1,4 +1,6 @@
 #include "typed_action/action_session.h"
+#include "typed_action/tick_authority.h"
+namespace mt2mp::action_session::tick_commands::authority {bool ordered=false;bool active(){return ordered;}}
 #include "move_contract.h"
 #include "building_history_slice/cash_effect.h"
 #include <algorithm>
@@ -120,7 +122,7 @@ action::Outcome perform(action::Action direction,const std::string&,std::string&
 void need(bool ok,const std::string& e){if(!ok)throw std::runtime_error(e);}
 action::Request setup(){
     properties={};region_history_operations.clear();fixture_runtime={};published=&fixture_runtime;fixture_calls=0;
-    Config::instance().is_host=true;fixture_graph_direction=action::Action::UndoBuilding;
+    Config::instance().is_host=true;action::tick_commands::authority::ordered=false;fixture_graph_direction=action::Action::UndoBuilding;
     fixture_native_failure=fixture_bad_effect=fixture_bad_ledger=fixture_bad_roster=fixture_bad_inverse=fixture_fail_inverse=fixture_bad_owner=false;
     fixture_region_memory={};fixture_regional_random={1,2,3,4};fixture_global_random={7,8,9,10};
     const std::array<uint64_t,4> type_random{11,12,13,14};std::memcpy(fixture_region_memory.data()+0x268,type_random.data(),32);
@@ -150,6 +152,9 @@ int main(){try{unsigned cases=0;std::string e;const action::Binding binding{2,3}
     reject([](auto& r){r.snapshot_uuid=fixture_source_id;},"snapshot differs");
     reject([](auto&){fixture_runtime.thread=8;},"Mainthread differs");
     reject([](auto&){Config::instance().is_host=false;},"authority/role differs");
+    {request=setup();Config::instance().is_host=false;action::tick_commands::authority::ordered=true;
+        need(region_history_perform(binding,request,e)==action::Outcome::Confirmed&&fixture_calls==1,"ordered Client region history was rejected by role: "+e);
+        action::tick_commands::authority::ordered=false;++cases;}
     reject([](auto&){fixture_controller["locked"]=true;});
     reject([](auto&){fixture_graph_direction=action::Action::RedoBuilding;});
     auto unknown=[&](bool& flag,const std::string& cause){auto req=setup();flag=true;

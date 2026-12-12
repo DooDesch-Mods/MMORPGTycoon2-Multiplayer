@@ -111,9 +111,9 @@ bool retire_lobby(std::string& error){
     stroke.reset();pending.reset();operations.clear();clear_history();control_local_sources.clear();fault=false;cause.clear();last_action.clear();error.clear();return true;
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
-    uint64_t revision=0;
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::DungeonInput||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
+       (!ordered&&!Config::instance().is_host)||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Dungeon input requires exact pending Mainthread world and authority";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Dungeon input original operation already entered; replay forbidden";return a::Outcome::Unknown;}
     Memory memory;Sample before;std::string prior;

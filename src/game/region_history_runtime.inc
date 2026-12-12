@@ -26,11 +26,11 @@ bool history_inverse(Runtime& r,uintptr_t graph,uintptr_t region,const action::R
 #include "region_ownership_history.inc"
 
 action::Outcome region_history_perform(const action::Binding& binding,const action::Request& request,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
+    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!properties.ready){e="Region history native runtime unavailable";return action::Outcome::RejectedNoEffect;}
     if(GetCurrentThreadId()!=r->thread){e="Region history Mainthread differs";return action::Outcome::RejectedNoEffect;}
     if(request.snapshot_uuid!=net::current_snapshot_id()){e="Region history snapshot differs";return action::Outcome::RejectedNoEffect;}
-    if(!Config::instance().is_host){e="Region history authority/role differs";return action::Outcome::RejectedNoEffect;}
+    if(!ordered&&!Config::instance().is_host){e="Region history authority/role differs";return action::Outcome::RejectedNoEffect;}
     if(!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,e))return action::Outcome::RejectedNoEffect;
     if(region_history_operations.contains(request.action_uuid)){e="Region history already attempted; no replay";return action::Outcome::Unknown;}
     const auto found=properties.operations.find(request.target_action_uuid);

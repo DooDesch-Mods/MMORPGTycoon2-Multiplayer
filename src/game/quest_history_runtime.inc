@@ -48,9 +48,9 @@ bool remember(const a::Binding& binding,const a::Request& request,uintptr_t owne
 }
 void clear(){sources.clear();operations.clear();}
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e){
-    uint64_t revision=0;
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!state.ready||GetCurrentThreadId()!=state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||request.canonical_record_key!="quests:"+request.target_action_uuid||
+       (!ordered&&!Config::instance().is_host)||request.canonical_record_key!="quests:"+request.target_action_uuid||
        (request.action!=a::Action::UndoBuilding&&request.action!=a::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Quest history requires current bound pending Mainthread/authority";return a::Outcome::RejectedNoEffect;}

@@ -132,9 +132,9 @@ void tick(){
     if(id.empty()||!typed_action_runtime::submit_district_property(id,value.key,value.value,error)){reject(error);return;}++submissions;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;
+    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.action!=action::Action::EditDistrict||
-       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !property::valid(request.district_property)||!code(*runtime,error)||!contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="District property exact request/current Controller/role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District property original already attempted; no replay";return action::Outcome::Unknown;}

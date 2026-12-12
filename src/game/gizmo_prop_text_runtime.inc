@@ -24,11 +24,11 @@ bool gizmo_wire(const action::Request& request,const action::PropTextState& befo
     std::vector<uint8_t> bytes;return action::encode(*packet,bytes,error);
 }
 action::Outcome perform_gizmo(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);const auto controller=typed_action_runtime::controller_status();
+    auto* runtime=published.load(std::memory_order_acquire);const auto controller=typed_action_runtime::controller_status();const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||!installed||GetCurrentThreadId()!=runtime->thread||request.action!=action::Action::EditPropText||
        request.prop_text.gizmo_scene.empty()||!action::valid_prop_text(request.prop_text)||
        !controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){
         error="Gizmo Rename requires exact pending Prop text role/Mainthread/Controller";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Gizmo Rename already attempted; no replay";return action::Outcome::Unknown;}
     action::PropTextState before;before.gizmos.emplace();dungeon_gizmo_identity::Member member;

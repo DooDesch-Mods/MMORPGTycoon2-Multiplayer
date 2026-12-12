@@ -106,9 +106,9 @@ bool reconcile_history(Memory& memory,const a::Binding& binding,const a::Request
 json history_status(){json out=json::object();for(const auto& [id,op]:history_operations)out[id]={{"attempted",op.attempted},{"confirmed",op.confirmed},{"retired",op.retired},{"cause",op.cause}};return out;}
 }
 a::Outcome perform_history(const a::Binding& binding,const a::Request& request,std::string& error)try{
-    uint64_t revision=0;
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||request.canonical_record_key!="dungeon-tiles:"+request.target_action_uuid||
+       (!ordered&&!Config::instance().is_host)||request.canonical_record_key!="dungeon-tiles:"+request.target_action_uuid||
        (request.action!=a::Action::UndoBuilding&&request.action!=a::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Dungeon cell history requires exact pending Mainthread world and authority";return a::Outcome::RejectedNoEffect;}

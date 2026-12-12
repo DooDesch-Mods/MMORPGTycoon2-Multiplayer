@@ -146,13 +146,13 @@ void tick(){if(!captured)return;auto value=std::move(*captured);captured.reset()
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_boss_phase(id,value.intent,e)){reject(e);return;}++submitted;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||GetCurrentThreadId()!=r->thread||request.action!=action::Action::ReorderBossPhase||!action::valid_boss_phase(request.boss_phase)){
         e="Boss phase runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Boss phase action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){e="Boss phase exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){e="Boss phase exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!sample(*r,binding,request.snapshot_uuid,before,e))return action::Outcome::RejectedNoEffect;
     const auto& intent=request.boss_phase;
     if(size_t(intent.character_id)>=before.local.size()||before.value.bosses[size_t(intent.character_id)].deleted||

@@ -253,7 +253,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(action::tick_commands::authority::active()){
         if(!action::tick_commands::authority::matches(context,binding,request,e))return action::Outcome::RejectedNoEffect;
     }else if(controller.value("ordered",false)){e="Ordered Developer execution requires current consumed command scope";return action::Outcome::RejectedNoEffect;}
-    else if(context.role==action::Role::Client){e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
+    else if(!action::tick_commands::authority::active()&&context.role==action::Role::Client){e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
     job_census::Census before_jobs;
     Capture before;PoolState state;if(!read(*r,context,binding,before,state,e,&request,false,&before_jobs)||!full_code(*r,e))return action::Outcome::RejectedNoEffect;
     const bool hire=request.action==action::Action::HireDeveloper;

@@ -158,7 +158,8 @@ class NativeEngine final:public action::Engine,public families::buildings::Servi
         if(commits_.contains(request.action_uuid)){error="Research action already attempted; no replay";return action::Outcome::Unknown;}
         if(commits_.size()>=action::history_limit){error="Research retained action receipt limit reached";return action::Outcome::RejectedNoEffect;}
         action::Context context;if(!action::selected_session().current(context,error))return action::Outcome::RejectedNoEffect;
-        if(context.role==action::Role::Client){error="Research action role/authority differs";return action::Outcome::RejectedNoEffect;}
+        const bool ordered=action::tick_commands::authority::active();
+        if(!ordered&&context.role==action::Role::Client){error="Research action role/authority differs";return action::Outcome::RejectedNoEffect;}
         action::Evidence evidence;tutorial_replication::research::Row before;
         if(!read_ledger(evidence.before,error)||!tutorial_replication::read_research_row(context,binding,"bridges",before,error))return action::Outcome::RejectedNoEffect;
         evidence.research_before=before;

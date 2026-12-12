@@ -23,9 +23,9 @@ bool restored_keys(const Operation& source,const inverse::Graph& graph,
 }
 }
 action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;
+    auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||!history_source(binding,request,original,error)||!code(*runtime,error)||
+       (!ordered&&!Config::instance().is_host)||!history_source(binding,request,original,error)||!code(*runtime,error)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="District history current request/role/Controller unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){error="District history already attempted; no replay";return action::Outcome::Unknown;}

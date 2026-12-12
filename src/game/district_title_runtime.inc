@@ -88,13 +88,13 @@ void tick(){
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_district_title(id,value.key,value.intent,e)){reject(e);return;}++submitted;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::MoveDistrictTitle||!action::valid_district_title(request.district_title)){
         e="District title runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="District title already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host||request.snapshot_uuid!=net::current_snapshot_id()){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)||request.snapshot_uuid!=net::current_snapshot_id()){
         e="District title exact pending Controller/role/snapshot differs";return action::Outcome::RejectedNoEffect;}
     district_saved_identity::Current target;action::DistrictState before;action::Ledger money;witness::UndoWitness undo;
     if(!district_saved_identity_runtime::resolve(request.canonical_record_key,target,e)||

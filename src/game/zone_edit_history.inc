@@ -11,9 +11,9 @@ bool history_source(const a::Binding& binding,const a::Request& request,Operatio
 }
 }
 a::Outcome perform_history(const a::Binding& binding,const a::Request& request,std::string& error)try{
-    Operation* source=nullptr;uint64_t revision=0;
+    Operation* source=nullptr;uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!ready||capture_fault||GetCurrentThreadId()!=za::state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||!history_source(binding,request,source,error)||
+       (!ordered&&!Config::instance().is_host)||!history_source(binding,request,source,error)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Zone history current Controller/role/owner differs";return a::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){error="Zone history original already entered; replay forbidden";return a::Outcome::Unknown;}

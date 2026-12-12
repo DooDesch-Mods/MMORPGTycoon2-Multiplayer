@@ -11,6 +11,7 @@
 #include "developer_staff/action_native.h"
 #include "developer_staff/construction_native.h"
 #include "typed_action_runtime.h"
+#include "typed_action/tick_authority.h"
 #include "session_provider.h"
 #include "mt2mp/core/hash.h"
 #include "mt2mp/core/logger.h"
@@ -153,7 +154,8 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid||r.action!=request.action_uuid){
         fail(e,"BugButton action requires exact pending Controller/action birth scope");return action::Outcome::RejectedNoEffect;}
     action::Context context;staff::Capture before;State bugs;staff::PoolState pool;uintptr_t pointer=0;
-    if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid||context.role==action::Role::Client||
+    const bool ordered=action::tick_commands::authority::active();
+    if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid||(!ordered&&context.role==action::Role::Client)||
        !read_state(*o,context,binding,before,bugs,pool,e)||!intent_now(request.bug_fix,bugs,pointer,e)){
         if(e.empty())e="BugButton action actual session/role differs";return action::Outcome::RejectedNoEffect;}
     const Row old=*selected(bugs,request.bug_fix);

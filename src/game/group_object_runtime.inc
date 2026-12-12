@@ -59,9 +59,9 @@ bool authorize_remove_replay(const ui::Replay& replay,std::string& e){
         (actual==replay.binding||q::fail(e,"Group Destroy private replay full native binding changed"));
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
+    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||r->thread!=GetCurrentThreadId()||(request.action!=action::Action::MoveGroup&&request.action!=action::Action::RemoveGroup)||
-       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !action::valid_group_object(moving(request),request.group_object)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Group exact pending current action or role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){e="Group action already attempted; no replay";return action::Outcome::Unknown;}

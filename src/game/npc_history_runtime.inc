@@ -170,9 +170,9 @@ bool remember(const action::Binding& binding,const action::Request& request,std:
     source.registered=true;sources.emplace(request.action_uuid,std::move(source));error.clear();return true;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error)try{
-    uint64_t revision=0;
+    uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!state.ready||GetCurrentThreadId()!=state.thread||!action::npc_history(request)||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
+       (!ordered&&!Config::instance().is_host)||!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="NPC history requires its exact pending current Mainthread/authority";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="NPC history already attempted; no replay";return action::Outcome::Unknown;}
     const auto found=sources.find(request.target_action_uuid);

@@ -61,8 +61,8 @@ bool history_graph(Runtime& r,const Operation& source,uintptr_t graph,bool move_
 }
 }
 action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
-    auto* r=published.load(std::memory_order_acquire);Operation* source=nullptr;uint64_t revision=0;
-    if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
+    auto* r=published.load(std::memory_order_acquire);Operation* source=nullptr;uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
+    if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !history_source(binding,request,source,e)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){
         if(e.empty())e="Group history requires its exact pending action and current role";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)||history_quarantined.contains(request.action_uuid)){e="Group history already attempted; no replay";return action::Outcome::Unknown;}

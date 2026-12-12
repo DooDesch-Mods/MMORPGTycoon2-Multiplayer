@@ -6,8 +6,8 @@ bool targets(const action::Binding& binding,const action::Request& request,std::
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     if(history_request(request))return perform_history(binding,request,e);
-    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
-    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditModularBuilding||!action::valid_modular(request.modular)||request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){if(e.empty())e="Modular exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
+    auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
+    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditModularBuilding||!action::valid_modular(request.modular)||request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){if(e.empty())e="Modular exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){e="Modular original transaction already attempted; no replay";return action::Outcome::Unknown;}
     Sample before;if(!module_sample(*r,binding,request.modular.region,{},before,e,request.modular.target))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
