@@ -90,6 +90,8 @@ public:
     bool in_lobby() const { return state_ != State::Idle && state_ != State::Admitting && backend_.in_lobby(); }
     // Published lobby_state value of the current state.
     std::string published_state() const;
+    // The Host's last acknowledged publication for this lobby: whether new players may join.
+    bool published_joinable(uint64_t lobby_id) const { return published_.lobby == lobby_id && published_.joinable; }
     bool can(Action action) const;
 
     // Only from Idle. The result arrives through update(); a false return leaves the lobby Idle.

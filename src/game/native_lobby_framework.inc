@@ -8,21 +8,39 @@ void* ui_owner=nullptr;int ui_mode=-1;
 void* panel=nullptr;void* browser_panel=nullptr;
 bool list_pending=false,list_callback_completed=false,list_callback_ok=false,publication_failed=false;std::string publication_error;size_t list_page=0;uint64_t list_generation=0,selected_lobby=0;
 std::vector<std::string> saved_worlds;
-std::vector<net::LobbyInfo> discovered;std::string list_status="Public lobbies",published_state;
+std::vector<net::LobbyInfo> discovered;std::string list_status="Public lobbies";
 using Command=void(*)(void*,const void*);
 Command original_command=nullptr,original_ingame_command=nullptr;
 bool release_fixture_active=false;void* release_fixture_mode=nullptr;uint64_t release_fixture_callbacks=0;std::string release_fixture_error;
 std::string ui_status="Multiplayer",cause,last_ui_status,selected_world,selected_file;
 bool framework_ordered_selected=false;std::string framework_ordered_heading;
-OrderedPublication ordered_publication;
 bool local_admitted=false;
 std::string chat_error,last_chat_transcript,last_chat_status;uint64_t chat_last_sequence=0;bool chat_draft_clear_failed=false;
 bool current_host_world=false;
 std::string current_host_world_error;
 bool choosing=false,pending=false,load_attempted=false,append_attempted=false;
 bool host_world_pick_requested=false;
-uint64_t pending_steam_invite=0;
 bool steam_invite_handler_bound=false;
+// The admission the lobby model is running for the Steam lobby; its result is applied once from sync_steam_lobby().
+bool admission_running=false,admission_host=false,admission_public=false;uint64_t admission_generation=0;
+void lobby_log(net::lobby::LogLevel level,const std::string& text){
+    if(level==net::lobby::LogLevel::Error)LOG_ERROR("{}",text);
+    else if(level==net::lobby::LogLevel::Warn)LOG_WARN("{}",text);
+    else LOG_INFO("{}",text);
+}
+// The lobby model, the invite and the Steam admission run only on the Steam transport; the loopback relay keeps admit_local.
+bool steam_lobby(){return !Config::instance().local_test;}
+net::launch_invite::Invite steam_invite{lobby_log};
+net::SteamLobbyBackend steam_backend;
+// Built on first use: the local build identity is set when the plugin loads, after static initialization.
+net::lobby::Lobby* lobby_model(){
+    static std::unique_ptr<net::lobby::Lobby> model;
+    if(model)return model.get();
+    const auto& build=net::session_wire::local_build();
+    if(!net::session_binding::complete(build))return nullptr;
+    model=std::make_unique<net::lobby::Lobby>(steam_backend,build,lobby_log);
+    return model.get();
+}
 bool playing_close_attempted=false;
 std::string failure_notice_attempted,failure_notice_error;
 std::string departed_host_attempt, departed_host_error;
@@ -237,8 +255,12 @@ bool tick(std::string& error) {
     if(thread!=GetCurrentThreadId()){error="native lobby tick outside bound game thread";return false;}
     auto& mm=net::SteamMatchmaking::instance();
     if(!Config::instance().local_test&&!steam_invite_handler_bound){
-        mm.set_invite_handler([](uint64_t lobby_id){pending_steam_invite=lobby_id;});
+        mm.set_invite_handler([](uint64_t lobby_id){steam_invite.offer(lobby_id,net::launch_invite::Source::Callback,std::chrono::steady_clock::now());});
         steam_invite_handler_bound=true;
+        // Steam starts a closed game with "+connect_lobby <lobby ID>" for an accepted invite.
+        uint64_t launch_lobby=0;bool launch_found=false;std::string launch_error;
+        if(!net::launch_invite::parse(GetCommandLineW(),launch_lobby,launch_found,launch_error))LOG_ERROR("[LaunchInvite] Launch argument ignored: {}",launch_error);
+        else if(launch_found)steam_invite.offer(launch_lobby,net::launch_invite::Source::CommandLine,std::chrono::steady_clock::now());
     }
     mm.poll();
     if(!Config::instance().local_test&&mm.in_lobby()&&!owner){owner=mm.host_steam_id();Config::instance().is_host=owner!=0&&owner==net::SteamNetworking::instance().local_steam_id();}
@@ -249,7 +271,7 @@ bool tick(std::string& error) {
         (preparation.value("playing",false)&&!net::session_wire::connected()), owner);
     const auto left=preparation.value("leave_confirmed",uint64_t{});
     if(left!=last_leave_confirmed){framework_host_visibility.clear();framework_creating_world=false;framework_new_world_requested=false;}
-    if(left!=last_leave_confirmed){net::chat::Runtime::instance().set_lobby_admitted(false);last_leave_confirmed=left;playing_close_attempted=false;failure_notice_attempted.clear();failure_notice_error.clear();departed_host_attempt.clear();departed_host_error.clear();local_admitted=false;host_world_pick_requested=false;owner=0;selected_world.clear();selected_file.clear();current_host_world=false;current_host_world_error.clear();load_attempted=false;selected_lobby=0;publication_failed=false;publication_error.clear();published_state.clear();ordered_publication={};cause.clear();ui_status="Session ended";}
+    if(left!=last_leave_confirmed){net::chat::Runtime::instance().set_lobby_admitted(false);last_leave_confirmed=left;playing_close_attempted=false;failure_notice_attempted.clear();failure_notice_error.clear();departed_host_attempt.clear();departed_host_error.clear();local_admitted=false;host_world_pick_requested=false;owner=0;selected_world.clear();selected_file.clear();current_host_world=false;current_host_world_error.clear();load_attempted=false;selected_lobby=0;publication_failed=false;publication_error.clear();if(steam_lobby())if(auto* model=lobby_model())model->left();admission_running=false;cause.clear();ui_status="Session ended";}
     if(preparation.value("state",0)!=0)ui_status=preparation.value("label",std::string("Session unavailable"));
     if(!retire_departed_host(preparation,error))return false;
     native::WorldStatus world;
@@ -261,12 +283,17 @@ bool tick(std::string& error) {
     const bool title_active=world.active_mode_index==2&&!world.title_transition_pending;
     const bool ingame_active=world.active_mode_index==3&&native::in_game();
     if(!adopt_local_shared_world(ingame_active,preparation,shared,error))return false;
-    if(!title_active&&!ingame_active){ui_owner=nullptr;ui_mode=-1;framework_ready=false;framework_observed_open=false;framework_visibility_known=false;error.clear();return process_panel_toggle(false,error);}
+    if(!title_active&&!ingame_active){
+        ui_owner=nullptr;ui_mode=-1;framework_ready=false;framework_observed_open=false;framework_visibility_known=false;error.clear();
+        // A cold start keeps its invite while the game loads; this only expires one that waited too long.
+        if(steam_lobby())process_steam_invite(false,false);
+        return process_panel_toggle(false,error);
+    }
     void* game=nullptr;void* mode=nullptr;void* active=nullptr;
     const size_t mode_offset=title_active?0x350:0x358;
     if(!read(reinterpret_cast<void*>(image),0x13eb8f0,game)||!read(game,mode_offset,mode)||!read(game,0x28,active)||mode!=active){error="native UI owner differs from actual active mode";return false;}
     if(ui_owner!=mode||ui_mode!=world.active_mode_index){ui_owner=mode;ui_mode=world.active_mode_index;framework_ready=false;framework_observed_open=false;framework_visibility_known=false;last_ui_status.clear();last_chat_transcript.clear();last_chat_status.clear();}
-    process_steam_invite(title_active);
+    if(steam_lobby())process_steam_invite(title_active,ingame_active);
     if(title_active)title=mode;
     if(!framework_assets_attempted){
         framework_assets_attempted=true;
@@ -279,10 +306,9 @@ bool tick(std::string& error) {
     if(!process_host_world_picker_request(title_active,error))return false;
     if(!process_save_cache_refresh(error))return false;
     if(!close_playing_panel_once(ingame_active,preparation,error)||!show_failed_panel_once(preparation,error)||!process_panel_toggle(true,error)||!render_chat(error))return false;
-    if(!Config::instance().local_test&&!publication_failed&&mm.in_lobby()&&mm.is_host()){
-        const std::string state=lobby_presentation::lobby_state(preparation.value("leaving",false),
-            preparation.value("playing",false),load_attempted,preparation.value("state",0));
-        if(state!=published_state){std::string detail;if(!mm.publish_lobby_data("lobby_state",state,detail)||!mm.set_lobby_joinable(state=="open",detail))metadata_failure(detail);else published_state=state;}
+    if(steam_lobby()){
+        update_steam_lobby(lobby_presentation::lobby_progress(preparation.value("playing",false),load_attempted,preparation.value("state",0),
+            current_host_world||!selected_file.empty()),preparation.value("leaving",false));
     }
     auto list_caption=list_status;
     if(choosing&&!list_pending&&cause.empty()&&!Config::instance().local_test&&!framework_host_visibility.empty())
@@ -294,7 +320,7 @@ bool tick(std::string& error) {
         }else if(index<discovered.size()){const auto& row=discovered[index];
             const std::string state=row.state=="open"?"Open":row.state=="preparing"?"Preparing":row.state=="playing"?"Playing":row.state=="leaving"?"Leaving":"Unavailable";
             value=row.host_name+"\n"+(row.save_name=="Welt wird ausgewählt"?std::string("Choosing a world"):row.save_name)+" - "+(row.state=="unavailable"?state:std::to_string(row.player_count)+"/"+std::to_string(row.max_players)+" players - "+state);
-            disabled=pending||admitted()||list_pending||!joinable_lobby_state(row.state)||row.player_count<1||row.max_players<=row.player_count;
+            disabled=pending||admitted()||list_pending||!net::lobby::row_joinable(row.state,row.player_count,row.max_players);
         }
         const bool present=index<(choosing?saved_worlds.size():discovered.size());
         const auto n=std::to_string(slot);
@@ -322,7 +348,7 @@ bool tick(std::string& error) {
     update_avatars();
     if(!disable("host_public",!title_active||pending||admitted())||!disable("search",!title_active||pending||admitted()||list_pending)||!disable("host",!title_active||pending||admitted())||!disable("join",!title_active||pending||admitted())||!disable("pick",!title_active||!lobby_host()||pending||load_attempted)||
        !disable("new_world",!title_active||!lobby_host()||pending||load_attempted||framework_creating_world||framework_new_world_requested)||
-       !disable("leave",pending||preparation.value("leaving",false))||
+       !disable("leave",preparation.value("leaving",false))||
        !disable("start",publication_failed||!lobby_host()||(!current_host_world&&selected_file.empty())||pending||load_attempted||preparation.value("start_requested",false)||!preparation.value("error",std::string{}).empty())){error=cause;return false;}
     if(!render_context(title_active,ingame_active,preparation,shared,error))return false;
     return framework_process_action(error);
@@ -346,6 +372,8 @@ bool observe(nlohmann::json& result,std::string& error,bool refresh) {
         {"native_panes",nlohmann::json::array()},{"route_receipts",nlohmann::json::array()}};
     for(const auto& row:discovered)result["lobbies"].push_back({{"lobby_id",row.lobby_id},{"host",row.host_name},{"world",row.save_name},{"players",row.player_count},{"slots",row.max_players},{"state",row.state}});
     for(const auto& [token,receipt]:route_receipts)result["route_receipts"].push_back(receipt);
+    if(steam_lobby())if(auto* model=lobby_model())result["lobby_model"]={{"state",net::lobby::state_name(model->state())},{"cause",net::lobby::cause_name(model->cause())},{"detail",model->detail()}};
+    result["launch_invite_pending"]=steam_invite.pending();
     result["ui_mode"]=ui_mode;result["ui_owner_current"]=ui_owner!=nullptr;
     result["snapshot"]=net::snapshot_progress();result["controller"]=typed_action_runtime::status();
     result["panel_toggle"]=panel_toggle_status();
