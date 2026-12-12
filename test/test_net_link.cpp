@@ -50,8 +50,13 @@ void streams(){
     require(receiver.accept(7,4,bytes({7}),at(5),ready)==ReceiveStream::Result::Waiting&&receiver.accept(7,4,bytes({7}),at(6),ready)==ReceiveStream::Result::Duplicate,
         "frame already waiting dropped");
     require(!receiver.gap_expired(at(5+10000))&&receiver.gap_expired(at(5+10001)),"gap expires 10 s after it opened");
-    require(receiver.accept(5,4,bytes({5}),at(20000),ready)==ReceiveStream::Result::Delivered&&receiver.waiting()==1&&!receiver.gap_expired(at(25000)),"partial catch-up restarts the gap clock");
+    require(receiver.accept(5,4,bytes({5}),at(20000),ready)==ReceiveStream::Result::Delivered&&receiver.waiting()==1&&receiver.gap_expired(at(20000)),
+        "in-order traffic does not restart the clock of an open hole");
     require(receiver.accept(6,4,bytes({6}),at(20001),ready)==ReceiveStream::Result::Delivered&&receiver.waiting()==0&&!receiver.gap_expired(at(90000)),"closed gap never expires");
+    ReceiveStream stepwise;std::vector<Message> steps;
+    stepwise.accept(3,4,bytes({3}),at(0),steps);stepwise.accept(6,4,bytes({6}),at(1000),steps);
+    require(stepwise.accept(1,4,bytes({1}),at(2000),steps)==ReceiveStream::Result::Delivered&&stepwise.accept(2,4,bytes({2}),at(12000),steps)==ReceiveStream::Result::Delivered&&
+        steps.size()==3&&stepwise.waiting()==1&&!stepwise.gap_expired(at(22000))&&stepwise.gap_expired(at(22001)),"a closed hole restarts the clock for the next one");
     ReceiveStream flooded;std::vector<Message> sink;
     for(uint64_t sequence=2;sequence<2+ReceiveStream::max_waiting;++sequence)
         require(flooded.accept(sequence,4,bytes({1}),at(0),sink)==ReceiveStream::Result::Waiting,"waiting buffer takes its limit");

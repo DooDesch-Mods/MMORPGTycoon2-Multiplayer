@@ -87,11 +87,15 @@ public:
             return Result::Waiting;
         }
         ready.push_back(Message{channel,std::move(payload)});++expected_;
+        const auto before=waiting_.size();
         for(auto found=waiting_.find(expected_);found!=waiting_.end();found=waiting_.find(expected_)){
             waiting_bytes_-=found->second.payload.size();
             ready.push_back(std::move(found->second));waiting_.erase(found);++expected_;
         }
-        gap_since_=waiting_.empty()?Clock::time_point{}:now;
+        // The clock keeps running while the hole in front of the waiting frames stays open; it restarts only
+        // when a hole closed and a later one remains.
+        if(waiting_.empty())gap_since_={};
+        else if(waiting_.size()<before)gap_since_=now;
         return Result::Delivered;
     }
     // True when a frame has been missing for longer than gap_timeout while later ones wait.
