@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.0-beta.34
+
+### Fixed
+
+- Co-op sessions no longer end at an autosave. Until now the session failed at the first or second autosave, after about 12 or 25 minutes of play.
+- The other player's cursor marker shows again. It was missing in 0.1.0-beta.33.
+- Random game events draw in the same order on every player's game, and most building tool previews no longer use up object IDs that both games share. This needs Framework Runtime 0.6.4.
+
+### Changed
+
+- After every shared game step both games compare a fingerprint of the world. If the worlds drift apart, the session ends at that step and the message names the part of the world that differs.
+- Leave game works in every state: while the shared world is still loading and after a failed start.
+- When a player joins, both games compare their Multiplayer, Framework and game builds. A different build is refused before any world is shared, and the message names the side that differs.
+- A lost connection is noticed within 20 seconds, also during a long save or world load. A silent host ends the client's session; a silent client leaves the host's session.
+- When a session fails, every player sees a short message that says what happened and how to report it. The technical cause is in the log.
+- Players and the test setup run the same Multiplayer DLL. The test tools stay off in a normal game.
+- Requires MT2 Mod Framework Runtime 0.6.4. Update the Runtime before this release; older Runtimes do not load it.
+
+### Known issues
+
+- When the two games give out different object IDs, the log reports it, but the session goes on.
+- Applying an ability change in the Character Type Editor and equipping a weapon on a player character were not tested in co-op for this release.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 34 and MT2 Mod Framework Runtime 0.6.4 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was checked with two local game instances on one PC: loading a saved world together and picking every building, network, path, scenery and NPC tool, with the world fingerprint compared after each step. Separate-account online play was not retested for this release.
+
 ## 0.1.0-beta.33
 
 ### Fixed
