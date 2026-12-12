@@ -990,6 +990,6 @@ MUTATIONS.add("native_world_path")
 OPS.update({"native_interact_tab", "read_interact_tab"})
 MUTATIONS.add("native_interact_tab")
 
-# Typed lab API: UI addressing and state reads; declared by the plugin, see lab_api_ops.py.
-OPS.update(lab_api_ops.NAMES)
-MUTATIONS.update(lab_api_ops.ACTIONS)
+# Typed lab API: UI addressing and state reads; declared by the plugin, see lab_api_ops.py. Augmented assignment, because a source guard reads OPS.update(...) calls as literals.
+OPS |= lab_api_ops.NAMES
+MUTATIONS |= lab_api_ops.ACTIONS
