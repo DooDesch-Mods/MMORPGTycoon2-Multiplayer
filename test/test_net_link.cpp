@@ -8,7 +8,8 @@ void require(bool value,const char* cause){++checks;if(!value)throw std::runtime
 using Clock=ReceiveStream::Clock;
 std::vector<uint8_t> bytes(std::initializer_list<uint8_t> values){return std::vector<uint8_t>(values);}
 std::vector<uint8_t> frame(uint64_t sequence,uint8_t channel,const std::vector<uint8_t>& payload,uint64_t lobby=7,uint64_t session=9){
-    FrameHeader header;header.lobby=lobby;header.session=session;header.sequence=sequence;header.channel=channel;header.length=uint32_t(payload.size());
+    FrameHeader header;header.lobby=lobby;header.session=session;header.instance=11;header.target=13;header.sequence=sequence;header.channel=channel;
+    header.length=uint32_t(payload.size());
     return encode_frame(header,payload.data());
 }
 void frames(){
@@ -16,7 +17,8 @@ void frames(){
     require(data.size()==frame_header_size+3,"frame size is header plus payload");
     FrameHeader header;const uint8_t* payload=nullptr;
     require(decode_frame(data.data(),data.size(),data.size(),header,payload)==Decode::Ok,"valid frame decodes");
-    require(header.lobby==7&&header.session==9&&header.sequence==5&&header.channel==9&&header.length==3,"header fields survive");
+    require(header.lobby==7&&header.session==9&&header.instance==11&&header.target==13&&header.sequence==5&&header.channel==9&&header.length==3,
+        "header fields survive");
     require(payload==data.data()+frame_header_size&&payload[2]==3,"payload follows the header");
     const auto empty=frame(1,0,{});
     require(decode_frame(empty.data(),empty.size(),empty.size(),header,payload)==Decode::Ok&&header.length==0,"empty payload decodes");
@@ -27,7 +29,7 @@ void frames(){
     require(decode_frame(wrong.data(),wrong.size(),wrong.size(),header,payload)==Decode::BadMagic,"wrong magic refused");
     wrong=data;wrong[4]^=1;
     require(decode_frame(wrong.data(),wrong.size(),wrong.size(),header,payload)==Decode::BadRevision,"wrong revision refused");
-    wrong=data;const uint32_t huge=max_frame_payload+1;std::memcpy(wrong.data()+36,&huge,4);
+    wrong=data;const uint32_t huge=max_frame_payload+1;std::memcpy(wrong.data()+52,&huge,4);
     require(decode_frame(wrong.data(),wrong.size(),wrong.size(),header,payload)==Decode::BadLength,"oversize declared length refused");
 }
 void streams(){

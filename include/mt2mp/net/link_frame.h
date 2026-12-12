@@ -15,12 +15,15 @@ inline constexpr uint32_t max_frame_payload=65536;
 inline constexpr uint8_t control_channel=0;
 inline constexpr uint8_t first_application_channel=4,last_application_channel=31;
 
+// `instance` names the sending process and `target` the receiving process the sender believes it talks to
+// (0 while it does not know it yet). A receiver drops a frame addressed to another process instance, and
+// a changed sender instance shows that the peer's process restarted.
 struct FrameHeader {
-    uint64_t lobby=0,session=0,sequence=0;
+    uint64_t lobby=0,session=0,instance=0,target=0,sequence=0;
     uint8_t channel=0;
     uint32_t length=0;
 };
-inline constexpr size_t frame_header_size=4+4+8+8+8+1+3+4;
+inline constexpr size_t frame_header_size=4+4+8+8+8+8+8+1+3+4;
 
 inline void put(std::vector<uint8_t>& out,const void* value,size_t size){
     const auto* bytes=static_cast<const uint8_t*>(value);out.insert(out.end(),bytes,bytes+size);
@@ -29,7 +32,7 @@ inline void put(std::vector<uint8_t>& out,const void* value,size_t size){
 inline std::vector<uint8_t> encode_frame(const FrameHeader& header,const uint8_t* payload){
     std::vector<uint8_t> out;out.reserve(frame_header_size+header.length);
     put(out,"MT2L",4);put(out,&frame_revision,4);put(out,&header.lobby,8);put(out,&header.session,8);
-    put(out,&header.sequence,8);put(out,&header.channel,1);const uint8_t pad[3]{};put(out,pad,3);put(out,&header.length,4);
+    put(out,&header.instance,8);put(out,&header.target,8);put(out,&header.sequence,8);put(out,&header.channel,1);const uint8_t pad[3]{};put(out,pad,3);put(out,&header.length,4);
     if(header.length)put(out,payload,header.length);
     return out;
 }
@@ -42,8 +45,9 @@ inline Decode decode_frame(const uint8_t* data,size_t available,size_t size,Fram
     uint32_t revision=0;std::memcpy(&revision,data+4,4);
     if(revision!=frame_revision)return Decode::BadRevision;
     FrameHeader value;
-    std::memcpy(&value.lobby,data+8,8);std::memcpy(&value.session,data+16,8);std::memcpy(&value.sequence,data+24,8);
-    value.channel=data[32];std::memcpy(&value.length,data+36,4);
+    std::memcpy(&value.lobby,data+8,8);std::memcpy(&value.session,data+16,8);std::memcpy(&value.instance,data+24,8);
+    std::memcpy(&value.target,data+32,8);std::memcpy(&value.sequence,data+40,8);
+    value.channel=data[48];std::memcpy(&value.length,data+52,4);
     if(value.length>max_frame_payload||size!=frame_header_size+value.length||available!=size)return Decode::BadLength;
     header=value;payload=data+frame_header_size;return Decode::Ok;
 }
