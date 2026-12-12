@@ -12,9 +12,11 @@
 #include "typed_action_runtime.h"
 #include "typed_action/action_session.h"
 #include "dungeon_scene_runtime.h"
+#include "notice.h"
 #include <mt2fw/plugin.h>
 #include <Windows.h>
 #include <memory>
+#include <vector>
 
 namespace mt2mp::game::coop_cursor::production {
 namespace {
@@ -27,6 +29,8 @@ uint64_t framework_epoch=0,last_context_read=0;
 Context cached_context;
 std::string last_error;
 std::string cached_context_error;
+NoticeSchedule notice_schedule;
+constexpr const char* notice_id="coop-notice";
 uint64_t repeated_errors=0;
 bool text_is(const json& value,const char* field,const std::string& expected){
     return value.is_object()&&value.contains(field)&&value.at(field).is_string()&&value.at(field).get<std::string>()==expected;
@@ -35,23 +39,37 @@ bool text_is(const json& value,const char* field,const std::string& expected){
 bool request(const char* operation,const json& args,json& result,std::string& error){
     if(!host||GetCurrentThreadId()!=thread){error="cursor Framework Host/thread unavailable";return false;}
     try{
-        std::array<char,16384> output{};
+        // The Framework executes a request only when the output buffer holds its full 4 MiB
+        // response capacity; a smaller buffer gets the required size back and nothing runs.
+        thread_local std::vector<char> output(4*1024*1024);
         const auto encoded=args.dump();
         const auto count=host->request(host->context,operation,encoded.c_str(),output.data(),output.size());
-        if(!count||count>output.size()||output[count-1]){error="cursor Framework response invalid; request not replayed";return false;}
+        if(count>output.size()){error="cursor Framework needs a "+std::to_string(count)+" byte response buffer; request not executed";return false;}
+        if(!count||output[count-1]){error="cursor Framework response invalid; request not replayed";return false;}
         const auto response=json::parse(output.data(),output.data()+count-1);
         if(!response.at("ok").get<bool>()){error=response.at("error").get<std::string>();return false;}
         result=response.at("result");error.clear();return true;
     }catch(const std::exception& cause){error=std::string("cursor Framework response: ")+cause.what();return false;}
 }
-bool hide(uint64_t peer,std::string& error){
+bool hide_marker(const std::string& id,std::string& error){
     json result;
-    const auto id="peer-"+std::to_string(peer);
     if(!request("ui.world_marker",{{"action","hide"},{"id",id}},result,error))return false;
     if(!text_is(result,"id",id)||!text_is(result,"status","hidden")){
         error="cursor Framework hide acknowledgement differs";return false;
     }
     return true;
+}
+bool hide(uint64_t peer,std::string& error){return hide_marker("peer-"+std::to_string(peer),error);}
+// Reads the Framework world epoch that world markers must carry; 0 while no world is loaded.
+bool world_epoch(uint64_t& out,std::string& error){
+    out=0;json world;
+    if(!request("world.status",json::object(),world,error))return false;
+    try{
+        if(!world.at("loaded").get<bool>()){error.clear();return true;}
+        const auto& epoch=world.at("epoch");
+        if(!epoch.is_number_unsigned()||!epoch.get<uint64_t>()){error="cursor Framework world epoch invalid";return false;}
+        out=epoch.get<uint64_t>();error.clear();return true;
+    }catch(const std::exception& cause){error=std::string("cursor Framework world status: ")+cause.what();return false;}
 }
 bool refresh_context(Context& out,std::string& error){
     out={};
@@ -63,16 +81,8 @@ bool refresh_context(Context& out,std::string& error){
        actual.peer_mask!=net::session_wire::peer_mask()){
         error="cursor Controller and transport session differ";return false;
     }
-    json world;
-    if(!request("world.status",json::object(),world,error))return false;
-    try{
-        if(!world.at("loaded").get<bool>()){
-            framework_epoch=0;error.clear();return true;
-        }
-        const auto& epoch=world.at("epoch");
-        if(!epoch.is_number_unsigned()||!epoch.get<uint64_t>()){error="cursor Framework world epoch invalid";return false;}
-        framework_epoch=epoch.get<uint64_t>();
-    }catch(const std::exception& cause){error=std::string("cursor Framework world status: ")+cause.what();return false;}
+    if(!world_epoch(framework_epoch,error))return false;
+    if(!framework_epoch)return true;
     std::string scene;
     if(!dungeon_scene_runtime::cursor_scene(scene,error))return false;
     out={actual.session,actual.local_peer,actual.peer_mask,actual.snapshot_uuid,std::move(scene)};
@@ -165,6 +175,12 @@ bool bind(const MT2FW_Host* provider,std::string& error){
 void tick(){
     if(!active||!runtime)return;
     if(GetCurrentThreadId()!=thread){report("cursor tick outside bound game thread");return;}
+    if(notice_schedule.hide_due(GetTickCount64())){
+        std::string cause;
+        if(hide_marker(notice_id,cause))LOG_INFO("[Notice] Co-op notice hidden");
+        else LOG_WARN("[Notice] Co-op notice hide failed; marker left to world change: {}",cause);
+        notice_schedule.hidden();
+    }
     const bool okay=runtime->tick(GetTickCount64());
     report(okay?std::string{}:runtime->status().cause);
 }
@@ -176,6 +192,25 @@ bool retire(std::string& error){
     if(!request("ui.world_marker",{{"action","clear"}},result,error)){report(error);return false;}
     if(!text_is(result,"status","retired")){error="cursor Framework clear acknowledgement differs";report(error);return false;}
     runtime.reset();active=false;host=nullptr;cached_context={};framework_epoch=0;last_context_read=0;error.clear();return true;
+}
+void notice(std::string_view text){
+    if(!active||!host){LOG_WARN("[Notice] Co-op notice skipped: cursor Framework owner not bound text=\"{}\"",text);return;}
+    if(GetCurrentThreadId()!=thread){LOG_WARN("[Notice] Co-op notice skipped: outside bound game thread");return;}
+    uint64_t notice_epoch=0;std::string error;
+    if(!world_epoch(notice_epoch,error)){LOG_WARN("[Notice] Co-op notice skipped: {}",error);return;}
+    if(!notice_epoch){LOG_INFO("[Notice] Co-op notice skipped: no Framework world loaded");return;}
+    Sample sample;
+    if(!read_sample(sample,error)){LOG_WARN("[Notice] Co-op notice skipped: cursor read failed: {}",error);return;}
+    if(!sample.position){LOG_INFO("[Notice] Co-op notice skipped: cursor has no world point");return;}
+    json result;
+    const auto epoch=std::to_string(notice_epoch);
+    if(!request("ui.world_marker",{{"action","set"},{"id",notice_id},{"epoch",epoch},{"world",*sample.position},
+        {"name",std::string(text)},{"color",std::array<float,4>{1,0.85f,0.3f,1}}},result,error)){
+        LOG_WARN("[Notice] Co-op notice marker refused: {}",error);return;
+    }
+    if(!text_is(result,"status","accepted")){LOG_WARN("[Notice] Co-op notice marker acknowledgement differs");return;}
+    notice_schedule.shown(GetTickCount64());
+    LOG_INFO("[Notice] Co-op notice shown text=\"{}\" world=({:.1f},{:.1f},{:.1f})",text,(*sample.position)[0],(*sample.position)[1],(*sample.position)[2]);
 }
 json status(){
     if(!runtime)return {{"active",false},{"cause",last_error}};

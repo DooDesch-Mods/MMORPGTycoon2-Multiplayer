@@ -60,6 +60,22 @@ bool read_price_graph(Runtime& r,const a::Context& context,const a::Binding& bin
     auto hash=[](const std::string& text){return mt2mp::sha256(std::vector<unsigned char>(text.begin(),text.end()));};a::ManagementPriceWitness witness;
     if(!price_graph::price_witness(read,hash,r.image,graph,witness,error))return false;
     if(witness.random!=initial_random||witness.random_extra!=initial_extra)return fail(error,"Service price RNG changed during graph census");
+#ifdef MT2MP_DIAGNOSTICS
+    // Diagnostic builds log short hashes of every witness part, so two peers' price evidence can be compared field by field.
+    {std::string canonical,why;
+        if(price_graph::projection(graph,canonical,why)){
+            const auto parts=nlohmann::json::parse(canonical);std::string detail;
+            for(size_t i=1;i<parts.size();++i)detail+=" p"+std::to_string(i)+"="+hash(parts[i].dump()).substr(0,12);
+            if(parts.size()==8)for(const auto& source:parts[7]){
+                detail+=" src="+source[0].get<std::string>().substr(source[0].get<std::string>().size()>12?source[0].get<std::string>().size()-12:0);
+                for(size_t j=1;j<source.size();++j)detail+=" s"+std::to_string(j)+"="+hash(source[j].dump()).substr(0,12);
+                auto rows=source[3];nlohmann::json counts=nlohmann::json::array();
+                for(auto& row:rows)if(row.is_array()&&row.size()==10){counts.push_back(row[9]);row.erase(9);}
+                detail+=" rows_wo_counts="+hash(rows.dump()).substr(0,12)+" counts="+counts.dump()+" rows="+rows.dump();
+            }
+            LOG_INFO("[ServicePrice] witness graph={} random={},{},{},{} extra={}{}",witness.graph_sha256,witness.random[0],witness.random[1],witness.random[2],witness.random[3],witness.random_extra,detail);
+        }else LOG_WARN("[ServicePrice] witness diagnostic projection failed: {}",why);}
+#endif
     local.price_manager=manager;local.price_graph=std::move(graph);services.price=std::move(witness);return true;
     }catch(const std::exception& ex){error=std::string("Service price graph read exception: ")+ex.what();return false;}
     catch(...){return fail(error,"Service price graph read nonstandard exception");}

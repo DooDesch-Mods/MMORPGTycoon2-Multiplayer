@@ -1,0 +1,19 @@
+{
+  "name": "terrain-paint",
+  "description": "Lab: the host focuses a Region, picks Terrain tab slot 1 (Field brush) and paints one stroke; the stroke must be confirmed on every peer. Starts from a freshly loaded world at the starting camera.",
+  "steps": [
+    {"block": "click", "peer": "host", "x": 41, "y": 633, "note": "Interact tab"},
+    {"block": "click", "peer": "host", "x": 37, "y": 682, "note": "select tool"},
+    {"block": "click", "peer": "host", "x": 660, "y": 340, "note": "a region"},
+    {"block": "click", "peer": "host", "x": 963, "y": 577, "settle": 3, "note": "Focus in the region Info window"},
+    {"block": "click", "peer": "host", "x": 1248, "y": 93, "note": "close the Info window"},
+    {"block": "click", "peer": "host", "x": 110, "y": 633, "note": "Terrain tab"},
+    {"block": "click", "peer": "host", "x": 37, "y": 682, "note": "Field brush"},
+    {"block": "drag", "peer": "host", "x": 690, "y": 300, "x2": 790, "y2": 340, "settle": 3},
+    {"block": "key", "peer": "host", "scancode": 41},
+    {"block": "actions_confirmed", "count": 1},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/AppData/Local/Temp/claude/s/645095428300/scratchpad/ter_host.png"},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/AppData/Local/Temp/claude/s/645095428300/scratchpad/ter_client.png"}
+  ]
+}

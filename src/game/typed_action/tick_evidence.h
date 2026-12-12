@@ -1,6 +1,10 @@
 #pragma once
 #include "tick_execution.h"
 #include "mt2mp/core/hash.h"
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <process.h>
 
 namespace mt2mp::action_session::tick_commands {
 inline bool canonical_evidence(const Context& context,const Assigned& command,const ExecutionReceipt& receipt,std::string& digest,std::string& error){
@@ -42,6 +46,18 @@ inline bool canonical_evidence(const Context& context,const Assigned& command,co
         if(!action_session::encode(*message,bytes,error))return false;
     }
     try{digest=mt2mp::sha256(bytes);}catch(const std::exception& cause){error=cause.what();return false;}
+    {   // Lab evidence dump
+        const char* temp=std::getenv("TEMP");std::error_code ec;
+        std::filesystem::path dir=std::filesystem::path(temp?temp:".")/"mt2mp_evidence";std::filesystem::create_directories(dir,ec);
+        const auto stem=std::to_string(_getpid())+"_"+std::to_string(command.order);
+        std::ofstream(dir/(stem+".bin"),std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
+        std::ofstream text(dir/(stem+".txt"));const auto& e=message->evidence;
+        auto ledger=[&](const char* label,const Ledger& l){text<<label<<" cash="<<l.cash<<" day="<<l.flat_day<<" rp="<<l.record_present<<" rd="<<l.record_day
+            <<" rc="<<l.record_cash<<" ri="<<l.record_income<<" re="<<l.record_expense<<" counts=";for(auto v:l.line_counts)text<<v<<",";
+            text<<" income=";for(auto v:l.line_income)text<<v<<",";text<<"\n";};
+        text<<"action="<<int(message->request.action)<<" order="<<command.order<<" digest="<<digest<<" bytes="<<bytes.size()<<"\n";
+        ledger("before",e.before);ledger("after",e.after);
+    }
     if(!evidence_digest(digest)){error="Canonical evidence SHA256 invalid";return false;}
     error.clear();return true;
 }

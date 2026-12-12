@@ -1,0 +1,16 @@
+{
+  "name": "shots-lobby",
+  "description": "Lab only: lobby with two players captured at 1920x1080 on host and client.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "pause", "seconds": 3},
+    {"block": "window", "peer": "host", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "hover", "peer": "host", "x": 1919, "y": 1079},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-lobby-two-players-host.png"},
+    {"block": "window", "peer": "host", "width": 1280, "height": 720, "bordered": true, "settle": 2},
+    {"block": "window", "peer": "client-1", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "hover", "peer": "client-1", "x": 1919, "y": 1079},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-lobby-two-players-client.png"},
+    {"block": "window", "peer": "client-1", "width": 1280, "height": 720, "bordered": true, "settle": 2}
+  ]
+}

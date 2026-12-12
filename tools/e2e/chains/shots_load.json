@@ -1,0 +1,28 @@
+{
+  "name": "shots-load",
+  "description": "Lab only: lobby with two players captured at 1920x1080, then load the first saved world together and capture a busy world and one spot from host and client.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "pause", "seconds": 3},
+    {"block": "window", "peer": "host", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-lobby-two-players-host.png"},
+    {"block": "window", "peer": "host", "width": 1280, "height": 720, "bordered": true, "settle": 2},
+    {"block": "window", "peer": "client-1", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-lobby-two-players-client.png"},
+    {"block": "window", "peer": "client-1", "width": 1280, "height": 720, "bordered": true, "settle": 2},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "phase": "running", "timeout": 300},
+    {"block": "session_identity"},
+    {"block": "pause", "seconds": 10},
+    {"block": "window", "peer": "host", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-busy-world-host.png"},
+    {"block": "mcp", "peer": "host", "tool": "game_focus_test_camera", "args": {"x": 6900, "y": 0, "z": 6500, "distance": 520}},
+    {"block": "mcp", "peer": "client-1", "tool": "game_focus_test_camera", "args": {"x": 6900, "y": 0, "z": 6500, "distance": 520}},
+    {"block": "window", "peer": "client-1", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "pause", "seconds": 3},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-same-spot-host.png"},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-same-spot-client.png"},
+    {"block": "window", "peer": "host", "width": 1280, "height": 720, "bordered": true, "settle": 2},
+    {"block": "window", "peer": "client-1", "width": 1280, "height": 720, "bordered": true, "settle": 2}
+  ]
+}

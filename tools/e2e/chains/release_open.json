@@ -1,0 +1,9 @@
+{
+  "name": "release-open",
+  "description": "Open the Release tab and capture.",
+  "steps": [
+    {"block": "pause", "seconds": 5},
+    {"block": "click", "peer": "host", "x": 1140, "y": 60, "settle": 2},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/AppData/Local/Temp/claude/s/645095428300/scratchpad/rel_bog.png"}
+  ]
+}

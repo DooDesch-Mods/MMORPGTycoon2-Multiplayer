@@ -54,7 +54,29 @@ void item_entry(size_t route,void* item,uintptr_t caller){auto* r=published.load
     }
     if(!enqueue(*r,std::move(intent),error))rejected(*r,error);
 }
-void activate_entry(void* item){item_entry(7,item,uintptr_t(_ReturnAddress()));}
+DWORD lab_copy(uintptr_t address,void* out,size_t size){
+    __try{std::memcpy(out,reinterpret_cast<const void*>(address),size);return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
+std::string lab_text(uintptr_t span){
+    uintptr_t data=0;size_t length=0;
+    if(lab_copy(span,&data,8)||lab_copy(span+8,&length,8)||!data||!length||length>64)return {};
+    std::string out(length,'\0');if(lab_copy(data,out.data(),length))return {};
+    return out;
+}
+// Lab-only map of native items to edit behaviours: which item a toolbar or palette click activates.
+void lab_log_item(uintptr_t image,void* item,uintptr_t caller){
+    const auto base=uintptr_t(item);uintptr_t type=0,type_vt=0,behaviour=0,behaviour_vt=0;
+    if(!base||lab_copy(base+0x68,&type,8)||!type||lab_copy(type,&type_vt,8)){LOG_WARN("[LabItem] unreadable item={}",base);return;}
+    std::string key,definition=lab_text(type+0x48);
+    if(type_vt==image+0x1741b50&&!lab_copy(type+0x160,&behaviour,8)&&behaviour&&!lab_copy(behaviour,&behaviour_vt,8))key=lab_text(behaviour+0x50);
+    LOG_INFO("[LabItem] activate caller_rva={:#x} type_vt={:#x} behaviour_vt={:#x} key={} definition={}",caller>=image?caller-image:caller,
+        type_vt>=image?type_vt-image:type_vt,behaviour_vt>=image?behaviour_vt-image:behaviour_vt,key,definition);
+}
+void activate_entry(void* item){
+    if(auto* r=published.load(std::memory_order_acquire))lab_log_item(r->image,item,uintptr_t(_ReturnAddress()));
+    item_entry(7,item,uintptr_t(_ReturnAddress()));
+}
 void deactivate_entry(void* item){item_entry(8,item,uintptr_t(_ReturnAddress()));}
 void update_entry(void* player,float dt){auto* r=published.load(std::memory_order_acquire);const auto original=reinterpret_cast<Update>(r->routes[0].original);
     if(!active(*r)){original(player,dt);return;}

@@ -289,10 +289,15 @@ void release_entry(void* receiver,void* cursor,const float* point)try{
        !selection(m,state.image,uintptr_t(current.world.origin.mode),tool,options,e)){reject(e);return;}
     intent.character_slot=tool.character_id[0];intent.character_type=tool.character_id[1];intent.rank=tool.rank;intent.loose=tool.loose;intent.level=tool.level;
     json actual_region,tutorial;LevelState levels;bool clear=false;
-    if(!a::valid_monster_intent(intent)||!pose(m,tool,intent,current.region.region,e)||
-       !region_state(m,state.image,current.world,current.region,tool,actual_region,e)||actual_region.at("ready")!=true||
-       !level_state(m,state.image,current.world,current.region,tool,levels,e)||levels.output.at("ready")!=true||
-       !tutorial_clear(m,state.image,current.world,tutorial,clear,e)||!clear){reject(e.empty()?"Monster Release selection/level/tutorial guard differs":e);return;}
+    if(!a::valid_monster_intent(intent)){reject("Monster Release intent is invalid");return;}
+    if(!pose(m,tool,intent,current.region.region,e)){reject(e.empty()?"Monster Release pose differs":e);return;}
+    if(!region_state(m,state.image,current.world,current.region,tool,actual_region,e)||actual_region.at("ready")!=true){
+        reject(e.empty()?"Monster Release Region view is not ready":e);return;}
+    if(!level_state(m,state.image,current.world,current.region,tool,levels,e)||levels.output.at("ready")!=true){
+        reject(e.empty()?"Monster Release level selection is not ready selection="+levels.output.value("selection",json()).dump()+
+            " widget="+levels.output.value("widget_selection",json()).dump()+" range="+levels.output.value("region_range",json()).dump():e);return;}
+    if(!tutorial_clear(m,state.image,current.world,tutorial,clear,e)||!clear){
+        reject(e.empty()?"Monster Release blocked by an open tutorial message":e);return;}
     d::Sample before,after;a::MonsterState value,check;
     if(!effect(m,current,before,value,e)||before.undo.active_graph||!effect(m,current,after,check,e)||value!=check||d::sample_json(before)!=d::sample_json(after)){
         reject(e.empty()?"Monster capture current census/RNG/ledger/Undo changed":e);return;}
@@ -327,11 +332,55 @@ bool enable(std::string& e){
     if(enabled!=MH_OK)return hook_failure("MH_EnableHook",enabled);
     if(!code(m,true,e))return false;state.ready=true;return true;
 }
+
+
+// LAB: who starts a save-in-progress (it settles every monster's spawn wait).
+using LabSaves=void(*)(void*);LabSaves lab_saves_original=nullptr;bool lab_saves_hooked=false;
+void lab_saves_entry(void* mode){
+    void* frames[8]{};const auto n=CaptureStackBackTrace(0,8,frames,nullptr);std::string stack;
+    for(USHORT i=0;i<n;++i){const auto a=uintptr_t(frames[i]);char b[24];
+        if(a>=state.image&&a<state.image+0x2000000)snprintf(b,sizeof b,"g+%#llx ",(unsigned long long)(a-state.image));else snprintf(b,sizeof b,"x ");stack+=b;}
+    MT2FW_MT2_StepReceipt step{};std::string e;typed_action_runtime::read_ordered_steps(step,e);
+    LOG_INFO("[LabSaves] IncrementSavesInProgress tick={} completed={} stack={}",step.tick,step.completed_tick,stack);
+    lab_saves_original(mode);
+}
+void lab_saves_hook(){
+    if(lab_saves_hooked||!state.image)return;lab_saves_hooked=true;
+    const auto c=MH_CreateHook(reinterpret_cast<void*>(state.image+0x4a5890),reinterpret_cast<void*>(&lab_saves_entry),reinterpret_cast<void**>(&lab_saves_original));
+    const auto en=c==MH_OK?MH_EnableHook(reinterpret_cast<void*>(state.image+0x4a5890)):c;
+    if(en!=MH_OK)LOG_ERROR("[LabSaves] hook failed status={}",int(en));else LOG_INFO("[LabSaves] hook installed");
+}
+// LAB: object byte dumps of the last placed monster at fixed tick offsets.
+uintptr_t lab_dump_pointer=0;uint64_t lab_dump_base=0;uint32_t lab_dump_done=0;
+constexpr std::array<uint64_t,14> lab_dump_offsets{0,1,2,3,4,6,8,12,16,32,64,128,256,512};
+void lab_dump_tick(){
+    if(!lab_dump_pointer)return;
+    MT2FW_MT2_StepReceipt step{};std::string e;
+    if(!typed_action_runtime::read_ordered_steps(step,e)){LOG_WARN("[LabDump] step read failed: {}",e);return;}
+    if(step.completed_tick<lab_dump_base)return;
+    const auto d=step.completed_tick-lab_dump_base;
+    for(size_t i=0;i<lab_dump_offsets.size();++i){
+        if(lab_dump_done&(1u<<i)||lab_dump_offsets[i]!=d)continue;
+        lab_dump_done|=1u<<i;
+        std::array<uint8_t,0x1000> bytes{};SIZE_T copied=0;
+        ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(lab_dump_pointer),bytes.data(),bytes.size(),&copied);
+        wchar_t dir[MAX_PATH]{};GetTempPathW(MAX_PATH,dir);
+        const auto path=std::wstring(dir)+L"mt2mp_monster_"+std::to_wstring(GetCurrentProcessId())+L"_"+std::to_wstring(d)+L".bin";
+        HANDLE f=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(f==INVALID_HANDLE_VALUE){LOG_ERROR("[LabDump] open failed offset={}",d);continue;}
+        DWORD written=0;WriteFile(f,bytes.data(),DWORD(copied),&written,nullptr);CloseHandle(f);
+        LOG_INFO("[LabDump] monster bytes offset={} tick={} copied={} pointer={:#x}",d,step.completed_tick,copied,lab_dump_pointer);
+    }
+    for(size_t i=0;i<lab_dump_offsets.size();++i)if(!(lab_dump_done&(1u<<i))&&lab_dump_offsets[i]<d){
+        lab_dump_done|=1u<<i;LOG_WARN("[LabDump] offset {} skipped, completed tick jumped to offset {}",lab_dump_offsets[i],d);}
+}
 void tick(){
     if(ordered_mode()){bool inside=false;std::string e;
         if(!typed_action_runtime::original_go_admission(inside,e)){state.fault=true;reject(e);return;}
         if(inside)return;
     }
+    lab_saves_hook();
+    lab_dump_tick();
     const auto controller=typed_action_runtime::controller_status();
     for(auto& [token,job]:state.ui_jobs){(void)token;if(!job.value("submitted",false)||job.value("terminal",false))continue;
         if(controller.value("action_uuid",std::string{})==job.value("action_uuid",std::string{})&&!controller.value("pending",true)){
@@ -488,6 +537,8 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     const auto& added=result.state.monsters.back();if(added.zone||!full_uid(m,p,added,e))return unknown(e.empty()?"Monster new member Zone/full UID differs":e);
     for(const auto& old:before.state.monsters)if(old.uid==added.uid||old.pointer==added.pointer)return unknown("Monster original append reused identity");
     op.pointer=added.pointer;op.uid=added.uid;
+    {MT2FW_MT2_StepReceipt step{};std::string le;if(typed_action_runtime::read_ordered_steps(step,le)){lab_dump_pointer=added.pointer;lab_dump_base=step.tick;lab_dump_done=0;
+        LOG_INFO("[LabDump] armed pointer={:#x} tick={} completed={}",added.pointer,step.tick,step.completed_tick);}else LOG_WARN("[LabDump] arm failed: {}",le);}
     if(!identity::registry.stage(request.action_uuid,scope(p,result),op.pointer,op.uid,e))return unknown(e);
     a::MonsterState final;if(!effect(m,p,result,final,e,op.uid,request.action_uuid))return unknown(e);
     op.evidence.after=ledger(result.money);op.evidence.monster_after=final;

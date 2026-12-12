@@ -37,6 +37,61 @@ and captured game frames under `artifacts/acceptance/`.
 The script leaves the owned instances open for inspection. Stop them through
 `tools/framework_local_test.py --stop --test-root <launcher-root>`.
 
+## Lab chains
+
+A chain is a short JSON file that combines lab blocks. Each block is one
+interaction with a precondition, one action and a postcondition (a plugin log
+line, a Framework receipt or MCP state). The runner stops at the first failed
+check and never replays an action. Blocks use Framework requests, the
+Multiplayer MCP mailbox and synthetic in-process input only; nobody needs to be
+at the PC, and the OS cursor and window focus stay untouched.
+
+Start the two instances with `tools/framework_local_test.py`, then run a chain:
+
+```powershell
+python -X utf8 tools/e2e/chain.py tools/e2e/chains/lobby_load.json --set world_name="MP Test" --set save_source=<folder with a copy of the save>
+```
+
+Without `--run-id` the runner uses `_MPTest/fl/run.json`. The result is
+`artifacts/chains/<chain>-<UTC>/result.json`: every step with its parameters,
+state, evidence and the first error. `--list` prints all blocks and their
+parameters. Release builds have no MCP mailbox; there only the Framework and
+log blocks work (`open_app`, `host_lobby`, `join_lobby`, `refresh_worlds`,
+`select_saved_world`, `wait_for_phase`, `leave`, `kill_peer`, `expect_log`).
+
+Chain format:
+
+```json
+{
+  "name": "host-kill-loading",
+  "description": "What the chain proves and which --set variables it needs.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "loading_shared_world"},
+    {"block": "kill_peer", "peer": "host"}
+  ]
+}
+```
+
+`include` inserts another chain from the same folder. `${name}` inserts a
+variable from `--set` or from an earlier block (`session_identity` sets
+`snapshot` and `world_key`). Wait blocks read the log from the start of the
+previous step, so a line written during the action before them counts.
+
+Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
+`game_native_pointer`. It feeds SDL's own device ingress on the game thread,
+one event every two frames, at window pixels of the 1280x720 lab window.
+`screenshot` captures a window without focus, so coordinates can be read from
+the image.
+
+To add a block, write a function in `tools/e2e/lab_blocks.py` and register it
+with `@block(name, description, **parameters)`; `REQUIRED` marks a mandatory
+parameter. Check the precondition first, act once, then check the
+postcondition with `wait_log`, `expect_no_log` or an MCP read. End every
+failed check with `fail(name, 'precondition' | 'action' | 'postcondition',
+detail)` so the result names the block, the condition and the evidence.
+
 ## Fast regressions
 
 ```powershell

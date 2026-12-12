@@ -29,6 +29,7 @@
 #include "../game/lobby_operations.h"
 #include "../game/prepare_flow.h"
 #include "../game/session_reload/production.h"
+#include "../game/ordered_failure_notice.h"
 #include "../game/native_lobby.h"
 #include "../game/loan_diagnostics/loan_gate.h"
 #include "../game/initial_release/release_fixture.h"
@@ -58,6 +59,7 @@
 #include "../game/time_diagnostics.h"
 #include "../game/time_integration.h"
 #include "../game/time_input_diagnostics.h"
+#include "../game/pointer_input.h"
 #include "../game/global_building_catalog.h"
 #include "../game/building_capture_identity.h"
 #include "../game/npc_quest_target_runtime.h"
@@ -335,12 +337,33 @@ static bool time_input_context(void*,game::native_time_input::Context& out,std::
         pending_camera.is_null()&&net::pending_snapshot_load_id().empty()&&world.saves_in_progress<=0;
     return true;
 }
+static DWORD lab_item_copy(uintptr_t address,void* out,size_t size){
+    __try{std::memcpy(out,reinterpret_cast<const void*>(address),size);return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
+static std::string lab_item_text(uintptr_t span){
+    uintptr_t data=0;size_t length=0;
+    if(lab_item_copy(span,&data,8)||lab_item_copy(span+8,&length,8)||!data||!length||length>64)return {};
+    std::string out(length,'\0');if(lab_item_copy(data,out.data(),length))return {};
+    return out;
+}
+// Lab-only map of native items to edit behaviours: which item a toolbar or palette click activates.
+static void lab_log_item(void* item,uintptr_t caller_rva){
+    const auto base=uintptr_t(item);uintptr_t type=0,type_vt=0,behaviour=0,behaviour_vt=0;
+    if(!base||lab_item_copy(base+0x68,&type,8)||!type||lab_item_copy(type,&type_vt,8)){LOG_WARN("[LabItem] unreadable item={}",base);return;}
+    std::string key,definition=lab_item_text(type+0x48);
+    if(type_vt==native_image_begin+0x1741b50&&!lab_item_copy(type+0x160,&behaviour,8)&&behaviour&&!lab_item_copy(behaviour,&behaviour_vt,8))
+        key=lab_item_text(behaviour+0x50);
+    LOG_INFO("[LabItem] activate caller_rva={:#x} type_vt={:#x} behaviour_vt={:#x} key={} definition={}",caller_rva,
+        type_vt>=native_image_begin?type_vt-native_image_begin:type_vt,behaviour_vt>=native_image_begin?behaviour_vt-native_image_begin:behaviour_vt,key,definition);
+}
 static void time_activate(void* type,void* item) {
     const auto caller=game::item_activation_origin::caller(native_image_begin,native_image_end,
         reinterpret_cast<uintptr_t>(item),reinterpret_cast<uintptr_t>(_ReturnAddress()));
     const auto rva=caller>=native_image_begin&&caller<native_image_end?caller-native_image_begin:0;
     ++time_activate_attempted;
     time_last_caller_rva=rva;
+    lab_log_item(item,rva);
     bool ordered_handled=false;
     auto result=game::typed_action_runtime::capture_ordered_time(hud_time_reader,reinterpret_cast<uintptr_t>(type),reinterpret_cast<uintptr_t>(item),rva,ordered_handled);
     if(!ordered_handled)result=game::time_integration::instance().on_activate(type,item,rva);
@@ -996,6 +1019,11 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
     game::npc_probe::tick_original_monster_zone_ui();
     game::npc_probe::monster_action_runtime::character_rename::tick_original_ui();
     game::ui_network_runtime::tick_original_input();
+#ifdef MT2MP_DIAGNOSTICS
+    // Synthetic lab input feeds the SDL queue before the game pumps it, in the title, the lobby and an
+    // ordered session alike; the ordered branch below returns before the per-mode HUD ticks.
+    game::pointer_input::tick();
+#endif
     if(game::ordered_startup::selected()) {
         std::string ordered_error;
         if(game::ordered_startup::retiring()){
@@ -1521,6 +1549,7 @@ static json status(bool inspect_native_economy) {
     const bool native_time_input_ready=owned_native_profile&&time_hooks_ready&&game::time_input_diagnostics::ready()&&game::native::in_game();
     result["capabilities"]["read_time_acceptance"]=native_time_input_ready;
     result["capabilities"]["native_time_key"]=native_time_input_ready;
+    result["capabilities"]["native_pointer"]=true;result["capabilities"]["read_pointer"]=true;
     result["capabilities"]["read_time_input"]=native_time_input_ready;
     result["capabilities"]["native_time_button"]=native_time_input_ready;
     result["capabilities"]["read_time_mouse"]=native_time_input_ready;
@@ -2108,6 +2137,17 @@ static void diagnostics_tick() {
             response["result"]=game::time_input_diagnostics::read(completed_game_updates,time_update_attempted);
             response["ok"]=!response["result"].contains("read_error");
             if(!response["ok"].get<bool>())response["error"]={{"code","TIME_INPUT_READ_REJECTED"},{"message",response["result"]["read_error"]}};
+        }
+        else if(operation=="native_pointer"&&request.at("args").value("action",std::string{})=="lab_fail") {
+            std::string error;game::ordered_startup::fail("Lab forced ordered failure",error);
+            response["ok"]=true;response["result"]={{"token",request.at("args").value("token",std::string{})},{"action","lab_fail"},{"total",1},{"sent",1},{"done",true},{"error",""},{"failure",error}};
+        }
+        else if(operation=="native_pointer"||operation=="read_pointer") {
+            std::string error;json result=json::object();
+            const bool okay=operation=="native_pointer"?game::pointer_input::queue(request.at("args"),result,error):
+                game::pointer_input::receipt(request.at("args"),result,error);
+            response["ok"]=okay;response["result"]=std::move(result);
+            if(!okay)response["error"]={{"code","POINTER_INPUT_REJECTED"},{"message",error}};
         }
         else if(operation=="native_time_key"||operation=="read_time_input") {
             std::string error;json result;
@@ -3255,6 +3295,7 @@ bool initialize(HMODULE module) {
             net::initialize_software_sync();
             { std::string chat_error; if (!net::chat::Runtime::instance().initialize(chat_error)) throw std::runtime_error("Chat-Kanal: " + chat_error); }
             {std::string reload_error;if(!game::session_reload::initialize(reload_error))throw std::runtime_error("World reload channel: "+reload_error);}
+            {std::string notice_error;if(!game::ordered_failure_notice::initialize(notice_error))throw std::runtime_error("Ordered failure notice channel: "+notice_error);}
             net::initialize_diagnostic_placement();
             if(Config::instance().local_test&&!net::start_local_session()) throw std::runtime_error("local transport initialization failed");
         }

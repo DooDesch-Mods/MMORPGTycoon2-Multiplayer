@@ -74,4 +74,16 @@ private:
     bool changed_=false;
     Slots physical_{},bound_{},pending_{},seen_{},sequences_{};
 };
+// The transport worker observes a departure at any time, also while the game thread runs a native step
+// whose proof must keep the roster that step began with. Binding readers on the game thread therefore
+// count a roster change only once a tick boundary has seen it; the boundary then interrupts the session
+// through the regular membership path.
+class BoundaryChange {
+public:
+    void boundary(const Registry& live){seen_=live.changed();}
+    void reset(){seen_=false;}
+    bool changed(const Registry& live)const{return seen_&&live.changed();}
+private:
+    bool seen_=false;
+};
 }

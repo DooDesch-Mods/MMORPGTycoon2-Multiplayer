@@ -1,5 +1,7 @@
 #include "ui_build_runtime.h"
 #include "dungeon_build_cursor.h"
+#include "ordered_tool_gate.h"
+#include "coop_cursor/production.h"
 #include "dungeon_build_local_ui.h"
 #include "object_identity/remove_runtime/copy/selection_witness.h"
 #include "dungeon_build_cursor_guard.h"
@@ -91,7 +93,7 @@ struct Runtime {
     size_t framework_create_depth=0,framework_create_overflow=0;
     uint64_t framework_create_token=0;
     bool framework_create_failed=false;
-    uint64_t captured=0,forwarded=0,rejected=0;
+    uint64_t captured=0,forwarded=0,rejected=0,tools_refused=0;
     std::string last_action;
     uintptr_t ui_build_receiver=0;
     std::optional<DeferredBuilding> deferred_build;
@@ -102,9 +104,47 @@ struct Runtime {
     std::map<std::string,placement_kiss::PrivateBuild> held_builds;
 };
 std::atomic<Runtime*> published{nullptr};
+// The Itanium type_info name of a native object: vtable[-1] is its type_info, type_info+8 its name.
+bool object_type(uintptr_t object,std::string& type,std::string& error){
+    host::ProcessMemory memory;uintptr_t vtable=0,info=0,name=0;std::array<char,64> text{};
+    if(!memory.copy(object,&vtable,8,error)||!vtable||!memory.copy(vtable-8,&info,8,error)||!info||
+       !memory.copy(info+8,&name,8,error)||!name||!memory.copy(name,text.data(),text.size()-1,error))
+        return error.empty()?(error="cursor behaviour type_info unreadable",false):false;
+    type=text.data();return true;
+}
+// In an ordered session a tool whose actions the executor does not admit never becomes
+// active: the switch is refused before the tool starts, so its preview draws no shared
+// IDs and no shared random numbers on this peer.
+bool tool_refused(Runtime& runtime,uintptr_t caller,void* value){
+    if(!value||runtime.replaying||runtime.thread!=GetCurrentThreadId()||!net::session_wire::connected())return false;
+    if(!typed_action_runtime::controller_status().value("started",false))return false;
+    std::string type,error;
+    const auto verdict=object_type(uintptr_t(value),type,error)?
+        ordered_tool_gate::classify(ordered_tool_gate::class_name(type)):ordered_tool_gate::Verdict::Unknown;
+    if(ordered_tool_gate::allowed(verdict))return false;
+    ++runtime.tools_refused;
+    if(error.empty())LOG_WARN("[ToolGate] Tool refused in co-op type={} verdict={} caller_rva={:#x} notice=\"{}\" refused={}",
+        type,ordered_tool_gate::name(verdict),caller-runtime.image,ordered_tool_gate::notice,runtime.tools_refused);
+    else LOG_ERROR("[ToolGate] Tool refused in co-op: type unreadable caller_rva={:#x} cause={} refused={}",
+        caller-runtime.image,error,runtime.tools_refused);
+    coop_cursor::production::notice(ordered_tool_gate::notice);
+    return true;
+}
+DWORD lab_tool_copy(uintptr_t address,void* out,size_t size){
+    __try{std::memcpy(out,reinterpret_cast<const void*>(address),size);return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
+// Lab-only: the Itanium type name of a behaviour object (vtable[-1] is its type_info, type_info+8 its name).
+std::string lab_tool_type(uintptr_t object){
+    uintptr_t vt=0,ti=0,name=0;char text[80]{};
+    if(!object||lab_tool_copy(object,&vt,8)||lab_tool_copy(vt-8,&ti,8)||lab_tool_copy(ti+8,&name,8)||lab_tool_copy(name,text,sizeof text-1))return "unreadable";
+    return text;
+}
 void cursor_route(bool selected,uintptr_t caller,void* receiver,void* value){
     auto* runtime=published.load(std::memory_order_acquire);
+    if(!selected)LOG_INFO("[LabTool] SetBehaviour caller_rva={:#x} type={}",caller-runtime->image,value?lab_tool_type(uintptr_t(value)):std::string("default"));
     const auto original=selected?runtime->cursor_selection:runtime->cursor_behaviour;
+    if(!selected&&tool_refused(*runtime,caller,value))return;
     if(runtime->thread==GetCurrentThreadId()&&runtime->replaying&&runtime->scope){
         auto& scope=*runtime->scope;scope.cursor.building=uintptr_t(scope.building);
         const auto result=dungeon_build_cursor::route(scope.cursor,selected,caller-runtime->image,uintptr_t(receiver),uintptr_t(value));

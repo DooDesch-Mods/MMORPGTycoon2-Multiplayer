@@ -1,0 +1,17 @@
+{
+  "name": "tool-pick",
+  "description": "On one peer: open a toolbar tab, pick a tool slot and a palette item, move the pointer over the map without clicking, then press Escape twice. Shows whether picking a tool alone has native side effects. Window pixels of a 1280x720 client area. Needs --set peer=... --set tab_x=... --set slot_x=... --set item_x=... --set item_y=... --set map_x=... --set map_y=....",
+  "steps": [
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "click", "peer": "${peer}", "x": "${tab_x}", "y": 633},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${slot_x}", "y": 682},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "click", "peer": "${peer}", "x": "${item_x}", "y": "${item_y}"},
+    {"block": "pause", "seconds": 0.5},
+    {"block": "hover", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
+    {"block": "pause", "seconds": 2},
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "key", "peer": "${peer}", "scancode": 41}
+  ]
+}

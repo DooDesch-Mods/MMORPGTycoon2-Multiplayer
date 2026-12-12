@@ -1,0 +1,27 @@
+{
+  "name": "shots-world",
+  "description": "Lab only: load the first saved world together, then capture a busy view and a close view of the same spot on host and client at 1920x1080. Needs a world folder named MPTest* for the camera tool.",
+  "steps": [
+    {"include": "lobby.json"},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "phase": "running", "timeout": 300},
+    {"block": "session_identity"},
+    {"block": "pause", "seconds": 10},
+    {"block": "window", "peer": "host", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "window", "peer": "client-1", "width": 1920, "height": 1080, "bordered": false, "settle": 3},
+    {"block": "hover", "peer": "host", "x": 1919, "y": 1079},
+    {"block": "hover", "peer": "client-1", "x": 1919, "y": 1079},
+    {"block": "mcp", "peer": "host", "tool": "game_focus_test_camera", "args": {"x": 7001, "y": 0, "z": 6432, "distance": 1300}},
+    {"block": "mcp", "peer": "client-1", "tool": "game_focus_test_camera", "args": {"x": 7001, "y": 0, "z": 6432, "distance": 1300}},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-busy-world-host.png"},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-busy-world-client.png"},
+    {"block": "mcp", "peer": "host", "tool": "game_focus_test_camera", "args": {"x": 6900, "y": 0, "z": 6500, "distance": 520}},
+    {"block": "mcp", "peer": "client-1", "tool": "game_focus_test_camera", "args": {"x": 6900, "y": 0, "z": 6500, "distance": 520}},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "host", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-same-spot-host.png"},
+    {"block": "screenshot", "peer": "client-1", "path": "C:/Users/denni/Projects/Github/MT2/_drafts/captures/coop-same-spot-client.png"},
+    {"block": "window", "peer": "host", "width": 1280, "height": 720, "bordered": true, "settle": 2},
+    {"block": "window", "peer": "client-1", "width": 1280, "height": 720, "bordered": true, "settle": 2}
+  ]
+}

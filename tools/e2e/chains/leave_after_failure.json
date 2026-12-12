@@ -1,0 +1,16 @@
+{
+  "name": "leave-after-failure",
+  "description": "After a session failure on the host (for example a command evidence mismatch), the host leaves; the client then fails too and leaves.",
+  "steps": [
+    {"block": "expect_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "since": "run", "timeout": 5},
+    {"block": "screenshot", "peer": "host", "path": "host-failed.png"},
+    {"block": "open_app", "peer": "host"},
+    {"block": "leave", "peer": "host"},
+    {"block": "wait_for_phase", "peer": "host", "phase": "waiting_for_title", "timeout": 120, "forbid": null},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "failed", "timeout": 120},
+    {"block": "screenshot", "peer": "client-1", "path": "client-failed.png"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "leave", "peer": "client-1"},
+    {"block": "wait_for_phase", "peer": "client-1", "phase": "waiting_for_title", "timeout": 120, "forbid": null}
+  ]
+}
