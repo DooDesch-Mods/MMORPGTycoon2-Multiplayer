@@ -1,5 +1,5 @@
 if(MSVC)
-    foreach(group net_link net_session)
+    foreach(group net_link net_links net_session)
         set(target test_${group})
         add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
         target_compile_features(${target} PRIVATE cxx_std_20)
