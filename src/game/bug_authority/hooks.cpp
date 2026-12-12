@@ -37,8 +37,7 @@ void make_job(uintptr_t bug){
     uintptr_t previous=0;std::string error;bool observed=false;
     try{auto& r=runtime();std::lock_guard lock(r.gate);Context context;Binding binding;uint64_t revision=0;bool active=false;
         if(!active_world(context,binding,revision,active,error))caught(error);
-        else if(active){if(context.role==action_session::Role::Client){caught("Client original automatic Bug job creation was suppressed");return;}
-            observed=field(bug,0x48,previous,error);if(!observed)caught(error);}
+        else if(active){observed=field(bug,0x48,previous,error);if(!observed)caught(error);}
     }catch(const std::exception& e){caught(std::string("Original Bug.MakeJob admission: ")+e.what());}
     catch(...){caught("Original Bug.MakeJob admission nonstandard exception");}
     original_make_job(bug);
@@ -67,7 +66,6 @@ uintptr_t add_random(uintptr_t collection){
         if(!world_collection(collection,error)){caught(error);return original_random(collection);}
         bool scoped=false;const bool allowed=general_project_runtime::admit_bug_birth(context,binding,r.action,reinterpret_cast<uintptr_t>(_ReturnAddress()),scoped,error);
         if(scoped&&!allowed){caught(error);return 0;}
-        if(context.role==action_session::Role::Client&&!allowed)return 0;
         std::vector<uintptr_t> before,after;if(!local_members(collection,before,error)){caught(error);return 0;}
         uintptr_t result=0;
         {live_host_state::apply_timing::PageReadScope original(live_host_state::apply_timing::PageBoundary::OriginalCall);result=original_random(collection);}

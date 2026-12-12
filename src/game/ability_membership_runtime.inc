@@ -269,7 +269,7 @@ a::Outcome boundary_failure(const a::Request& request,const std::string& why,std
     executing=false;fault=true;return a::Outcome::Unknown;
 }
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(request.action!=a::Action::EditAbilityMembership||operations.contains(request.action_uuid)||!ready||fault||executing||pending||GetCurrentThreadId()!=state.thread)
         return fail(error,"Ability membership execution lacks its fresh ready original-once Mainthread action"),a::Outcome::RejectedNoEffect;
     Memory memory;Sample before;const auto& intent=request.ability_membership;std::string current_sha;
@@ -279,14 +279,11 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        (intent.slot<0||size_t(intent.slot)>=before.local.size())))return fail(error,"Ability original action current owner count/slot is unavailable"),a::Outcome::RejectedNoEffect;
     if(intent.command==Command::Copy){std::string expected;if(!copy_name(memory,before.current.selected,intent.prefab.text[0],expected,error)||expected!=intent.copy_name)
         return fail(error,error.empty()?"Ability original current unique prefab name changed":error),a::Outcome::RejectedNoEffect;}
-    if(authority){auto portable=before.value;portable.complete.global_random=authority->ability_membership_before.complete.global_random;
-        if(portable!=authority->ability_membership_before||before.current.money!=authority->before)
-            return fail(error,"Ability membership Client complete actual pre-state differs from Host"),a::Outcome::RejectedNoEffect;}
     auto& op=operations[request.action_uuid];op.binding=binding;op.request=request;op.before=std::move(before);
     const auto unknown=[&](const std::string& why){std::string cleanup_error;
         if(!op.native.cleanup_attempted&&!finish_cleanup(op,memory,cleanup_error))op.cause=why+"; "+cleanup_error;else op.cause=why;
         executing=false;fault=true;error=op.cause;return a::Outcome::Unknown;};
-    op.seed_attempted=true;const auto desired=authority?authority->ability_membership_before.complete.global_random:op.before.value.complete.global_random;
+    op.seed_attempted=true;const auto desired=op.before.value.complete.global_random;
     const auto seed=action_runtime::seed(state.image,desired);if(seed)return unknown("Ability membership Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error,&request)||op.before.value.complete.global_random!=desired)return unknown(error.empty()?"Ability current preparation RNG differs":error);
     const auto text="NewAbility Level "+std::to_string(intent.level);
@@ -308,7 +305,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(intent.command==Command::Remove){uintptr_t removed=0;const auto seh=lookup(op.before.current.api.find,op.before.local[size_t(intent.slot)][1],removed);
         if(seh||removed)return unknown("Ability original removed full UID remains registered SEH="+std::to_string(seh));}
     op.evidence.after=op.after.current.money;op.evidence.ability_membership_after=op.after.value;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Ability membership Client complete original result differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){return boundary_failure(request,std::string("Ability membership native boundary: ")+exception.what(),error);}
 catch(...){return boundary_failure(request,"Ability membership native non-standard exception",error);}

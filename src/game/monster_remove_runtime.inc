@@ -189,8 +189,8 @@ bool authorize_remove_replay(const ur::Replay& replay,std::string& e){
         (actual==replay.binding||fail(e,"Monster Remove private replay target changed"));
 }
 
-a::Outcome remove_perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+a::Outcome remove_perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     if(request.action!=a::Action::RemoveMonster||request.monster_remove.region<0||!monster_target_key::request(request.canonical_record_key,request.target_action_uuid)||
        !state.ready||GetCurrentThreadId()!=state.thread||!ui_remove_runtime::enabled()){
         e="Monster Remove runtime, Mainthread, capture or intent unavailable";return a::Outcome::RejectedNoEffect;}
@@ -211,29 +211,19 @@ a::Outcome remove_perform(const a::Binding& binding,const a::Request& request,co
     if(!quest_before(quests,quest_receipt,e))return a::Outcome::RejectedNoEffect;
     last_remove_quest_preflight={{"action_uuid",request.action_uuid},{"snapshot_uuid",request.snapshot_uuid},
         {"attempted",false},{"local",quest_retirement_json(quest_receipt)},
-        {"host",authority?quest_retirement_json(authority->monster_quests):json(nullptr)}};
+        {"host",json(nullptr)}};
     last_remove_quest_preflight["local_global_order"]=json::array();
     for(const auto& quest_row:quests.rows)last_remove_quest_preflight["local_global_order"].push_back({{"owner_key",quest_row.owner_key},{"sequence_id",quest_row.record.sequence_id}});
-    if(authority&&!quest_before_matches(quest_receipt,authority->monster_quests)){
-        e="Monster Quest Client before records, order or counts differ from Host: "+quest_before_difference(quest_receipt,authority->monster_quests);
-        last_remove_quest_preflight["cause"]=e;return a::Outcome::RejectedNoEffect;}
     // Keep the existing transport budget before the original can retire anything.
     if(!quest_receipt_fits(quest_receipt)){
         e="Monster Quest retirement receipt exceeds existing action payload budget";return a::Outcome::RejectedNoEffect;}
-    if(authority&&(!a::zone_shared_content(value.roster,authority->monster_before.roster)||!a::monster_shared_actor(value.actor,authority->monster_before.actor)||ledger(before.money)!=authority->before)){
-        e="Monster Remove Client before roster, actor, Undo or ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     auto& op=removals.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=p;op.ordered=a::tick_commands::authority::active();op.birth=birth;op.row=row;op.quests=quests;op.character_id=character_id;op.evidence.monster_quests=quest_receipt;
     const auto unknown=[&](const std::string& cause){e=op.cause=cause.empty()?"Monster Remove failed without cause":cause;return a::Outcome::Unknown;};
-    if(authority){op.seed_attempted=true;const auto seh=action_runtime::seed(state.image,authority->monster_before.roster.global_random);
-        if(seh)return unknown("Monster Remove Host RNG adoption SEH="+std::to_string(seh));
-        const auto local=before.state.region_random;
-        if(!effect(m,p,before,value,e,row.uid)||before.state.region_random!=local||!a::monster_shared_state(value,authority->monster_before))
-            return unknown(e.empty()?"Monster Remove Host RNG readback differs":e);}
     op.before=before;op.names_before=std::move(names);op.evidence.before=ledger(before.money);op.evidence.monster_before=value;
     ur::LocalBinding local;if(!remove_bound_local(binding,request.snapshot_uuid,p.world.selection,row.pointer,local,e))return unknown(e);
     qr::Witness ready;
     if(!read_remove_quests(m,binding,request.snapshot_uuid,row.pointer,request.canonical_record_key,ready,e)||!qr::unchanged(op.quests,ready,e))return unknown(e);
-    ur::Replay replay{ordered_mode()?ur::ReplayPurpose::OrderedExecution:authority?ur::ReplayPurpose::ConfirmedHostApplication:ur::ReplayPurpose::HostExecution,
+    ur::Replay replay{ordered_mode()?ur::ReplayPurpose::OrderedExecution:ur::ReplayPurpose::HostExecution,
         {request.action_uuid,request.snapshot_uuid,request.canonical_record_key},local};
     if(remove_replay)return unknown("Monster Remove private replay is reentrant");
     const auto calls=ui_remove_runtime::status().value("replay_originals",uint64_t{});bool performed=false;op.attempted=true;
@@ -252,11 +242,9 @@ a::Outcome remove_perform(const a::Binding& binding,const a::Request& request,co
        !qr::survivors(op.quests,quest_after,e)||!quest_digest(quest_after,op.evidence.monster_quests.after_sha256,e))return unknown(e);
     op.evidence.monster_quests.after_count=uint32_t(quest_after.quests.size());
     op.evidence.monster_quests.completed_after=quest_after.completed;
-    if(authority&&op.evidence.monster_quests!=authority->monster_quests)return unknown("Monster Quest retirement result differs from Host");
     op.graph=result.undo.undo.back();op.evidence.after=ledger(result.money);op.evidence.monster_after=final;
     op.evidence.undo_confirmed=true;op.evidence.target_retired=true;op.evidence.selection_confirmed=true;
-    if(!a::monster_remove_transition(value,final)||op.evidence.before!=op.evidence.after||
-       (authority&&(!a::monster_shared_state(final,authority->monster_after)||op.evidence.after!=authority->after)))
+    if(!a::monster_remove_transition(value,final)||op.evidence.before!=op.evidence.after)
         return unknown("Monster Remove actor/roster/counters/RNG/Release/Undo/ledger differs from Host");
     if(!identity::registry.retire(monster_target_key::argument(request.canonical_record_key),birth,e))return unknown(e);
     if(!building_history_slice::remember_monster(request.action_uuid,op.graph,e))return unknown(e);

@@ -70,13 +70,12 @@ bool retire_source(const a::Binding& binding,const a::Request& request,std::stri
     if(!building_history_slice::remember_network(request.action_uuid,found->second.graph,error))return false;
     found->second.retired=true;error.clear();return true;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error){
-    using Outcome=a::Outcome;std::optional<a::Context> context;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error){
+    using Outcome=a::Outcome;std::optional<a::Context> context;const bool ordered=a::tick_commands::authority::active();
     if(!command_context(binding,request,context,error))return Outcome::RejectedNoEffect;
-    if(context&&authority){error="Ordered Network history forbids Host result adoption";return Outcome::RejectedNoEffect;}
     auto* runtime=nr::runtime(error);
     if(!runtime||!a::network_history(request)||selected_binding!=binding||selected_snapshot!=request.snapshot_uuid||
-       (!context&&bool(authority)==Config::instance().is_host)){if(error.empty())error="Network history current source/direction/authority unavailable";return Outcome::RejectedNoEffect;}
+       (!ordered&&!Config::instance().is_host)){if(error.empty())error="Network history current source/direction/authority unavailable";return Outcome::RejectedNoEffect;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Network history exact pending Controller differs";return Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Network history already attempted; no original graph replay";return Outcome::Unknown;}
@@ -89,7 +88,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !building_history_slice::graph_for(request.action,request.target_action_uuid,original,error)||
        !building_history_slice::cash_effect(value.evidence.before,destroying?source.proof.amount:-source.proof.amount,expected,error))return Outcome::RejectedNoEffect;
     value.evidence.network_removal_before=value.before.state;value.evidence.network_history=source.proof;
-    if(authority&&(authority->network_history!=value.evidence.network_history||authority->network_removal_before!=value.evidence.network_removal_before||authority->before!=value.evidence.before||authority->after!=expected)){error="Network history Client complete canonical BEFORE/full Ledger differs from Host";return Outcome::RejectedNoEffect;}
     auto& operation=operations.emplace(request.action_uuid,std::move(value)).first->second;latest=request.action_uuid;
     const auto unknown=[&](const std::string& cause){error=operation.cause=cause;return Outcome::Unknown;};
     operation.attempted=true;const auto result=building_history_slice::perform(request.action,request.target_action_uuid,error);
@@ -99,7 +97,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     for(const auto& [key,row]:operation.before.objects){const auto survivor=operation.after.objects.find(key);if(survivor!=operation.after.objects.end()&&survivor->second!=row)return unknown("Network history surviving full UID/pointer/owner changed");}
     operation.evidence.network_removal_after=operation.after.state;operation.evidence.undo_confirmed=true;
     if(!a::network_history_effect(request,operation.evidence,error))return unknown(error);
-    if(authority&&(operation.evidence.after!=authority->after||operation.evidence.network_removal_after!=authority->network_removal_after))return unknown("Network history complete original Client result differs from Host");
     operation.confirmed=true;error.clear();return Outcome::Confirmed;
 }
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& out,std::string& error){

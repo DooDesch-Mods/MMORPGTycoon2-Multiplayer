@@ -48,9 +48,8 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(error,"Ordered NPC actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error) {
+bool execution_admission(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(action::tick_commands::authority::active()){
-        if(authority)return fail(error,"Ordered NPC execution forbids Host result state and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||
@@ -237,15 +236,15 @@ uint32_t modal_window(uintptr_t image,bool& modal) noexcept {
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 }
-action::Outcome remove_perform(const action::Binding&,const action::Request&,const action::Evidence*,std::string&);
+action::Outcome remove_perform(const action::Binding&,const action::Request&,std::string&);
 bool remove_observe(const action::Binding&,const action::Request&,action::Evidence&,std::string&);
 bool remove_retire(const action::Binding&,const action::Request&,std::string&);
-action::Outcome move_perform(const action::Binding&,const action::Request&,const action::Evidence*,std::string&);
+action::Outcome move_perform(const action::Binding&,const action::Request&,std::string&);
 bool move_observe(const action::Binding&,const action::Request&,action::Evidence&,std::string&);
 bool move_retire(const action::Binding&,const action::Request&,std::string&);
 bool property_enable(std::string&);
 void property_tick();
-action::Outcome property_perform(const action::Binding&,const action::Request&,const action::Evidence*,std::string&);
+action::Outcome property_perform(const action::Binding&,const action::Request&,std::string&);
 bool property_observe(const action::Binding&,const action::Request&,action::Evidence&,std::string&);
 bool enable(std::string& error) {
     const auto install_fail=[&](const std::string& cause){error=state.install_cause=cause;return false;};
@@ -513,11 +512,10 @@ bool native_ui(const json& args,json& result,std::string& error) {
         job["unknown"]=true;result=job;return fail(error,job.at("cause").get<std::string>());}
     result=job;error.clear();return true;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,
-                        const action::Evidence* authority,std::string& error) {
-    if(request.action==action::Action::EditNpcProperty)return property_perform(binding,request,authority,error);
-    if(request.action==action::Action::RemoveNPC)return remove_perform(binding,request,authority,error);
-    if(request.action==action::Action::MoveNPC)return move_perform(binding,request,authority,error);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error) {
+    if(request.action==action::Action::EditNpcProperty)return property_perform(binding,request,error);
+    if(request.action==action::Action::RemoveNPC)return remove_perform(binding,request,error);
+    if(request.action==action::Action::MoveNPC)return move_perform(binding,request,error);
     return action::place_trace::run(request.action_uuid,"npc.perform",error,[&]() -> action::Outcome {
     if(!state.ready||GetCurrentThreadId()!=state.thread||request.action!=action::Action::PlaceNPC||
        !action::valid_npc(request.npc)){
@@ -527,7 +525,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){
         error="NPC action lacks exact pending Controller request";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     Memory memory;host::LookupApi api;
     if(!host::resolve_lookup(memory.process,state.image,exe_sha,api,error))return action::Outcome::RejectedNoEffect;
     host::NativeOrigin origin;host::Reader reader(memory.process,origin,state.image,state.thread,api);
@@ -564,11 +562,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        undo_original.active_graph||original_state.count>=100000||original_state.undo_count>=100000){
         if(error.empty())error="NPC action requires idle Undo and available census/Codec count";
         return action::Outcome::RejectedNoEffect;}
-    if(authority&&(original_state.count!=authority->npc_before.count||
-        original_state.roster_sha256!=authority->npc_before.roster_sha256||
-        original_state.undo_count!=authority->npc_before.undo_count||
-        original_money!=authority->before)){
-        error="NPC Client before roster/Undo/full Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=state.operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
     op.ordered=action::tick_commands::authority::active();
     auto unknown=[&](const std::string& cause){error=op.cause=cause;return action::Outcome::Unknown;};
@@ -629,13 +622,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        (op.ordered&&hover_state.global_random!=original_state.global_random)||
        pre_release_money!=original_money||pre_release_undo!=undo_hover)
         return unknown(error.empty()?"NPC original Transform changed NPC, Ledger or Undo before Release":error);
-    if(authority){const auto seh=seed(state.image,authority->npc_before.global_random);
-        if(seh)return unknown("NPC Client global RNG adoption SEH="+std::to_string(seh));
-        if(!read_effect(memory,state.image,region,0,hover_state,hover_money,pre_release_undo,pre_release,error,
-                        request.npc.type==0,nullptr,request.action_uuid,"npc.perform.legacy_adoption")||
-           hover_state!=authority->npc_before||hover_money!=authority->before||
-           pre_release_undo!=undo_hover)
-            return unknown(error.empty()?"NPC Client post-hover Host RNG/roster differs":error);}
     op.evidence.before=hover_money;op.evidence.npc_before=hover_state;
     op.attempted|=4;state.replaying=true;
     const auto release_seh=action::place_trace::run(request.action_uuid,"npc.perform.release",error,[&]{return npc_input(state.image,item.behaviour,cursor,request.npc.position,true);});
@@ -669,10 +655,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     after_state=std::move(verified_after);
     op.local_uid=created.local_uid;op.local_pointer=created.local_pointer;
     op.evidence.after=after_money;op.evidence.npc_after=after_state;op.evidence.undo_confirmed=true;
-    if(op.attempted!=op.returned||!action::valid_npc_effect(request,op.evidence)||
-       (authority&&(op.evidence.npc_before!=authority->npc_before||
-                    op.evidence.npc_after!=authority->npc_after||
-                    op.evidence.before!=authority->before||op.evidence.after!=authority->after)))
+    if(op.attempted!=op.returned||!action::valid_npc_effect(request,op.evidence))
         return unknown("NPC original result, Host actor/RNG or full Ledger differs");
     op.confirmed=true;error.clear();return action::Outcome::Confirmed;
     });
