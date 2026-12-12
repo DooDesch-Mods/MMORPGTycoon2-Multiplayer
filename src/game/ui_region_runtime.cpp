@@ -1,4 +1,5 @@
 #include "ui_region_runtime.h"
+#include "families/runtime.h"
 #include "typed_action/tick_authority.h"
 #include "session_provider.h"
 #include "building_history_slice/native_bridge.h"
@@ -51,7 +52,6 @@ namespace place=build_actions::private_native::place;
 using json=nlohmann::json;
 using UICommand=bool(__fastcall*)(void*,void*);
 using SetPreset=void(__fastcall*)(void*,const void*);
-constexpr const char* exact_exe="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb";
 struct NativeString {const char* data;size_t length;unsigned char rest[16]{};};
 struct LocalView {
     host::WorldState world;
@@ -286,19 +286,18 @@ bool enable(std::string& e) {
     auto* r=published.load(std::memory_order_acquire);
     if(!r){r=new Runtime;published.store(r,std::memory_order_release);}
     if(r->install_attempted||GetCurrentThreadId()!=r->thread)return fail(e,"region hook installation already attempted or wrong thread");
-    r->install_attempted=true;uint32_t thread=0;std::string hash;
-    if(!native::read_resolver_receipt(r->image,thread,hash,e)||hash!=exact_exe||thread!=r->thread)return fail(e,"region hook exact EXE or Mainthread differs: "+e);
-    if(!host::resolve_lookup(r->memory,r->image,hash,r->api,e))return false;
-    constexpr unsigned char start[]{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
-    constexpr unsigned char call[]{0x48,0x89,0xd9,0x48,0x89,0xc2,0xe8,0x92,0xbf,0xbb,0xff};
-    std::array<unsigned char,sizeof start> a{};std::array<unsigned char,sizeof call> b{};
-    if(!r->memory.copy(r->image+0x35bdf0,a.data(),a.size(),e)||!r->memory.copy(r->image+0x79fe53,b.data(),b.size(),e))return false;
-    if(std::memcmp(a.data(),start,a.size())||std::memcmp(b.data(),call,b.size()))return fail(e,"region original SetPreset/UI callsite bytes differ");
-    SetPreset original=nullptr;const auto created=MH_CreateHook(reinterpret_cast<void*>(r->image+0x35bdf0),reinterpret_cast<void*>(&preset_entry),reinterpret_cast<void**>(&original));
-    if(created!=MH_OK||!original)return fail(e,"region MinHook create status="+std::to_string(created));
-    r->hook_created=true;r->original.store(original,std::memory_order_release);
-    const auto enabled=MH_EnableHook(reinterpret_cast<void*>(r->image+0x35bdf0));
-    if(enabled!=MH_OK)return fail(e,"region MinHook enable status="+std::to_string(enabled));
+    r->install_attempted=true;
+    namespace fam=families;
+    // The Region window call site that makes SetPreset a player edit.
+    constexpr fam::CodeProof call_site[]{{0x79fe53,11,"708894547caf2e06f91fa038cacf8c3973c667d0008f549a368e89b3ed8b97b1"}};
+    SetPreset original=nullptr;
+    const fam::Hook routes[]{{"Region SetPreset",{0x35bdf0,12,"d393681b03ebd1e4c31723a459806587cc83999615196cd82855d0e8e01c075e"},
+        reinterpret_cast<void*>(&preset_entry),reinterpret_cast<void**>(&original)}};
+    if(!fam::prove(fam::region::family,r->thread,r->image,call_site,routes,e))return false;
+    if(!host::resolve_lookup(r->memory,r->image,std::string(fam::game_sha256),r->api,e))return false;
+    const bool attached=fam::attach(fam::region::family,r->image,routes,e);
+    r->hook_created=original!=nullptr;r->original.store(original,std::memory_order_release);
+    if(!attached)return false;
     if(!install_styles(*r,e))return false;
     if(!install_properties(*r,e))return false;
     r->ready.store(true,std::memory_order_release);return true;

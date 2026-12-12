@@ -7,12 +7,15 @@
 #include <algorithm>
 
 namespace mt2mp::game::families {
+namespace region { const Native& native(); }
+namespace terrain { const Native& native(); }
 namespace management { const Native& native(); }
 namespace prices { const Native& native(); }
 
 std::span<const Native* const> natives() {
-    // Enable order: management installs before prices, as before the move.
-    static const Native* const list[]{&management::native(), &prices::native()};
+    // Pump and tick order follows the old chains: region, terrain, management, prices.
+    // Enable order: management installs before prices; region and terrain install during capture preparation.
+    static const Native* const list[]{&region::native(), &terrain::native(), &management::native(), &prices::native()};
     return list;
 }
 
@@ -26,7 +29,7 @@ const Native* native(const a::Request& request) {
 
 bool enable(std::string& error) {
     for (const auto* entry : natives())
-        if (!entry->enable(error)) {
+        if (entry->enable && !entry->enable(error)) {
             error = std::string(entry->family->name) + " family enable: " + error;
             return false;
         }
@@ -40,16 +43,17 @@ void append_pumps(std::vector<void (*)()>& pumps) {
 void tick() {
     for (const auto* entry : natives()) {
         live_host_state::apply_timing::Scope measured(entry->timing);
-        entry->tick();
+        if (entry->tick) entry->tick();
     }
 }
 
 void status(nlohmann::json& out) {
-    for (const auto* entry : natives()) out[std::string(entry->status_key)] = entry->status();
+    for (const auto* entry : natives())
+        if (!entry->status_key.empty()) out[std::string(entry->status_key)] = entry->status();
 }
 
 bool pending_ui() {
-    return std::any_of(natives().begin(), natives().end(), [](const Native* entry) { return entry->pending_ui(); });
+    return std::any_of(natives().begin(), natives().end(), [](const Native* entry) { return entry->pending_ui && entry->pending_ui(); });
 }
 
 bool retire_lobby(std::string& error) {
@@ -61,23 +65,16 @@ bool retire_lobby(std::string& error) {
     return true;
 }
 
-a::Outcome perform(const Native& entry, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    return entry.perform(binding, request, host, error);
+a::Outcome perform(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
+    return entry.perform(world, binding, request, host, error);
 }
 
-bool observe(const Native& entry, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
-    return entry.observe(binding, request, out, error);
+bool observe(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
+    return entry.observe(world, binding, request, out, error);
 }
 
 bool retire(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, std::string& error) {
-    if (entry.world_rows) {
-        if (!world.current(binding, request.snapshot_uuid, error)) return false;
-        if (!world.retire_rows(request, {}, error)) {
-            error = std::string(entry.family->name) + " retirement: " + error;
-            return false;
-        }
-    }
-    return entry.retire(binding, request, error);
+    return entry.retire(world, binding, request, error);
 }
 
 namespace {
@@ -93,7 +90,7 @@ bool proven(native_memory::ProcessMemory& memory, uintptr_t image, const CodePro
 }
 }
 
-bool install(const Family& family, uint32_t thread, uintptr_t& image, std::span<const CodeProof> proofs, std::span<const Hook> hooks, std::string& error) {
+bool prove(const Family& family, uint32_t thread, uintptr_t& image, std::span<const CodeProof> proofs, std::span<const Hook> hooks, std::string& error) {
     const std::string name(family.name);
     uint32_t game_thread = 0;
     std::string executable;
@@ -107,6 +104,11 @@ bool install(const Family& family, uint32_t thread, uintptr_t& image, std::span<
             return fail(error, name + " hook RVA=" + std::to_string(hook.body.rva) + " names feature '" + std::string(hook.feature) + "' outside the family");
         if (!proven(memory, image, hook.body, family.name, error)) return false;
     }
+    return true;
+}
+
+bool attach(const Family& family, uintptr_t image, std::span<const Hook> hooks, std::string& error) {
+    const std::string name(family.name);
     std::vector<uintptr_t> targets;
     for (const auto& hook : hooks) {
         const auto created = MH_CreateHook(reinterpret_cast<void*>(image + hook.body.rva), hook.detour, hook.original);
@@ -116,5 +118,9 @@ bool install(const Family& family, uint32_t thread, uintptr_t& image, std::span<
     }
     const auto label = name + " hooks";
     return ::mt2mp::hooks::enable_prepared_targets(targets, label.c_str(), error);
+}
+
+bool install(const Family& family, uint32_t thread, uintptr_t& image, std::span<const CodeProof> proofs, std::span<const Hook> hooks, std::string& error) {
+    return prove(family, thread, image, proofs, hooks, error) && attach(family, image, hooks, error);
 }
 }

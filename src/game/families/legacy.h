@@ -1,6 +1,5 @@
 #pragma once
 #include "family.h"
-#include "../region_history_key.h"
 #include "../typed_action/ordered_building_family.h"
 
 // Families whose runtime still lives in its old module. Their rows feed the derived lists in register.h; their
@@ -14,7 +13,6 @@ using action_session::npc_history;
 using action_session::tick_commands::ordered_dungeon_action;
 
 #define MT2MP_FAMILY_HISTORY(fn, prefix) inline bool fn(const Request& r) { return history_key(r, prefix); }
-MT2MP_FAMILY_HISTORY(terrain_history, "terrain:")
 MT2MP_FAMILY_HISTORY(path_history, "path:")
 MT2MP_FAMILY_HISTORY(selection_history, "selection:")
 MT2MP_FAMILY_HISTORY(group_history, "groups:")
@@ -28,9 +26,6 @@ MT2MP_FAMILY_HISTORY(modular_history, "modular:")
 MT2MP_FAMILY_HISTORY(quest_history, "quests:")
 #undef MT2MP_FAMILY_HISTORY
 inline bool dungeon_history(const Request& r) { return history_key(r, "dungeon-input:") || history_key(r, "dungeon-tiles:"); }
-inline bool region_history(const Request& r) {
-    return (r.action == Action::UndoBuilding || r.action == Action::RedoBuilding) && region_history_key::parse(r.canonical_record_key).has_value();
-}
 inline bool is(const Request& r, std::initializer_list<Action> actions) {
     for (const auto action : actions) if (r.action == action) return true;
     return false;
@@ -49,15 +44,6 @@ inline constexpr Family buildings{.name = "buildings", .actions = buildings_acti
 inline constexpr ActionRow logo_actions[]{{Action::SetLogo}};
 inline constexpr std::string_view logo_hooks[]{"Co-op source-first native Logo editor and owned adoption"};
 inline constexpr Family logo{.name = "logo", .actions = logo_actions, .hooks = logo_hooks};
-
-inline constexpr ActionRow region_actions[]{{Action::SetRegionPreset, no_executor}, {Action::SetRegionStyles}, {Action::EditRegionProperty}};
-inline constexpr std::string_view region_hooks[]{"Region SetPreset", "Region properties", "Region level", "Region Styles"};
-inline constexpr Family region{.name = "region", .actions = region_actions, .history = region_history, .history_unshared = no_history, .hooks = region_hooks};
-
-inline constexpr ActionRow terrain_actions[]{{Action::TerrainStroke}};
-inline constexpr std::string_view terrain_hooks[]{"Terrain paint", "Terrain height", "Terrain settlement Map publication"};
-inline bool terrain_evidence(const Request& r) { return r.action == Action::TerrainStroke || terrain_history(r); }
-inline constexpr Family terrain{.name = "terrain", .actions = terrain_actions, .history = terrain_history, .hooks = terrain_hooks, .evidence = terrain_evidence};
 
 inline constexpr ActionRow paths_actions[]{{Action::PlacePath}, {Action::RemovePath}, {Action::PlaceWall}, {Action::PlacePass}, {Action::RemoveWorldPath}};
 inline constexpr std::string_view paths_hooks[]{"Path actions", "Wall/Pass path capture"};

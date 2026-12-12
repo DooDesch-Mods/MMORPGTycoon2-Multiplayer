@@ -79,7 +79,6 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "selection_move_runtime.h"
 #include "duplicate_runtime.h"
 #include "ui_region_runtime.h"
-#include "region_history_key.h"
 #include "quest_history_runtime.h"
 #include "families/prices/runtime.h"
 #include "families/management/runtime.h"
@@ -115,7 +114,6 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "dungeon_gizmo_runtime.h"
 #include "dungeon_light_runtime.h"
 #include "building_status_runtime.h"
-#include "ui_terrain_runtime.h"
 #include "families/runtime.h"
 #include "ui_path_runtime.h"
 #include "ui_network_runtime.h"
@@ -963,16 +961,18 @@ public:
             if(prior->second.state!=observed.state){const world_state::Change change{world_state::Kind::Move,revision,request.action_uuid,pair[1].key,prior->second.state,observed.state};return world_.commit(world_.origin(),change,observed,error)==world_state::Admission::New?action::Outcome::Confirmed:action::Outcome::Unknown;}}
         return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{},error)?action::Outcome::Confirmed:action::Outcome::Unknown;
     }
-    action::Outcome perform_terrain_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
-        const auto result=ui_terrain_runtime::perform_history(binding,request,authority,error);if(result!=action::Outcome::Confirmed)return result;
-        std::vector<std::string> keys;if(!ui_terrain_runtime::history_keys(binding,request,keys,error))return action::Outcome::Unknown;
-        const auto controller=typed_action_runtime::status();const auto revision=controller.at("host_revision").get<uint64_t>();
-        if(request.action==action::Action::RedoBuilding||keys.empty())return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,keys,error)?action::Outcome::Confirmed:action::Outcome::Unknown;
+    // families::World: engine services of the family runtimes.
+    bool scope(const action::Request& request,std::string& error)override {return dungeon_scope(request,error);}
+    uint64_t revision()override {return typed_action_runtime::status().at("host_revision").get<uint64_t>();}
+    bool retire_effects(uint64_t revision,const action::Request& request,const std::vector<std::string>& keys,std::string& error)override {
+        return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,keys,error);
+    }
+    bool restore_buildings(uint64_t revision,const action::Request& request,const std::vector<std::string>& keys,std::string& error)override {
         std::vector<world_state::LocalBinding> restored;
         for(const auto& key:keys){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding row;
             if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||!scenery_kiss::read_action_prop(target.uid,actual,error)||
-               !world_state::bind_root_readback(world_.origin(),key,target,actual,row,error))return action::Outcome::Unknown;restored.push_back(std::move(row));}
-        return world_.restore_native_buildings(world_.origin(),revision,request.action_uuid,restored,error)?action::Outcome::Confirmed:action::Outcome::Unknown;
+               !world_state::bind_root_readback(world_.origin(),key,target,actual,row,error))return false;restored.push_back(std::move(row));}
+        return world_.restore_native_buildings(world_.origin(),revision,request.action_uuid,restored,error);
     }
     action::Outcome perform_building_history(const action::Binding& binding,const action::Request& request,
                                              const action::Evidence* authority,std::string& error) {
@@ -1014,10 +1014,7 @@ public:
         if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,authority,error);
         if(action::network_history(request))return network_history_runtime::perform(binding,request,authority,error);
         if(request.canonical_record_key=="path:"+request.target_action_uuid)return ui_path_runtime::perform_history(binding,request,authority,error);
-        if(request.canonical_record_key=="terrain:"+request.target_action_uuid)return perform_terrain_history(binding,request,authority,error);
         if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,authority,error);
-        if(region_history_key::parse(request.canonical_record_key))
-            return ui_region_runtime::perform_history(binding,request,authority,error);
         const auto moved=buildings_.find(request.target_action_uuid);
         if(moved!=buildings_.end()&&moved->second.request.action==action::Action::MoveBuilding)
             return perform_move_history(binding,request,authority,error);
@@ -1234,7 +1231,7 @@ public:
         return outcome;
     }
     action::Outcome execute_action_native(const action::Binding& binding,const action::Request& request,std::string& error) {
-        if(const auto* family=families::native(request))return families::perform(*family,binding,request,nullptr,error);
+        if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,nullptr,error);
         if(request.dungeon_building)return perform_dungeon_building(binding,request,nullptr,error);
         if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::TutorialAcknowledge)return tutorial_replication::perform_ordered_tutorial(binding,request,error);
@@ -1273,8 +1270,6 @@ public:
             return perform_building_history(binding,request,nullptr,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);
         if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::TerrainStroke)return ui_terrain_runtime::perform(binding,request,nullptr,error);
-        if((request.action==action::Action::SetRegionPreset||request.action==action::Action::SetRegionStyles||request.action==action::Action::EditRegionProperty))return ui_region_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::PlaceBuilding)return perform_place(binding,request,nullptr,error);
         if(request.action==action::Action::MoveSelection)return perform_selection_move(binding,request,nullptr,error);
         if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,nullptr,error);
@@ -1295,7 +1290,7 @@ public:
         return action::Engine::execute_action(binding,request,error);
     }
     action::Outcome apply_action_native(const action::Binding& binding,const action::Request& request,const action::Evidence& host,std::string& error) {
-        if(const auto* family=families::native(request))return families::perform(*family,binding,request,&host,error);
+        if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,&host,error);
         if(request.dungeon_building)return perform_dungeon_building(binding,request,&host,error);
         if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,&host,error);
         if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,&host,error);
@@ -1333,8 +1328,6 @@ public:
             return perform_building_history(binding,request,&host,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,&host,error);
         if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::TerrainStroke)return ui_terrain_runtime::perform(binding,request,&host,error);
-        if((request.action==action::Action::SetRegionPreset||request.action==action::Action::SetRegionStyles||request.action==action::Action::EditRegionProperty))return ui_region_runtime::perform(binding,request,&host,error);
         if(request.action==action::Action::MoveSelection)return perform_selection_move(binding,request,&host,error);
         if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,&host,error);
         if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,&host,error);
@@ -1452,7 +1445,7 @@ public:
         return request.dungeon_building?observe_dungeon_building(binding,request,out,error):observe_action_base(binding,request,out,error);
     }
     bool observe_action_base(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error) {
-        if(const auto* family=families::native(request))return families::observe(*family,binding,request,out,error);
+        if(const auto* family=families::native(request))return families::observe(*this,*family,binding,request,out,error);
         if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::observe(binding,request,out,error);
         if(request.action==action::Action::TutorialAcknowledge){
             if(!ledger(binding,out.after,error))return false;out.before=out.after;
@@ -1511,9 +1504,7 @@ public:
             if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::observe_history(binding,request,out,error);
             if(action::network_history(request))return network_history_runtime::observe(binding,request,out,error);
             if(request.canonical_record_key=="path:"+request.target_action_uuid)return ui_path_runtime::observe_history(binding,request,out,error);
-            if(request.canonical_record_key=="terrain:"+request.target_action_uuid)return ui_terrain_runtime::observe_history(binding,request,out,error);
             if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::observe(binding,request,out,error);
-            if(region_history_key::parse(request.canonical_record_key))return ui_region_runtime::observe_history(binding,request,out,error);
             const auto found=history_.find(request.action_uuid);
             if(found==history_.end()||found->second.request!=request||found->second.binding!=binding||
                !found->second.confirmed) {error="building history matching native receipt absent";return false;}
@@ -1544,8 +1535,6 @@ public:
 
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::observe(binding,request,out,error);
         if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::observe(binding,request,out,error);
-        if(request.action==action::Action::TerrainStroke)return ui_terrain_runtime::observe(binding,request,out,error);
-        if((request.action==action::Action::SetRegionPreset||request.action==action::Action::SetRegionStyles||request.action==action::Action::EditRegionProperty))return ui_region_runtime::observe(binding,request,out,error);
         if(request.action==action::Action::MoveSelection)return ui_move_runtime::selection_move::observe(binding,request,out,error);
         if(request.action==action::Action::DuplicateSelection)return ui_move_runtime::duplicate_edit::observe(binding,request,out,error);
         if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return ui_move_runtime::group_object::observe(binding,request,out,error);
@@ -1617,15 +1606,13 @@ public:
     bool retire_rows(const action::Request& request,const std::vector<std::string>& keys,std::string& error)override {
         const auto controller=typed_action_runtime::status();
         if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="retirement has no exact Controller request";return false;}
-        return world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,keys,error);
+        return retire_effects(controller.at("host_revision").get<uint64_t>(),request,keys,error);
     }
     bool retire(const action::Binding& binding,const action::Request& request,std::string& error)override {
         return request.dungeon_building?retire_dungeon_building(binding,request,error):retire_base(binding,request,error);
     }
     bool retire_base(const action::Binding& binding,const action::Request& request,std::string& error) {
         if(const auto* family=families::native(request))return families::retire(*this,*family,binding,request,error);
-        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="terrain:"+request.target_action_uuid)
-            return current(binding,request.snapshot_uuid,error)&&ui_terrain_runtime::retire_history(binding,request,error);
         if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="dungeon-tiles:"+request.target_action_uuid){
             if(!current(binding,request.snapshot_uuid,error))return false;
             action::Evidence actual;if(!npc_probe::monster_action_runtime::dungeon_cells::observe_history(binding,request,actual,error))return false;
@@ -1681,14 +1668,6 @@ public:
             if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Path history retirement lacks exact Controller request";return false;}
             if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
             return ui_path_runtime::retire_history(binding,request,error);
-        }
-        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&region_history_key::parse(request.canonical_record_key)){
-            if(!current(binding,request.snapshot_uuid,error))return false;
-            action::Evidence actual;if(!ui_region_runtime::observe_history(binding,request,actual,error))return false;
-            const auto controller=typed_action_runtime::status();
-            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Region history retirement lacks exact Controller request";return false;}
-            if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
-            return ui_region_runtime::retire_history(binding,request,error);
         }
         if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&
            request.canonical_record_key=="selection:"+request.target_action_uuid)
@@ -1808,26 +1787,6 @@ public:
             if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="path retirement lacks exact Controller request";return false;}
             if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
             return ui_path_runtime::retire(binding,request,error);
-        }
-        if(request.action==action::Action::TerrainStroke) {
-            if(!current(binding,request.snapshot_uuid,error))return false;
-            std::vector<std::string> keys;
-            if(!ui_terrain_runtime::retired_keys(binding,request,keys,error))return false;
-            const auto controller=typed_action_runtime::status();
-            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="terrain retirement lacks exact Controller request";return false;}
-            if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,keys,error))return false;
-            return ui_terrain_runtime::retire(binding,request,error);
-        }
-        if((request.action==action::Action::SetRegionPreset||request.action==action::Action::SetRegionStyles||request.action==action::Action::EditRegionProperty)) {
-            if(!current(binding,request.snapshot_uuid,error))return false;
-            std::vector<std::string> keys;
-            if(!ui_region_runtime::retired_keys(binding,request,keys,error))return false;
-            const auto controller=typed_action_runtime::status();
-            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid) {
-                error="region retirement has no exact Controller request";return false;
-            }
-            if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,keys,error))return false;
-            return ui_region_runtime::retire(binding,request,error);
         }
         if(!current(binding,request.snapshot_uuid,error))return false;
         if(request.action==action::Action::MoveBuilding) {
@@ -2498,7 +2457,7 @@ bool tick_ordered_ui_capture(std::string& error,bool held_service){
     if(!runtime||!runtime->ordered_steps||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->live_state||runtime->live_port){error="Ordered UI capture requires held current Runtime without state-copy ownership";return false;}
     bool inside=false;if(!original_go_admission(inside,error))return false;
     if(inside){error="Ordered UI capture flush cannot run inside original Go";return false;}
-    std::vector<void(*)()> pumps{(held_service?tutorial_replication::tick_ordered_tutorial_held:tutorial_replication::tick_ordered_tutorial),ui_move_runtime::tick,ui_region_runtime::tick,ui_terrain_runtime::tick};
+    std::vector<void(*)()> pumps{(held_service?tutorial_replication::tick_ordered_tutorial_held:tutorial_replication::tick_ordered_tutorial),ui_move_runtime::tick};
     families::append_pumps(pumps);
     pumps.insert(pumps.end(),{release_runtime::tick_ordered_pending,general_project_runtime::tick,developer_staff::action_runtime::tick,npc_probe::action_runtime::tick,ui_path_runtime::tick,npc_probe::zone_action_runtime::tick,npc_probe::monster_action_runtime::tick,npc_probe::monster_action_runtime::quest_list::tick,npc_probe::monster_action_runtime::character_rename::tick,ui_network_runtime::tick,npc_probe::monster_action_runtime::dungeon_config::tick,npc_probe::monster_action_runtime::quest_authoring::tick,npc_probe::monster_action_runtime::ability_edit::tick,npc_probe::monster_action_runtime::costume_edit::tick,
         // Every capture family needs its tick here: a supported action is ordered, an unsupported one is refused
@@ -2569,7 +2528,6 @@ void tick() {
     }
     {live_host_state::apply_timing::Scope measured_inner_TypedWeaponBootstrap(live_host_state::apply_timing::Part::TypedWeaponBootstrap);weapon_bootstrap(*runtime);}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiMove(live_host_state::apply_timing::Part::TypedUiMove);ui_move_runtime::tick();}
-    {live_host_state::apply_timing::Scope measured_inner_TypedUiRegion(live_host_state::apply_timing::Part::TypedUiRegion);ui_region_runtime::tick();}
     families::tick();
     {live_host_state::apply_timing::Scope measured_inner_TypedUiRelease(live_host_state::apply_timing::Part::TypedUiRelease);release_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiGeneralProject(live_host_state::apply_timing::Part::TypedUiGeneralProject);general_project_runtime::tick();}
@@ -2593,7 +2551,6 @@ void tick() {
     npc_probe::monster_action_runtime::dungeon_input::tick();
     {live_host_state::apply_timing::Scope measured_inner_TypedUiDungeonLight(live_host_state::apply_timing::Part::TypedUiDungeonLight);npc_probe::monster_action_runtime::dungeon_light::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiBuildingStatus(live_host_state::apply_timing::Part::TypedUiBuildingStatus);npc_probe::monster_action_runtime::building_status::tick();}
-    {live_host_state::apply_timing::Scope measured_inner_TypedUiTerrain(live_host_state::apply_timing::Part::TypedUiTerrain);ui_terrain_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiPath(live_host_state::apply_timing::Part::TypedUiPath);ui_path_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiNetwork(live_host_state::apply_timing::Part::TypedUiNetwork);ui_network_runtime::tick();}
 }
@@ -3168,8 +3125,8 @@ static bool begin_retirement(bool leave_lobby,std::string& e,const MT2FW_MT2_Rec
     if(recovery&&leave_lobby){e="Recovery cannot retire through ordinary lobby Leave";return false;}
     if(recovery&&!recovery_retirement_ready(*recovery,e))return false;
     const auto current=status();
-    const auto build=ui_build_runtime::status(),remove=ui_remove_runtime::status(),move=ui_move_runtime::status(),region=ui_region_runtime::status();
-    if(build.value("deferred_build_capture",false)||remove.value("replay_active",false)||remove.value("inflight",uint64_t{})||move.value("pending_ui",false)||region.value("pending_ui",false)||families::pending_ui()||ui_path_runtime::world_path_pending()||release_runtime::pending_ui()||general_project_runtime::pending_ui()||logo_runtime::pending_ui()||npc_probe::action_runtime::pending_ui()||developer_staff::action_runtime::pending_ui()||npc_probe::zone_action_runtime::pending_ui()||npc_probe::zone_edit_runtime::pending()||npc_probe::monster_action_runtime::pending_ui()||npc_probe::monster_action_runtime::quest_authoring::pending_ui()||npc_probe::monster_action_runtime::quest_list::pending_ui()||npc_probe::monster_action_runtime::character_membership::pending_ui()||npc_probe::monster_action_runtime::character_rename::pending_ui()||npc_probe::monster_action_runtime::ability_membership::pending_ui()||npc_probe::monster_action_runtime::ability_edit::pending_ui()||npc_probe::monster_action_runtime::costume_edit::pending_ui()||npc_probe::monster_action_runtime::dungeon_config::pending_ui()||npc_probe::monster_action_runtime::dungeon_sound::pending_ui()||npc_probe::monster_action_runtime::dungeon_gizmo::pending_ui()||npc_probe::monster_action_runtime::dungeon_palette::pending_ui()||npc_probe::monster_action_runtime::dungeon_input::pending_ui()||npc_probe::monster_action_runtime::dungeon_light::pending_ui()||npc_probe::monster_action_runtime::building_status::pending_ui()||bug_authority::manual_action::pending_ui()){e="native lobby Leave blocked by retained active/pending UI capture intent";return false;}
+    const auto build=ui_build_runtime::status(),remove=ui_remove_runtime::status(),move=ui_move_runtime::status();
+    if(build.value("deferred_build_capture",false)||remove.value("replay_active",false)||remove.value("inflight",uint64_t{})||move.value("pending_ui",false)||families::pending_ui()||ui_path_runtime::world_path_pending()||release_runtime::pending_ui()||general_project_runtime::pending_ui()||logo_runtime::pending_ui()||npc_probe::action_runtime::pending_ui()||developer_staff::action_runtime::pending_ui()||npc_probe::zone_action_runtime::pending_ui()||npc_probe::zone_edit_runtime::pending()||npc_probe::monster_action_runtime::pending_ui()||npc_probe::monster_action_runtime::quest_authoring::pending_ui()||npc_probe::monster_action_runtime::quest_list::pending_ui()||npc_probe::monster_action_runtime::character_membership::pending_ui()||npc_probe::monster_action_runtime::character_rename::pending_ui()||npc_probe::monster_action_runtime::ability_membership::pending_ui()||npc_probe::monster_action_runtime::ability_edit::pending_ui()||npc_probe::monster_action_runtime::costume_edit::pending_ui()||npc_probe::monster_action_runtime::dungeon_config::pending_ui()||npc_probe::monster_action_runtime::dungeon_sound::pending_ui()||npc_probe::monster_action_runtime::dungeon_gizmo::pending_ui()||npc_probe::monster_action_runtime::dungeon_palette::pending_ui()||npc_probe::monster_action_runtime::dungeon_input::pending_ui()||npc_probe::monster_action_runtime::dungeon_light::pending_ui()||npc_probe::monster_action_runtime::building_status::pending_ui()||bug_authority::manual_action::pending_ui()){e="native lobby Leave blocked by retained active/pending UI capture intent";return false;}
     if(current.value("snapshot_handoff",false)||!current.value("snapshot_error",std::string{}).empty()){e="native lobby Leave blocked by current snapshot handoff: "+current.value("snapshot_error",std::string{});return false;}
     auto* r=published_runtime.load(std::memory_order_acquire);
     if(r){const auto s=r->controller.status();if(r->thread!=GetCurrentThreadId()||!(recovery?r->controller.can_retire_recovery(recovery->completed_tick):r->can_leave())||r->lobby_retiring){e="lobby Leave requires idle actual Controller; pending/Unknown/retiring cause="+s.cause;return false;}
