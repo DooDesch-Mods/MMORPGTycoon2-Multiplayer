@@ -412,13 +412,13 @@ public:
     }
     action::Outcome execute_action_native(const action::Binding& binding,const action::Request& request,std::string& error) {
         if(const auto* family=families::native(request))return families::perform(*this,*family,binding,request,error);
-        if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::ReleaseEdit||request.action==action::Action::ReleaseCycle)return release_runtime::perform(binding,request,error);
         if(request.action==action::Action::TutorialAcknowledge)return tutorial_replication::perform_ordered_tutorial(binding,request,error);
-        if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::GeneralProject)return general_project_runtime::perform(binding,request,error);
+        if(request.action==action::Action::SetLogo)return logo_runtime::perform(binding,request,error);
         if(request.action==action::Action::RemoveNetworkObject)return network_remove_runtime::perform(binding,request,nullptr,error);
         if(research_action(request.action))return perform_research(binding,request,error);
-        if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::perform(binding,request,error);
         if(request.action==action::Action::SetBuildingStatus)return npc_probe::monster_action_runtime::building_status::perform(binding,request,nullptr,error);
         if(request.action==action::Action::SetDungeonLighting)return npc_probe::monster_action_runtime::dungeon_light::perform(binding,request,nullptr,error);
         if(request.action==action::Action::EditDungeonGizmo)return npc_probe::monster_action_runtime::dungeon_gizmo::perform(binding,request,nullptr,error);
@@ -443,7 +443,7 @@ public:
            request.action==action::Action::MoveNPC||request.action==action::Action::EditNpcProperty)
             return npc_probe::action_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::HireDeveloper||request.action==action::Action::FireDeveloper)
-            return developer_staff::action_runtime::perform(binding,request,nullptr,error);
+            return developer_staff::action_runtime::perform(binding,request,error);
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
             return perform_history(binding,request,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);

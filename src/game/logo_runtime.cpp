@@ -108,16 +108,14 @@ void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||
     const auto id=controller.value("action_uuid",std::string{});const auto source=r->source.find(id);
     if(source!=r->source.end()&&controller.value("outcome",0)==2){std::string e;if(!logo_native::discard(r->image,source->second,e)){r->unknown=true;reject(*r,e);return;}r->source.erase(source);}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* host,std::string& e){
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||r->unknown||r->replay||r->view||r->operations.contains(request.action_uuid)||request.action!=a::Action::SetLogo){e="Logo original execution requires ready fresh Mainthread owner";return a::Outcome::RejectedNoEffect;}
     a::Context context;const auto controller=typed_action_runtime::controller_status();
     if(!a::selected_session().current(context,e))return a::Outcome::RejectedNoEffect;
-    if(!execution_admitted(context,binding,request,host,controller.value("pending",false),controller.value("action_uuid",std::string{}),e))return a::Outcome::RejectedNoEffect;
+    if(!execution_admitted(context,binding,request,controller.value("pending",false),controller.value("action_uuid",std::string{}),e))return a::Outcome::RejectedNoEffect;
     uintptr_t software=0,old=0;a::LogoState before;a::Ledger ledger;
     if(!read(*r,context,binding,software,old,before,ledger,e))return a::Outcome::RejectedNoEffect;
     if(before.sha256!=request.logo.before_sha256){e="Logo captured before value differs actual="+before.sha256+" required="+request.logo.before_sha256;return a::Outcome::RejectedNoEffect;}
-    if(host&&(!host->logo_before||!host->logo_after||*host->logo_before!=before||host->before!=ledger||host->after!=ledger||host->logo_after->sha256!=request.logo.desired_sha256)){
-        e="Logo Client actual native before/Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     auto& op=r->operations[request.action_uuid];op.binding=binding;op.request=request;op.software=software;op.old_logo=old;op.evidence.before=ledger;op.evidence.logo_before=before;
     auto unknown=[&](){if(e.empty())e="Logo original result Unknown";op.cause=e;r->unknown=true;reject(*r,e);return a::Outcome::Unknown;};
     const auto source=r->source.find(request.action_uuid);Memory memory(*r);

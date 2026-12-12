@@ -62,9 +62,6 @@ uint32_t call(uintptr_t image,p::Command command,uintptr_t lounge,uintptr_t sour
         return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-uint32_t seed(uintptr_t address,const std::array<uint64_t,4>& before,const std::array<uint64_t,4>& desired)noexcept{
-    __try{if(std::memcmp(reinterpret_cast<const void*>(address),before.data(),32))return ERROR_INVALID_DATA;std::memcpy(reinterpret_cast<void*>(address),desired.data(),32);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
-}
 std::string hash(const std::string& value){return mt2mp::sha256(std::vector<unsigned char>(value.begin(),value.end()));}
 #include "general_project_pins.inc"
 bool code(Runtime& r,std::string& e){
@@ -293,7 +290,7 @@ void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!r->pending
 bool retire_lobby(std::string& e){auto* r=published.load(std::memory_order_acquire);if(!r){e.clear();return true;}native::WorldStatus world;if(GetCurrentThreadId()!=r->thread||!native::read_world_status(world,e))return false;
     if(world.active_mode_index!=2||world.title_transition_pending||world.saves_in_progress>0||r->replay)return fail(e,"General project retirement requires actual idle Title/no replay");r->pending.reset();r->presentations.clear();r->operations.clear();r->cause.clear();r->natural_failure.clear();r->natural_attempted=r->natural_confirmed=0;e.clear();return true;
 }
-a::Outcome perform(const a::Binding& b,const a::Request& request,const a::Evidence* authority,std::string& e){
+a::Outcome perform(const a::Binding& b,const a::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||request.action!=a::Action::GeneralProject||!p::valid(request.general_project)||r->replay){e="General project runtime/action unavailable";return a::Outcome::RejectedNoEffect;}
     if(r->operations.contains(request.action_uuid)){e="General project original token already attempted; no replay";return a::Outcome::Unknown;}
@@ -302,22 +299,13 @@ a::Outcome perform(const a::Binding& b,const a::Request& request,const a::Eviden
     a::Context c;const auto controller=typed_action_runtime::controller_status();
     const bool ordered=a::tick_commands::authority::active();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=request.snapshot_uuid||
-       (ordered?(authority!=nullptr||!ordered_current(c,b,&request,false,e)):(controller.value("ordered",false)||(c.role==a::Role::Client)!=(authority!=nullptr)))||!code(*r,e)){if(e.empty())e="General project exact pending Controller/role/Context unavailable";return a::Outcome::RejectedNoEffect;}
+       (ordered?!ordered_current(c,b,&request,false,e):(controller.value("ordered",false)||c.role==a::Role::Client))||!code(*r,e)){if(e.empty())e="General project exact pending Controller/role/Context unavailable";return a::Outcome::RejectedNoEffect;}
     const auto& intent=request.general_project;if(intent.command==p::Command::Commit&&!bug_authority::native_code(e))return a::Outcome::RejectedNoEffect;
     p::Local local;p::State before;a::Ledger money;p::Proof before_proof;
     if(!snapshot(*r,c,b,local,before,money,e,false,ordered?&request:nullptr)||!p::before(intent,before,e)||!completed(*r,local.lounge,intent.command,e)||!project_proof(c,b,intent.source,before,before_proof,e))return a::Outcome::RejectedNoEffect;
     const auto source=local.sources.find(p::key(intent.source));if(source==local.sources.end()){e="General project exact native source pointer missing";return a::Outcome::RejectedNoEffect;}
-    if(authority){if(!authority->general_project_before||!authority->general_project_after||money!=authority->before){e="General project Client complete immediate Ledger/Host proof missing";return a::Outcome::RejectedNoEffect;}
-        auto compared=before_proof;compared.random=authority->general_project_before->random;
-        if(compared!=*authority->general_project_before){e="General project Client complete current ownership/source differs from Host";return a::Outcome::RejectedNoEffect;}
-    }
     auto& op=r->operations.try_emplace(request.action_uuid).first->second;op.context=c;op.binding=b;op.request=request;op.local_random=before.random;op.ordered=ordered;
     const auto unknown=[&](const std::string& cause){e=op.cause=cause.empty()?"General project original failed without cause":cause;return a::Outcome::Unknown;};
-    if(authority&&before.random!=authority->general_project_before->random){op.attempted=true;const auto exception=seed(local.random,before.random,authority->general_project_before->random);
-        if(exception)return unknown("General project exact Host RNG adoption SEH="+std::to_string(exception));
-        p::Local seeded;p::State actual;a::Ledger cash;if(!snapshot(*r,c,b,seeded,actual,cash,e))return unknown(e);
-        auto expected=before;expected.random=authority->general_project_before->random;if(local!=seeded||actual!=expected||cash!=money)return unknown("General project Host RNG adoption changed other actual state");before=std::move(actual);before_proof.random=before.random;
-    }
     op.evidence.before=money;op.evidence.general_project_before=before_proof;
     r->replay=Replay{request.action_uuid,c,b,intent,source->second,local.lounge,local.software};r->replay->ordered_request=ordered?&request:nullptr;op.attempted=true;bool accepted=false;uint32_t exception=0;
     {live::apply_timing::PageReadScope original(live::apply_timing::PageBoundary::OriginalCall);exception=call(r->image,intent.command,local.lounge,source->second,intent.workers,op.calls,accepted);}
@@ -335,7 +323,6 @@ a::Outcome perform(const a::Binding& b,const a::Request& request,const a::Eviden
     op.evidence.general_project_after=after_proof;
     if(!p::effect(intent,before_proof,after_proof,e))return unknown(e);
     if(intent.command!=p::Command::Start&&op.evidence.before!=op.evidence.after)return unknown("General project non-purchase command changed complete Ledger");
-    if(authority&&(op.evidence.before!=authority->before||op.evidence.after!=authority->after||before_proof!=*authority->general_project_before||after_proof!=*authority->general_project_after))return unknown("General project complete actual original result/RNG/Ledger differs from Host");
     op.confirmed=true;e.clear();return a::Outcome::Confirmed;
 }
 bool observe(const a::Binding& b,const a::Request& q,a::Evidence& out,std::string& e){
