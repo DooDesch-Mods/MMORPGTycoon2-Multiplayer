@@ -42,7 +42,7 @@ bool settle_building_move(const action::Binding& binding,const action::Request& 
        (request.action!=action::Action::MoveBuilding&&request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding))
         return fail(e,"Building terrain settlement requires its ordered Root Move owner");
     auto owner=[&]{return action::tick_commands::authority::matches(binding,request,e)&&
-        remove_diagnostics::current_registry_world(request.snapshot_uuid,binding.native_epoch,binding.native_generation,e);};
+        world_targets::current_registry_world(request.snapshot_uuid,binding.native_epoch,binding.native_generation,e);};
     host::WorldState before,after;native::BuildingState original,actual;
     if(!owner()||!world(*r,before,e)||!scenery_kiss::read_action_prop(uid,original,e))return false;
     if(original.prop.uid!=uid||world_state::building_state(original)!=immediate||original.dungeon_membership||original.dungeon_instance_membership)
@@ -69,12 +69,12 @@ bool settle_selection_buildings(const action::Binding& binding,const action::Req
     if(!r||!r->ready.load()||GetCurrentThreadId()!=r->thread||inputs.empty()||request.dungeon_building||
        (request.action!=action::Action::MoveSelection&&!history))return fail(e,"Selection Building settlement requires its ordered Move or exact history owner");
     auto owner=[&]{return action::tick_commands::authority::matches(binding,request,e)&&
-        remove_diagnostics::current_registry_world(request.snapshot_uuid,binding.native_epoch,binding.native_generation,e);};
+        world_targets::current_registry_world(request.snapshot_uuid,binding.native_epoch,binding.native_generation,e);};
     host::WorldState before,after;std::set<std::string> keys;std::set<uint64_t> uids;std::vector<uintptr_t> objects;
     if(!owner()||!world(*r,before,e))return false;
-    for(const auto& row:inputs){remove_diagnostics::LocalTarget target;native::BuildingState actual;
+    for(const auto& row:inputs){world_targets::LocalTarget target;native::BuildingState actual;
         if(row.key.empty()||!row.uid||!keys.insert(row.key).second||!uids.insert(row.uid).second||
-           !remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,e)||!target.normal_building||!target.object||target.uid!=row.uid||
+           !world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,e)||!target.normal_building||!target.object||target.uid!=row.uid||
            !scenery_kiss::read_action_prop(row.uid,actual,e)||actual.prop.uid!=row.uid||actual.dungeon_membership||actual.dungeon_instance_membership||
            world_state::building_state(actual)!=row.immediate)return fail(e,e.empty()?"Selection Building settlement immediate owner or pose differs":e);
         if(request.action==action::Action::MoveSelection){const auto found=std::find_if(request.selection_move.rows.begin(),request.selection_move.rows.end(),

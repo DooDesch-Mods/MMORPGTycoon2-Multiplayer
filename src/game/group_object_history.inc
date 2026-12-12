@@ -44,7 +44,7 @@ bool settle_restoration(Runtime& r,const Operation& source,const action::Request
         std::array<uint32_t,10> pose{};std::memcpy(pose.data(),current.transform.data(),sizeof pose);
         if(current.type!=expected.scenery||pose!=expected.row.pose||current.height!=expected.height||current.automatic!=expected.automatic)
             return q::fail(why,"Group restored original member type/pose/height/automatic fields differ");
-        return remove_diagnostics::restore_redone_building(request.snapshot_uuid,key,uid,why);
+        return world_targets::restore_redone_building(request.snapshot_uuid,key,uid,why);
     };
     auto records=[&](std::string& why){return sample(r,source.binding,source.request.group_object,after,why);};
     scenery_alias_order::Receipt receipt;return scenery_alias_order::capture({},alive,restorable,retire,restore,records,receipt,e);

@@ -9,7 +9,7 @@
 #include "mt2mp/core/config.h"
 #include "scenery_kiss/lifecycle_native.h"
 #include "codeguards.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "native_open_runtime.h"
 #include "typed_action_runtime.h"
 #include "typed_action/action_session.h"
@@ -30,7 +30,7 @@ namespace mt2mp::game::native_tool_prepare {
 namespace {
 using json=nlohmann::json;
 struct Job {Context context;uintptr_t image{},cursor{},old{},desired{};uint32_t thread{},attempted{},returned{},exception{};bool build{},scenery{},buy{},level{},confirmed{},unknown{};building_mixed_identity::opened_file::CurrentWorld buy_origin;action_session::Binding buy_binding;buy_region::Pin buy_pin;uint64_t observed{};std::string cause;};
-std::map<std::string,Job> jobs;Job* active_job=nullptr;placement_ui_probe::ProcessMemory memory;
+std::map<std::string,Job> jobs;Job* active_job=nullptr;native_memory::ProcessMemory memory;
 struct SceneMemory final:scenery_kiss::native::Memory {bool copy(uintptr_t p,void* out,size_t size,std::string& e)override{return memory.copy(p,out,size,e);}} scene_memory;
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}
 template<class T>bool field(uintptr_t p,size_t o,T& v,std::string& e){if(!p||p>UINTPTR_MAX-o)return fail(e,"tool_prepare_native_address_range_invalid");return memory.copy(p+o,&v,sizeof v,e);}
@@ -49,7 +49,7 @@ bool pin_buy_region(Job& j,bool after,std::string& e){
     if(binding!=j.buy_binding)return fail(e,"BuyRegion Controller binding changed");
     native::SimulationState state;native::WorldStatus status;
     if(!native::read_simulation_state(state,e)||!native::read_world_status(status,e))return false;
-    if(!buy_region::idle(Config::instance().local_test,typed_action_runtime::status(),ui_region_runtime::status(),
+    if(!buy_region::idle(mt2mp::lab::unlocked(),typed_action_runtime::status(),ui_region_runtime::status(),
                          state.clock.time_scale,status.edit_operations,status.saves_in_progress,e))return false;
     buy_region::Pin current_pin;
     return buy_region::inspect(memory,j.image,j.buy_pin,after,current_pin,e)&&

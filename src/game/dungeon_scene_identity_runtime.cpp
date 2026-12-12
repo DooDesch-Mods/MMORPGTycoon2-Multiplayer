@@ -5,7 +5,7 @@
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/net/snapshot_buffer.h"
 #include "mt2mp/net/snapshot_sync.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "scenery_scene_key.h"
 #include "region_saved_identity.h"
 #include "building_capture_identity.h"
@@ -204,7 +204,7 @@ static bool current_exteriors(World& out,std::vector<Exterior>& exteriors,std::s
     for(const auto region:regions.members){uintptr_t manager=0;if(!at(region,0x950,manager,error))return false;
         dungeon_scene_roster::Array buildings;if(!dungeon_scene_roster::array(at,manager+0x408,buildings,error))return false;
         for(const auto building:buildings.members){uintptr_t dungeon=0;uint64_t uid=0;if(!at(building,0xa38,dungeon,error))return false;
-            if(!dungeon)continue;Exterior row;if(!at(building,0x18,uid,error)||!([&]{live_host_state::apply_timing::PageReadScope original_key(live_host_state::apply_timing::PageBoundary::OriginalCall);return remove_diagnostics::resolve_current_building_key(snapshot,building,uid,row.record,error);}()))return false;
+            if(!dungeon)continue;Exterior row;if(!at(building,0x18,uid,error)||!([&]{live_host_state::apply_timing::PageReadScope original_key(live_host_state::apply_timing::PageBoundary::OriginalCall);return world_targets::resolve_current_building_key(snapshot,building,uid,row.record,error);}()))return false;
             row.uid=uid;exteriors.push_back(std::move(row));}
         if(!dungeon_scene_roster::unchanged(at,manager+0x408,buildings,error))return false;
     }

@@ -51,4 +51,11 @@ private:
     Config() = default;
 };
 
+namespace lab {
+// The one gate for every test hook: diagnostic mailbox, probe and fixture operations, lab evidence,
+// pointer input and lab window setup. Only the launcher test profile opens it (lab_access.h).
+// Config::local_test only selects the loopback transport and never stands in for this gate.
+inline bool unlocked() { return Config::instance().diagnostic_mailbox_enabled; }
+}
+
 } // namespace mt2mp

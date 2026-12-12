@@ -4,7 +4,7 @@
 #include "work_runtime.h"
 #include "job_codec.h"
 #include "typed_action_runtime.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "npc_probe.h"
 #include "npc_target_key.h"
 #include "developer_staff/job_census.h"
@@ -49,8 +49,8 @@ bool parent_from_local(uintptr_t object,ParentKind& kind,std::string& key,std::s
         if(!npc_probe::action_runtime::local_key(object,uid,target,error))return false;
         if(!npc_target_key::valid(target))return fail(error,"Bug NPC resolver returned a noncanonical parent key");key=target;return true;}
     uintptr_t selection=0;if(!field(r.image,0x13eb630,selection,error))return false;
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_local_target(selection,object,target,error))return false;
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_local_target(selection,object,target,error))return false;
     if(!target.normal_building||target.object!=object||target.uid!=uid||target.snapshot_id!=r.context.snapshot_uuid||
        target.world_epoch!=r.binding.native_epoch||target.world_generation!=r.binding.native_generation)
         return fail(error,"Bug Building parent common/native binding differs");
@@ -59,7 +59,7 @@ bool parent_from_local(uintptr_t object,ParentKind& kind,std::string& key,std::s
 bool resolve_parent(const Row& row,uintptr_t& parent,uintptr_t& collection,std::string& error){
     auto& r=runtime();parent=collection=0;
     if(row.parent_kind==ParentKind::Npc){if(!npc_probe::action_runtime::bug_parent(r.context,r.binding,row.parent_key,parent,error))return false;}
-    else{remove_diagnostics::LocalTarget target;if(!remove_diagnostics::resolve_record_target(r.context.snapshot_uuid,row.parent_key,target,error))return false;
+    else{world_targets::LocalTarget target;if(!world_targets::resolve_record_target(r.context.snapshot_uuid,row.parent_key,target,error))return false;
         if(!target.normal_building||target.snapshot_id!=r.context.snapshot_uuid||target.world_epoch!=r.binding.native_epoch||target.world_generation!=r.binding.native_generation)
             return fail(error,"Bug resolved Building parent native/common binding differs");parent=target.object;}
     return field(parent,row.parent_kind==ParentKind::Building?0xbd8:0x848,collection,error);

@@ -60,7 +60,7 @@ void tab_fault(BuildingsJob& j,const std::string& cause){
 bool prepare_buildings_tab(const json& args,json& out,std::string& e)try {
     active_buildings_job=nullptr;out=json::object();Context q;
     if(!parse(args,q,e))return false;
-    if(!Config::instance().local_test)return fail(e,"Buildings tab requires owned local test runtime");
+    if(!mt2mp::lab::unlocked())return fail(e,"Buildings tab requires owned local test runtime");
     if(unresolved()||jobs.contains(q.token)||buildings_jobs.contains(q.token))return fail(e,"Buildings tab token used or previous native effect unresolved; no replay");
     if(buildings_jobs.size()>=32)return fail(e,"Buildings tab retained receipt capacity reached");
     BuildingsJob initial;initial.base.context=q;

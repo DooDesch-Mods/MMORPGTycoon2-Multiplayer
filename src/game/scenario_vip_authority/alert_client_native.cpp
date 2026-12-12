@@ -18,7 +18,7 @@ bool fail(std::string& e,const char* cause){e=cause;return false;}
 bool same_world(const World& a,const World& b){return a.game==b.game&&a.mode==b.mode&&a.state==b.state&&
     a.world==b.world&&a.map==b.map&&a.world_epoch==b.world_epoch&&a.generation==b.generation&&
     a.uuid==b.uuid&&a.sha256==b.sha256&&a.bytes==b.bytes;}
-bool effect_code(placement_ui_probe::Memory& memory,uintptr_t image,std::string& e){
+bool effect_code(native_memory::Memory& memory,uintptr_t image,std::string& e){
     struct Body{uintptr_t rva;size_t size;const char* sha;};
     constexpr Body bodies[]={
         {0x236260,288,"2c7b498d3932f5a3635e614f677549c4e0e244a03f3b950c50e7be19ff61fd24"},
@@ -33,7 +33,7 @@ bool effect_code(placement_ui_probe::Memory& memory,uintptr_t image,std::string&
         if(mt2mp::sha256(bytes)!=body.sha){e="VIP original effect body differs RVA="+std::to_string(body.rva);return false;}}
     return true;
 }
-bool message_code(placement_ui_probe::Memory& memory,uintptr_t image,std::string& e){
+bool message_code(native_memory::Memory& memory,uintptr_t image,std::string& e){
     struct Body{uintptr_t rva;size_t size;const char* sha;};
     constexpr Body bodies[]={
         {0x235e80,528,"d660e46d6bb7f9d7dbcd6380322defa8340be374b3adb21b7524582ff605478d"},
@@ -98,7 +98,7 @@ bool NativePort::owner(const Owner* expected,bool teardown,Owner& out,std::strin
         out.state=uintptr_t(before.state);out.world=uintptr_t(before.world);out.map=uintptr_t(before.map);
         out.epoch=before.world_epoch;out.generation=before.generation;out.native_uuid=before.uuid;out.native_sha=before.sha256;
     }
-    placement_ui_probe::ProcessMemory memory;alert_probe::Graph graph;
+    native_memory::ProcessMemory memory;alert_probe::Graph graph;
     {
         Pages pages;uintptr_t mode=0,state=0,ap=0;
         if(!toon_weapon_visual::visual_read(memory,out.game,0x28,mode,e)||mode!=out.mode||
@@ -118,25 +118,25 @@ bool NativePort::owner(const Owner* expected,bool teardown,Owner& out,std::strin
     e.clear();return true;
 }
 bool NativePort::subject(const Owner& o,int32_t id,const std::string& name,Subject& out,std::string& e){
-    Pages pages;placement_ui_probe::ProcessMemory memory;Reader reader(memory);return reader.subject(o,id,name,out,e);
+    Pages pages;native_memory::ProcessMemory memory;Reader reader(memory);return reader.subject(o,id,name,out,e);
 }
 bool NativePort::inspect(const Owner& o,uintptr_t alert,const Subject& s,bool live,int shown,uintptr_t& selector,std::string& e){
-    Pages pages;placement_ui_probe::ProcessMemory memory;Reader reader(memory);return reader.inspect(o,alert,s,live,shown,selector,e);
+    Pages pages;native_memory::ProcessMemory memory;Reader reader(memory);return reader.inspect(o,alert,s,live,shown,selector,e);
 }
 bool NativePort::absent(const Owner& o,uintptr_t alert,uintptr_t selector,std::string& e){
-    Pages pages;placement_ui_probe::ProcessMemory memory;Reader reader(memory);return reader.absent(o,alert,selector,e);
+    Pages pages;native_memory::ProcessMemory memory;Reader reader(memory);return reader.absent(o,alert,selector,e);
 }
 bool NativePort::create(const Owner& o,const Subject& s,Call& r,std::string& e){
     r={};Owner fresh;Subject selected;
     if(!owner(&o,false,fresh,e)||!subject(fresh,s.id,s.name,selected,e))return false;
     if(selected!=s)return fail(e,"VIP constructor Subject changed before original call");
-    placement_ui_probe::ProcessMemory memory;if(!effect_code(memory,o.image,e))return false;
+    native_memory::ProcessMemory memory;if(!effect_code(memory,o.image,e))return false;
     try{Pages original(Boundary::OriginalCall);create_call(reinterpret_cast<Create>(o.image+0x236260),s.toon,r);return returned(r,"CreateToonAlert",e);}
     catch(const std::exception& x){e=std::string("VIP CreateToonAlert exception: ")+x.what();return false;}
     catch(...){e="VIP CreateToonAlert nonstandard exception";return false;}
 }
 bool NativePort::show(const Owner& o,uintptr_t alert,bool shown,Call& r,std::string& e){
-    r={};placement_ui_probe::ProcessMemory memory;
+    r={};native_memory::ProcessMemory memory;
     // Lifecycle freshly checks the exact owner immediately before each call.
     if(!effect_code(memory,o.image,e))return false;
     try{Pages original(Boundary::OriginalCall);show_call(reinterpret_cast<Show>(o.image+0x2378e0),alert,shown,r);return returned(r,shown?"Show":"Hide",e);}
@@ -144,7 +144,7 @@ bool NativePort::show(const Owner& o,uintptr_t alert,bool shown,Call& r,std::str
     catch(...){e="VIP Show nonstandard exception";return false;}
 }
 bool NativePort::destroy(const Owner& o,uintptr_t alert,Call& r,std::string& e){
-    r={};placement_ui_probe::ProcessMemory memory;uintptr_t ap=0,d0=0;
+    r={};native_memory::ProcessMemory memory;uintptr_t ap=0,d0=0;
     if(!effect_code(memory,o.image,e)||!toon_weapon_visual::visual_read(memory,alert,0,ap,e)||
        !toon_weapon_visual::visual_read(memory,ap,8,d0,e))return false;
     if(ap!=o.image+0x174fb10||d0!=o.image+0x237a50)return fail(e,"VIP deleting destructor receiver/vtable differs");
@@ -156,7 +156,7 @@ bool NativePort::create_message(const Owner& o,const std::string& text,MessageCa
     r={};Owner current;if(!owner(&o,false,current,e))return false;
     if(text.empty()||text.size()>live_host_state::max_logical_frame_payload||text.find('\0')!=std::string::npos||!npc_census::utf8(text))
         return fail(e,"VIP message constructor text differs from safe Frame payload");
-    placement_ui_probe::ProcessMemory memory;if(!message_code(memory,o.image,e))return false;
+    native_memory::ProcessMemory memory;if(!message_code(memory,o.image,e))return false;
     const message_invoke::Functions functions{
         reinterpret_cast<message_invoke::LocConstruct>(o.image+0xa21c10),
         reinterpret_cast<message_invoke::Factory>(o.image+0x235e80),
@@ -169,7 +169,7 @@ bool NativePort::create_message(const Owner& o,const std::string& text,MessageCa
     catch(...){e="VIP CreateMessageAlert nonstandard exception";return false;}
 }
 bool NativePort::inspect_message(const Owner& o,uintptr_t alert,const std::string& text,int shown,uintptr_t& selector,std::string& e){
-    Pages pages;placement_ui_probe::ProcessMemory memory;Reader reader(memory);alert_probe::Graph graph;
+    Pages pages;native_memory::ProcessMemory memory;Reader reader(memory);alert_probe::Graph graph;
     if(!reader.graph(o,graph,e))return false;
     if(graph.hud!=o.hud||graph.manager!=o.manager||graph.window!=o.window||graph.list!=o.list)
         return fail(e,"VIP message actual UI owner graph differs");
@@ -177,14 +177,14 @@ bool NativePort::inspect_message(const Owner& o,uintptr_t alert,const std::strin
 }
 bool NativePort::fire_message(const Owner& o,uintptr_t alert,Call& r,std::string& e){
     r={};Owner current;if(!owner(&o,false,current,e))return false;
-    placement_ui_probe::ProcessMemory memory;if(!message_code(memory,o.image,e))return false;
+    native_memory::ProcessMemory memory;if(!message_code(memory,o.image,e))return false;
     try{Pages original(Boundary::OriginalCall);destroy_call(reinterpret_cast<Destroy>(o.image+0x237780),alert,r);return returned(r,"FireAndForget",e);}
     catch(const std::exception& x){e=std::string("VIP FireAndForget exception: ")+x.what();return false;}
     catch(...){e="VIP FireAndForget nonstandard exception";return false;}
 }
 bool NativePort::discard_message(const Owner& o,uintptr_t alert,Call& r,std::string& e){
     r={};Owner current;if(!owner(&o,false,current,e))return false;
-    placement_ui_probe::ProcessMemory memory;
+    native_memory::ProcessMemory memory;
     {
         Pages pages;Reader reader(memory);alert_probe::Graph graph;uintptr_t selector=0;std::string text;
         if(!reader.graph(current,graph,e)||!disconnect_read::inspect(memory,o.image,graph,alert,0,nullptr,selector,text,e,message_type_))return false;

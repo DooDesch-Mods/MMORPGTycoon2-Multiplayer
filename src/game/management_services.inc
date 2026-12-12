@@ -8,8 +8,8 @@ bool service_array(Runtime& r,uintptr_t owner,size_t offset,size_t maximum,std::
 }
 bool read_services(Runtime& r,const a::Context& context,const a::Binding& binding,const a::ManagementIntent& intent,Local& local,a::ManagementState& state,std::string& e){
     if(!service_operation(intent))return true;
-    remove_diagnostics::LocalTarget target;
-    std::vector<remove_diagnostics::LocalTarget> census;if(!remove_diagnostics::identity_targets(census,e))return false;
+    world_targets::LocalTarget target;
+    std::vector<world_targets::LocalTarget> census;if(!world_targets::identity_targets(census,e))return false;
     const auto found=std::find_if(census.begin(),census.end(),[&](const auto& value){return value.record_key==intent.key;});
     if(found==census.end())return fail(e,"Management service canonical Building missing from complete current census");target=*found;
     if(!target.normal_building||
@@ -43,7 +43,7 @@ bool read_services(Runtime& r,const a::Context& context,const a::Binding& bindin
 void service_capture(Runtime& r,void* receiver,a::ManagementIntent intent){
     std::string e;uintptr_t building=0,selection=0;
     if(!ap(r,uintptr_t(receiver),0x171e820,e)||!at(r,uintptr_t(receiver),0x148,building,e)||!at(r,r.image,0x13eb630,selection,e)){reject(r,e);return;}
-    remove_diagnostics::LocalTarget target;if(!remove_diagnostics::resolve_local_target(selection,building,target,e)||!target.normal_building){reject(r,e.empty()?"Management service source Building identity unavailable":e);return;}
+    world_targets::LocalTarget target;if(!world_targets::resolve_local_target(selection,building,target,e)||!target.normal_building){reject(r,e.empty()?"Management service source Building identity unavailable":e);return;}
     std::vector<uintptr_t> rows;if(!service_array(r,building,0x9d0,1024,rows,e)){reject(r,e);return;}
     const auto found=std::find(rows.begin(),rows.end(),uintptr_t(receiver));if(found==rows.end()){reject(r,"Management native service receiver not in current Building array");return;}
     intent.key=target.record_key;intent.service_ordinal=int32_t(found-rows.begin());capture(r,receiver,intent,uintptr_t(receiver));

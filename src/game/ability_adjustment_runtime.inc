@@ -79,8 +79,8 @@ struct AdjustmentCalls {
 };
 bool capture_adjustment_impl(void* receiver,void* record,bool& handled,std::string& error){
     handled=false;if(!net::session_wire::connected())return true;
-    Memory memory;a::ui_diagnostic::Api api;bool label=false;
-    if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    Memory memory;a::ui_native_call::Api api;bool label=false;
+    if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     const auto seh=quest_list::label(api.label_equals,record,"DoAbilityAdjustment",label);
     if(seh)return fail(error,"Ability adjustment label SEH="+std::to_string(seh));if(!label)return true;handled=true;
     const auto controller=typed_action_runtime::controller_status();a::Binding binding;std::optional<a::Context> context;const auto snapshot=net::current_snapshot_id();

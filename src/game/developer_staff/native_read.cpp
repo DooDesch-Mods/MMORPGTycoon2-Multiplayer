@@ -5,14 +5,14 @@
 #include "native_steps_draft.h"
 #include <algorithm>
 #include "native_open_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/game/native_engine.h"
 #include <cmath>
 #include <windows.h>
 namespace mt2mp::game::developer_staff {
 namespace {
 struct ProcessPort final:Port {
-    placement_ui_probe::ProcessMemory memory;
+    native_memory::ProcessMemory memory;
     bool resolver(uintptr_t& image,uint32_t& thread,std::string& e)override{
         std::string sha;if(!native::read_resolver_receipt(image,thread,sha,e))return false;
         if(thread!=GetCurrentThreadId()||sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb"){e="Developer native read requires exact EXE and actual bound Mainthread";return false;}return true;

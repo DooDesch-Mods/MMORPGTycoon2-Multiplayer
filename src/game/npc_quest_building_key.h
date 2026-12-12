@@ -1,12 +1,12 @@
 #pragma once
 #include "npc_quest_targets.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 
 namespace mt2mp::game::npc_quest_targets {
 inline bool building_key(const World& world, uintptr_t pointer, std::string& key, std::string& error) {
     key.clear();
-    remove_diagnostics::LocalTarget target;
-    if (!remove_diagnostics::resolve_identity_destination(pointer, target, error, true)) return false;
+    world_targets::LocalTarget target;
+    if (!world_targets::resolve_identity_destination(pointer, target, error, true)) return false;
     if (!valid_origin(world.origin) || target.object != pointer || target.manager != world.selection ||
         target.snapshot_id != world.origin.uuid || target.world_epoch != world.origin.world_epoch ||
         target.world_generation != world.origin.world_generation || target.record_key.empty())
@@ -27,7 +27,7 @@ inline bool building_key(const World& world, uintptr_t pointer, std::string& key
             return fail(error, "quest Building target is neither normal nor an exact native Modular Building");
         // Original Building target pools also contain Modular Building objects.
         // Keep the existing full UID, native class, non-Art and owned Layout/Plan proof.
-        if (!remove_diagnostics::is_modular_target(target, error)) return false;
+        if (!world_targets::is_modular_target(target, error)) return false;
     }
     key = target.record_key; error.clear(); return true;
 }

@@ -21,7 +21,6 @@ namespace {
 bool fail(std::string& e,const char* text){e=text;return false;}
 bool context_actual(const Context& c,std::string& e){return c.image==reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))&&c.world&&c.epoch&&c.generation&&c.thread&&GetCurrentThreadId()==c.thread||fail(e,"error: placement UI requires actual process/mainthread/world binding");}
 bool scalar_request(const Request& r,std::string& e){if(r.token.empty()||r.token.size()>128||r.token.find('\0')!=std::string::npos||r.type.empty()||r.type.size()>256||r.type.find('\0')!=std::string::npos||r.variant.empty()||r.variant.size()>256||r.variant.find('\0')!=std::string::npos)return fail(e,"error: placement UI job/type/variant invalid");for(float v:r.position)if(!std::isfinite(v))return fail(e,"error: placement UI world position is not finite");return true;}
-std::uint32_t copy_seh(std::uintptr_t p,void* out,std::size_t n)noexcept{__try{std::memcpy(out,reinterpret_cast<const void*>(p),n);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
 bool find_mode_pane_seh(const Binding& b,std::uintptr_t window,std::uintptr_t& button,Receipt& receipt)noexcept{
     // FindPane takes a const GNU string reference and only reads its data and length.
     struct NativeString{const char* data;std::uint64_t size;char local[16];};
@@ -50,7 +49,6 @@ bool call_seh(unsigned step,const Binding& b,const Request& r,std::uintptr_t lis
     }__except(EXCEPTION_EXECUTE_HANDLER){receipt.exception=GetExceptionCode();return false;}
 }
 }
-bool ProcessMemory::copy(std::uintptr_t p,void* out,std::size_t n,std::string& e){if(!p||!n||p>UINTPTR_MAX-(n-1))return fail(e,"error: native placement UI memory range invalid");MEMORY_BASIC_INFORMATION page{};if(!mt2mp::game::live_host_state::apply_timing::virtual_query(reinterpret_cast<const void*>(p),&page,sizeof(page),mt2mp::game::live_host_state::apply_timing::Part::QueryPlacement)||page.State!=MEM_COMMIT||(page.Protect&(PAGE_GUARD|PAGE_NOACCESS))||n>page.RegionSize||p-std::uintptr_t(page.BaseAddress)>page.RegionSize-n)return fail(e,"error: native placement UI page unreadable");auto code=copy_seh(p,out,n);if(code){e="error: native placement UI read SEH="+std::to_string(code);return false;}return true;}
 bool Probe::initialize(const Context& c,std::string& e){if(context_.image)return fail(e,"error: placement UI probe already initialized");if(!context_actual(c,e))return false;ProcessMemory memory;for(const auto& g:guards){
     if(g.rva==0x20a2b0){bool owned=false;
         const auto sha=mt2mp::sha256(std::vector<unsigned char>(g.bytes,g.bytes+g.size));

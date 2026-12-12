@@ -48,7 +48,7 @@ struct ControlPort {
             if(row.scenery){
                 bool found=false;
                 for(const auto& actual:pool->scenery.members){std::string key;
-                    if(!remove_diagnostics::scene_scenery::resolve(before.source.scenes.world,actual.object,actual.uid,key,error))return false;
+                    if(!world_targets::scene_scenery::resolve(before.source.scenes.world,actual.object,actual.uid,key,error))return false;
                     if(key!=row.key)continue;
                     if(found)return fail(error,"Scene Scenery control key repeats");found=true;
                     dungeon_gizmo_control::SceneryRow record;if(!scenery_record(memory,before.source.scenes,actual.object,actual.uid,record,error)||record.value!=*row.scenery)

@@ -72,8 +72,8 @@ bool read(uintptr_t image,uintptr_t map,const region_saved_identity::Index& save
         regions.push_back(std::move(row));
     }
     std::vector<uint64_t> uids;uids.reserve(buildings.size());for(const auto& [uid,id]:buildings)uids.push_back(uid);
-    std::vector<remove_diagnostics::LocalTarget> targets;
-    if(!remove_diagnostics::snapshot_building_targets(uids,targets,error))return false;
+    std::vector<world_targets::LocalTarget> targets;
+    if(!world_targets::snapshot_building_targets(uids,targets,error))return false;
     if(targets.size()!=uids.size())return reject("Building identity census is incomplete");
     Json building_rows=Json::array();std::set<std::string> keys;std::set<uint64_t> seen;
     for(const auto& target:targets){

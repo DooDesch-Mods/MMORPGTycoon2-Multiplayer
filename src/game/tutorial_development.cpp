@@ -1,7 +1,7 @@
 #include "live_host_state/memory_query_timing.h"
 #include "tutorial_development.h"
 #include "native_open_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include <windows.h>
 #include "mt2mp/core/hash.h"
 
@@ -19,7 +19,7 @@ DWORD research_call(uintptr_t image,uintptr_t project,std::array<bool,4>& out){
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 class NativePort final:public detail::Port {
-    placement_ui_probe::ProcessMemory memory_;
+    native_memory::ProcessMemory memory_;
     bool research_guarded_=false;
 public:
     bool current(detail::Origin& out,std::string& error)override{return native_open_runtime::read_current_world(out,error);}

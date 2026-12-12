@@ -1,6 +1,6 @@
 namespace costume_edit {
 namespace {
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 Command original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0;bool installed=false,ready=false,fault=false,replaying=false;
 uintptr_t replay_receiver=0;uint32_t original_calls=0;std::string cause,last_action;
 constexpr npc_quest_list_ui_codes::Code ui_code{0x6bc4e0,4250,"6d22701c18b41f3e2fd58436b2198fc010f069154bf6bf1f59b78ef5f2adf215",
@@ -128,7 +128,7 @@ bool ordered_protected(const Sample& before,const Sample& after,std::string& err
 }
 bool entry(void* receiver,void* record)try{
     if(!original){fault=true;return reject("Costume original unavailable");}if(!net::session_wire::connected())return original(receiver,record);
-    Memory memory;std::string error;a::ui_diagnostic::Api api;bool relevant=false;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
+    Memory memory;std::string error;a::ui_native_call::Api api;bool relevant=false;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
     auto seh=quest_list::label(api.label_equals,record,"Apply",relevant);if(seh){fault=true;return reject("Costume Apply label SEH="+std::to_string(seh));}
     bool weapon=false;if(!relevant&&!command_token_label::read(memory,record,"WeaponCategory",weapon,error)){fault=true;return reject(error);}if(!relevant&&!weapon)return original(receiver,record);
     if(replaying){if(uintptr_t(receiver)!=replay_receiver||original_calls){fault=true;return reject("Costume original-once receiver/count differs");}++original_calls;return original(receiver,record);}
@@ -199,8 +199,8 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         const auto native=weapon_original(op.before.character.selected,*intent.weapon_category,op.calls,op.returned);
         if(native||!op.returned||op.calls!=1)return unknown("Costume weapon original category setter did not return once SEH="+std::to_string(native));
     }else{
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window command_window;command_window.window=outer;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Apply";
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_diagnostic::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
+    a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Apply";
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Costume original transaction lacks exact once/cleanup receipt":error);
     }
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||!a::costume_edit_transition(intent,op.before.value,op.after.value)||

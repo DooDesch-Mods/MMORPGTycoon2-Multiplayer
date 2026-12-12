@@ -2,7 +2,7 @@
 #include "building_scene_identity.h"
 #include "scenery_scene_key.h"
 #include "scenery_scene_snapshot_alias.h"
-namespace mt2mp::game::remove_diagnostics::scene_scenery {
+namespace mt2mp::game::world_targets::scene_scenery {
 using Row=scene_buildings::Row;
 // Classification only. Callers still use the existing fresh LocalTarget and
 // native readback before an original operation.

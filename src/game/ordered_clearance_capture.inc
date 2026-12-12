@@ -34,7 +34,7 @@ bool affected_region(Runtime& r,const Local& value,uintptr_t pointer,int32_t& id
 }
 bool affected_key(Runtime& r,const Local& value,uintptr_t pointer,uint64_t uid,std::string& key,int32_t& region,std::string& error){
     uintptr_t owner=0;
-    return remove_diagnostics::resolve_clearing_scenery_key(value.request.snapshot_uuid,pointer,uid,key,error)&&
+    return world_targets::resolve_clearing_scenery_key(value.request.snapshot_uuid,pointer,uid,key,error)&&
         q::at(r.memory,pointer,0x178,owner,error)&&affected_region(r,value,owner,region,error);
 }
 bool affected_group(Runtime& r,const Local& value,uintptr_t parent,ordered_clearance_group::State& out,std::string& error){

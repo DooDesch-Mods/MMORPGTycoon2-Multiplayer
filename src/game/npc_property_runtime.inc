@@ -47,7 +47,7 @@ bool property_capture(uintptr_t object,action::NpcPropertyIntent intent,std::str
     ui::LocalBinding local;uintptr_t region=0;npc_census::State census;
     if(!target_binding(key,binding,snapshot,local,region,census,error)||local.uid!=uid||local.object!=object)
         return fail(error,error.empty()?"NPC property UI target binding differs":error);
-    action::ui_diagnostic::Window window;json probe;
+    action::ui_native_call::Window window;json probe;
     if(!live_npc_window(memory,state.image,local,window,probe,error))return false;
     action::NpcPropertyState before;action::Ledger money;undo::UndoWitness witness;json tasks;
     if(!property_read(memory,region,uid,object,before,money,witness,census,tasks,error)||witness.active_graph)

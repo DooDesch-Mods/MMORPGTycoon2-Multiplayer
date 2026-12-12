@@ -6,7 +6,7 @@
 #include "entry_fingerprints.h"
 #include "window.h"
 #include "hud_time_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "live_host_state/economic_fence.h"
 #include "typed_action_runtime.h"
 #include "mt2mp/core/config.h"
@@ -28,7 +28,7 @@ namespace {
 thread_local void* update_game=nullptr;
 thread_local uint32_t update_depth=0;
 Probe probe;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& why){e=why;return false;}
 template<class T>bool at(uintptr_t owner,size_t offset,T& out,std::string& e){
     if(!owner||owner>UINTPTR_MAX-offset||owner+offset>UINTPTR_MAX-sizeof(T))return fail(e,"Developer fixture owned field address overflow");
@@ -50,7 +50,7 @@ struct ProcessProbe final:ProbePort {
     bool shown=false;uintptr_t shown_window=0;
     bool authorize(Capture& c,uintptr_t& window,std::string& e)override{
         if(!read_process(c,e))return false;
-        if(!Config::instance().local_test||!Config::instance().is_host||update_depth!=1||!update_game||
+        if(!mt2mp::lab::unlocked()||!Config::instance().is_host||update_depth!=1||!update_game||
            c.image!=uintptr_t(GetModuleHandleW(nullptr))||c.thread!=GetCurrentThreadId()||c.pin.origin.game!=update_game)
             return fail(e,"Developer fixture requires isolated Host/owned GameUpdate/Mainthread/process");
         const auto controller=typed_action_runtime::status();

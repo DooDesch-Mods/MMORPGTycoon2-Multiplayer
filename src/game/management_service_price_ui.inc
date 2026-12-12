@@ -33,7 +33,7 @@ bool price_ui_target(Runtime& r,const ServiceUi& ui,const a::ManagementServices&
 bool service_price_ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
     out={{"read_only",false},{"execution_ack",false},{"ui_attempted",false},{"captured",false},{"unknown",false}};auto* r=published.load(std::memory_order_acquire);std::string token;bool attempted=false;
     try{
-        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!Config::instance().local_test)return fail(e,"Service price UI requires owned ready local-test Mainthread");
+        if(!r||!r->ready||GetCurrentThreadId()!=r->thread||!mt2mp::lab::unlocked())return fail(e,"Service price UI requires owned ready local-test Mainthread");
         bool inside=false;if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"Service price UI requires original Go scope":e);
         a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||!ordered||Config::instance().is_host!=(c.role==a::Role::Host))return fail(e,e.empty()?"Service price UI requires exact ordered role/binding":e);
         if(!args.is_object()||args.size()!=7||!args.contains("command")||!args.at("command").is_string()||!args.contains("key")||!args.at("key").is_string()||!args.contains("ordinal")||!args.at("ordinal").is_number_integer()||!args.contains("token")||!args.at("token").is_string()||!args.contains("snapshot_uuid")||!args.at("snapshot_uuid").is_string()||!args.contains("epoch")||!args.at("epoch").is_number_unsigned()||!args.contains("generation")||!args.at("generation").is_number_unsigned())return fail(e,"Service price UI requires exact typed fields");

@@ -20,7 +20,7 @@ bool reference_keys(Runtime& r,const a::Context& c,const a::Binding& b,std::map<
     {live::apply_timing::PageReadScope base_type_pages(!live::apply_timing::PageReadScope::reader_active());
     if(!release_references::base_types(read,text,r.image,uintptr_t(world.state),types,e)||!release_references::base_types(read,text,r.image,uintptr_t(world.state),checked,e)||!release_references::add_base_keys(types,checked,out,e))return false;
     }
-    std::vector<remove_diagnostics::LocalTarget> props;if(!([&]{live::apply_timing::PageReadScope original_read(live::apply_timing::PageBoundary::OriginalCall);return remove_diagnostics::identity_targets(props,e);}()))return false;
+    std::vector<world_targets::LocalTarget> props;if(!([&]{live::apply_timing::PageReadScope original_read(live::apply_timing::PageBoundary::OriginalCall);return world_targets::identity_targets(props,e);}()))return false;
     for(const auto& prop:props){
         if(prop.world_epoch!=b.native_epoch||prop.world_generation!=b.native_generation||prop.snapshot_id!=c.snapshot_uuid||!prop.uid)
             return fail(e,"Release reference full-UID Building/Scenery current NativeOrigin differs: session_snapshot="+c.snapshot_uuid+" native_snapshot="+world.uuid+
@@ -28,7 +28,7 @@ bool reference_keys(Runtime& r,const a::Context& c,const a::Binding& b,std::map<
                 " prop_generation="+std::to_string(prop.world_generation)+" binding_generation="+std::to_string(b.native_generation)+
                 " uid="+std::to_string(prop.uid)+" key="+prop.record_key);
         const char* family=nullptr;
-        auto modular=[](const auto& target,std::string& cause){live::apply_timing::PageReadScope original_read(live::apply_timing::PageBoundary::OriginalCall);return remove_diagnostics::is_modular_target(target,cause);};
+        auto modular=[](const auto& target,std::string& cause){live::apply_timing::PageReadScope original_read(live::apply_timing::PageBoundary::OriginalCall);return world_targets::is_modular_target(target,cause);};
         if(!release_references::prop_family(prop,modular,family,e))
             return fail(e,"Release reference Building/Scenery type proof failed: uid="+std::to_string(prop.uid)+" key="+prop.record_key+
                 " type="+prop.type+" variant="+prop.variant+" normal_building="+std::to_string(prop.normal_building)+

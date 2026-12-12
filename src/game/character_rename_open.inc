@@ -68,11 +68,11 @@ bool execute_open(UiJob& job,std::string& error){
     if(!code(memory,error)||!open_code(memory,error)||!sample(memory,job.binding,job.context.snapshot_uuid,intent,before,error))return false;
     job.result["before"]=diagnostic_sample(before);
     if(!execute_menu(job,before,intent,error)||!offered_card(memory,job.arguments,card,error))return false;
-    a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     api.command=reinterpret_cast<Command>(state.image+0x6882a0);api.destroy_label="clicked";
-    a::ui_diagnostic::Window control;control.window=card.card;a::ui_diagnostic::Receipt receipt;
+    a::ui_native_call::Window control;control.window=card.card;a::ui_native_call::Receipt receipt;
     job.attempted=true;
-    if(!a::ui_diagnostic::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed)
+    if(!a::ui_native_call::process_calls().command(api,control,receipt,error)||!receipt.ui_command_returned||!receipt.record_cleanup_confirmed)
         return fail(error,error.empty()?"Character original class-card click lacks its complete native receipt":error);
     uintptr_t view=0,editor=0,outer=0;
     if(fault||!window(memory,before.selected,view,editor,outer,error)||!offered_control(memory,editor,outer,error)||

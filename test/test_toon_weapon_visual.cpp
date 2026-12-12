@@ -21,7 +21,7 @@ struct Fake final:Calls {
     bool attach(const Plan&,const Part&,Call& c,std::string& e)override{++attaches;c.attempted=true;if(fail_attach){e="original attach SEH";return false;}c.returned=true;same=true;return true;}
     bool matrix(const Plan&,const Part&,Call& c,std::string& e)override{c.attempted=c.returned=true;if(!matrix_ok)e="matrix differs";return matrix_ok;}
 };
-struct Memory final:placement_ui_probe::Memory {
+struct Memory final:native_memory::Memory {
     std::map<uintptr_t,std::vector<unsigned char>> blocks;uintptr_t next=0x100000;
     uintptr_t alloc(size_t size){const auto at=next;next+=((size+0xfff)&~size_t(0xfff))+0x1000;blocks[at].resize(size);return at;}
     bool copy(uintptr_t at,void* out,size_t n,std::string& e)override{auto it=blocks.upper_bound(at);if(it==blocks.begin()){e="fixture read missing";return false;}--it;

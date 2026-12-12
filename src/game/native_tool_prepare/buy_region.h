@@ -20,9 +20,9 @@ template<class W>bool same_world(const W& a,const W& b){
 inline bool flag(const nlohmann::json& value,const char* name,bool expected){
     const auto it=value.find(name);return it!=value.end()&&it->is_boolean()&&it->get<bool>()==expected;
 }
-inline bool idle(bool local_test,const nlohmann::json& controller,const nlohmann::json& region,
+inline bool idle(bool lab,const nlohmann::json& controller,const nlohmann::json& region,
                  float time_scale,int32_t edits,int32_t saves,std::string& e){
-    if(!local_test)return fail(e,"BuyRegion requires owned local test runtime");
+    if(!lab)return fail(e,"BuyRegion requires owned local test runtime");
     if(!flag(controller,"started",true)||!flag(controller,"pending",false)||!flag(controller,"locked",false))
         return fail(e,"BuyRegion Controller not idle");
     if(!flag(region,"initialized",true)||!flag(region,"enabled",true)||region.contains("error")||!flag(region,"pending_ui",false))

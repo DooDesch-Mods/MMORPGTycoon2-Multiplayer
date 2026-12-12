@@ -26,7 +26,7 @@ bool code(Memory& memory,std::string& error){
 }
 bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::BuildingStatusIntent& intent,Sample& out,std::string& error){
     out={};host::LookupApi api;host::NativeOrigin origin;if(!host::resolve_lookup(memory.process,state.image,exe_sha,api,error))return false;host::Reader reader(memory.process,origin,state.image,state.thread,api);
-    if(!reader.current(out.world,true,error)||!action_runtime::bound(out.world,binding,snapshot,error)||!remove_diagnostics::resolve_current_building_identity(snapshot,intent.key,out.building,out.uid,error))return false;
+    if(!reader.current(out.world,true,error)||!action_runtime::bound(out.world,binding,snapshot,error)||!world_targets::resolve_current_building_identity(snapshot,intent.key,out.building,out.uid,error))return false;
     uintptr_t ap=0,shard=0;uint8_t flag=2;
     if(!field(memory,out.building,0,ap,error)||ap!=state.image+0x16df760||!field(memory,out.building,0x170,shard,error)||shard!=out.world.root||!field(memory,out.building,0x7a8,out.value.state,error)||out.value.state<0||out.value.state>2||
        !field(memory,out.building,0x388,flag,error)||flag>1)return fail(error,error.empty()?"Building status root/full identity/state/construction differs":error);out.value.construction=flag;
@@ -54,7 +54,7 @@ bool entry(void* receiver,int32_t value)try{
     Memory memory;std::string error;const auto controller=typed_action_runtime::controller_status();a::Binding binding;const auto snapshot=net::current_snapshot_id();
     if(!ready||fault||pending||costume_edit::pending_ui()||dungeon_config::pending_ui()||dungeon_sound::pending_ui()||dungeon_gizmo::pending_ui()||dungeon_palette::pending_ui()||dungeon_light::pending_ui()||quest_list::pending_ui()||character_rename::pending_ui()||ability_edit::pending_ui()||GetCurrentThreadId()!=state.thread||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||value<0||value>2||!code(memory,error)||!typed_action_runtime::network_binding(snapshot,binding,error))return reject(error.empty()?"Building status capture requires idle bound Mainthread Controller":error);
     uint64_t uid=0;a::BuildingStatusIntent intent;intent.state=value;intent.dungeon_ui=caller==0x6dcf82||caller==0x6dcfca||caller==0x6dcfda;
-    if(!field(memory,uintptr_t(receiver),0x18,uid,error)||!remove_diagnostics::resolve_current_building_key(snapshot,uintptr_t(receiver),uid,intent.key,error)||!field(memory,uintptr_t(receiver),0x7a8,intent.before,error))return reject(error);
+    if(!field(memory,uintptr_t(receiver),0x18,uid,error)||!world_targets::resolve_current_building_key(snapshot,uintptr_t(receiver),uid,intent.key,error)||!field(memory,uintptr_t(receiver),0x7a8,intent.before,error))return reject(error);
     Sample before;if(!sample(memory,binding,snapshot,intent,before,error)||before.building!=uintptr_t(receiver)||!eligible(intent,before.value,error))return reject(error.empty()?"Building status current captured receiver differs":error);
     pending=Pending{binding,snapshot,intent};++captures;return true;
 }catch(const std::exception& exception){fault=true;return reject(std::string("Building status capture boundary: ")+exception.what());}catch(...){fault=true;return reject("Building status capture non-standard exception");}

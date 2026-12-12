@@ -4,7 +4,7 @@ namespace {
 namespace qa=quest_authoring;
 namespace guards=npc_quest_list_ui_codes;
 namespace vr=npc_quest_visitor_reader;
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 struct Hook {Command original=nullptr;uint64_t generation=0;};
 Hook npc_hook,selector_hook;
 bool ready=false,installed=false,fault=false,replaying=false;
@@ -270,28 +270,28 @@ bool prepare_edit(Memory& m,uintptr_t row,const a::NpcQuestListIntent& intent,st
 }
 
 bool prepare_command(Memory& m,const a::Binding& binding,const action_runtime::ui::LocalBinding& local,const qr::Witness& witness,const a::NpcQuestListIntent& intent,
-                     a::ui_diagnostic::Api& api,a::ui_diagnostic::Window& window,std::string& e){
+                     a::ui_native_call::Api& api,a::ui_native_call::Window& window,std::string& e){
     const auto slot=intent.remove_slot;
-    if(!a::ui_diagnostic::resolve_api(m,state.image,exe_sha,api,e))return false;
+    if(!a::ui_native_call::resolve_api(m,state.image,exe_sha,api,e))return false;
     json tool;if(!info_default_tool(m,tool,e))return false;
-    a::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_diagnostic::Family::Building};
-    a::ui_diagnostic::Receipt receipt;json window_receipt;
-    if(!a::ui_diagnostic::process_calls().select(api,context,receipt,e)||!action_runtime::live_npc_window(m,state.image,local,window,window_receipt,e))return false;
+    a::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_native_call::Family::Building};
+    a::ui_native_call::Receipt receipt;json window_receipt;
+    if(!a::ui_native_call::process_calls().select(api,context,receipt,e)||!action_runtime::live_npc_window(m,state.image,local,window,window_receipt,e))return false;
     if(slot<0){api.command=reinterpret_cast<Command>(state.image+guards::npc.rva);api.destroy_label="AddQuest";}
     else {uintptr_t row=0;const auto& owner=witness.owners.at(local.object);
         if(size_t(slot)>=owner.state.local.size()||!selector(m,window.window,local.object,owner.state.local[size_t(slot)].quest,row,e))return false;
         window.window=row;api.command=reinterpret_cast<Command>(state.image+guards::selector.rva);api.destroy_label=edit_label(intent.edit);if(intent.edit!=a::QuestListEdit::List&&!prepare_edit(m,row,intent,e))return false;}
     return true;
 }
-uint32_t label(a::ui_diagnostic::RecordEquals equals,void* record,const char* wanted,bool& result)noexcept{
+uint32_t label(a::ui_native_call::RecordEquals equals,void* record,const char* wanted,bool& result)noexcept{
     __try{result=equals(record,wanted);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 bool capture(bool remove,void* receiver,void* record)try{
     auto& hook=remove?selector_hook:npc_hook;
     if(!hook.original){fault=true;reject("Quest list original unavailable");return false;}
     if(!net::session_wire::connected())return hook.original(receiver,record);
-    Memory m;std::string e;a::ui_diagnostic::Api api;bool relevant=false;
-    if(!a::ui_diagnostic::resolve_api(m,state.image,exe_sha,api,e)){fault=true;reject(e);return false;}
+    Memory m;std::string e;a::ui_native_call::Api api;bool relevant=false;
+    if(!a::ui_native_call::resolve_api(m,state.image,exe_sha,api,e)){fault=true;reject(e);return false;}
     a::QuestListEdit editing=a::QuestListEdit::List;
     auto seh=label(api.label_equals,record,remove?"Destroy":"AddQuest",relevant);
     if(remove&&!relevant&&!seh)for(const auto kind:{a::QuestListEdit::Title,a::QuestListEdit::Kills,a::QuestListEdit::Rewards}){
@@ -315,7 +315,7 @@ bool capture(bool remove,void* receiver,void* record)try{
     if(!field(m,npc,0x18,uid,e)||!action_runtime::local_key(npc,uid,key,e)||!field(m,npc,0x178,region,e)||!field(m,region,0x834,region_id,e)){reject(e);return false;}
     Pin p;action_runtime::ui::LocalBinding local;qr::Witness witness;References refs;d::Sample sample;a::NpcQuestListState value;
     if(!bind_owner(m,binding,snapshot,key,region_id,local,p,e)||local.object!=npc||!state_read(m,binding,snapshot,p,local,key,witness,refs,sample,value,e)||sample.undo.active_graph){reject(e.empty()?"Quest list captured owner or Undo differs":e);return false;}
-    a::ui_diagnostic::Window window;json window_receipt;uintptr_t selected=0;
+    a::ui_native_call::Window window;json window_receipt;uintptr_t selected=0;
     if(!action_runtime::live_npc_window(m,state.image,local,window,window_receipt,e)||
        (!remove&&window.window!=uintptr_t(receiver))||
        (remove&&(slot<0||size_t(slot)>=witness.owners.at(npc).state.local.size()||witness.owners.at(npc).state.local[size_t(slot)].quest!=quest||
@@ -428,13 +428,13 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         if(!state_read(m,binding,request.snapshot_uuid,p,local,request.canonical_record_key,before,refs,sample,value,e)||value!=authority->quest_list_before||sample.state.region_random!=region_random)return unknown(e.empty()?"Quest list Host RNG readback differs":e);}
     op.before=before;op.refs_before=refs;op.sample=sample;op.evidence.before=ledger(sample.money);op.evidence.quest_list_before=value;
     if(intent.edit==a::QuestListEdit::List&&intent.remove_slot>=0)op.before.removed={before.owners.at(local.object).state.local[size_t(intent.remove_slot)].quest};
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window window;
+    a::ui_native_call::Api api;a::ui_native_call::Window window;
     if(!prepare_command(m,binding,local,before,intent,api,window,e))return unknown(e);
     qr::Witness prepared;References prepared_refs;d::Sample prepared_sample;a::NpcQuestListState prepared_value;
     if(!state_read(m,binding,request.snapshot_uuid,p,local,request.canonical_record_key,prepared,prepared_refs,prepared_sample,prepared_value,e,&before)||prepared_value!=value||
        !qr::unchanged(before,prepared,e)||prepared_refs.local!=refs.local||!no_gameplay_change(sample,prepared_sample))return unknown(e.empty()?"Quest list original menu preparation changed gameplay":e);
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=window.window;replay_remove=intent.remove_slot>=0;replay_edit=intent.edit;original_calls=0;
-    const bool returned=a::ui_diagnostic::process_calls().command(api,window,receipt,e);op.calls=original_calls;replaying=false;replay_receiver=0;op.returned=receipt.ui_command_returned;
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=window.window;replay_remove=intent.remove_slot>=0;replay_edit=intent.edit;original_calls=0;
+    const bool returned=a::ui_native_call::process_calls().command(api,window,receipt,e);op.calls=original_calls;replaying=false;replay_receiver=0;op.returned=receipt.ui_command_returned;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(e.empty()?"Quest list original menu transaction lacks exact once/cleanup receipt":e);
     Pin after_pin;action_runtime::ui::LocalBinding after_local;d::Sample after;a::NpcQuestListState final;
     if(!bind_owner(m,binding,request.snapshot_uuid,request.canonical_record_key,intent.region,after_local,after_pin,e)||after_local.object!=op.owner||!same_world(after_pin.world,p.world)||
@@ -508,13 +508,13 @@ bool native_ui(const json& args,json& result,std::string& e)try{
     auto& job=jobs.emplace(token,json{{"token",token},{"owner_key",key},{"region_id",region},{"remove_slot",slot},{"attempted",false},{"returned",false},
         {"captured",false},{"submitted",false},{"terminal",false},{"confirmed",false},{"unknown",false}}).first->second;
     const auto unknown=[&](const std::string& why){ui_token.clear();fault=true;e=why.empty()?"Quest list UI failed without cause":why;job["cause"]=e;job["unknown"]=true;job["terminal"]=true;result=job;return false;};
-    job["attempted"]=true;a::ui_diagnostic::Api api;a::ui_diagnostic::Window window;
+    job["attempted"]=true;a::ui_native_call::Api api;a::ui_native_call::Window window;
     if(!prepare_command(m,binding,local,before,intent,api,window,e))return unknown(e);
     qr::Witness prepared;References prepared_refs;d::Sample prepared_sample;a::NpcQuestListState prepared_value;
     if(!state_read(m,binding,snapshot,p,local,key,prepared,prepared_refs,prepared_sample,prepared_value,e,&before)||prepared_value!=value||
        !qr::unchanged(before,prepared,e)||prepared_refs.local!=refs.local||!no_gameplay_change(sample,prepared_sample))return unknown(e.empty()?"Quest list UI preparation changed gameplay":e);
-    a::ui_diagnostic::Receipt receipt;const auto count=captures;ui_token=token;
-    const bool returned=a::ui_diagnostic::process_calls().command(api,window,receipt,e);ui_token.clear();job["returned"]=receipt.ui_command_returned;
+    a::ui_native_call::Receipt receipt;const auto count=captures;ui_token=token;
+    const bool returned=a::ui_native_call::process_calls().command(api,window,receipt,e);ui_token.clear();job["returned"]=receipt.ui_command_returned;
     job["record_cleanup_confirmed"]=receipt.record_cleanup_confirmed;
     if(!returned||captures!=count+1||!pending||pending->token!=token||pending->owner!=key||pending->intent!=intent)return unknown(e.empty()?"Quest list original UI command lacks exact deferred capture: "+cause:e);
     qr::Witness after;References after_refs;d::Sample after_sample;a::NpcQuestListState after_value;

@@ -10,10 +10,10 @@ bool finish_duplicate(const PlacementBefore& before,const std::string& snapshot,
         return fail(e,"Construction original Duplicate Job delta exceeds exact created Buildings");
     for(size_t i=0;i<before.queue.jobs.size();++i)if(before.queue.jobs[i]!=queue.jobs[i])
         return fail(e,"Construction original Duplicate changed a previous Job");
-    struct Created {remove_diagnostics::LocalTarget target;uintptr_t region=0;};
+    struct Created {world_targets::LocalTarget target;uintptr_t region=0;};
     std::map<uintptr_t,Created> created_owners;std::set<std::string> keys;
     for(const auto& [uid,key]:created){Created value;
-        if(!remove_diagnostics::resolve_record_target(snapshot,key,value.target,e)||!at(value.target.object,0x178,value.region,e))return false;
+        if(!world_targets::resolve_record_target(snapshot,key,value.target,e)||!at(value.target.object,0x178,value.region,e))return false;
         const auto& target=value.target;
         if(!uid||!target.normal_building||target.normal_scenery||target.uid!=uid||target.record_key!=key||target.snapshot_id!=snapshot||
            target.world_epoch!=after.pin.origin.world_epoch||target.world_generation!=after.pin.origin.generation||

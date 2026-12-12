@@ -1,5 +1,5 @@
 #include "alert_cleanup_invoke.h"
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "../live_host_state/memory_query_timing.h"
 #include "mt2mp/core/hash.h"
 #include <Windows.h>
@@ -17,7 +17,7 @@ using Original=void(*)(uintptr_t);
 uintptr_t image=0;
 Original original_deinit=nullptr;
 Callbacks callbacks;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 std::mutex installation;
 std::array<unsigned char,16> installed{};
 std::array<unsigned char,64> relocated{};

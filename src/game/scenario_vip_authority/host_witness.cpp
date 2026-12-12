@@ -22,7 +22,7 @@ struct Producer {
 Producer producer;
 std::atomic<uint32_t> observation_thread=0;
 std::atomic<bool> wrong_thread=false;
-placement_ui_probe::ProcessMemory host_memory;
+native_memory::ProcessMemory host_memory;
 bool same_world(const World& a,const World& b){return a.game==b.game&&a.mode==b.mode&&a.state==b.state&&a.world==b.world&&
     a.map==b.map&&a.uuid==b.uuid&&a.sha256==b.sha256&&a.bytes==b.bytes&&a.world_epoch==b.world_epoch&&a.generation==b.generation;}
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}

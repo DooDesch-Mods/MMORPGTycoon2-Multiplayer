@@ -10,7 +10,7 @@ struct Pending {a::Binding binding;std::string snapshot;a::AbilityMembershipInte
 struct NativeObjects:ability_receiver_cleanup::State {
     alignas(16) std::array<unsigned char,0x348> view{};
     alignas(16) std::array<unsigned char,0x390> slot{};
-    a::ui_diagnostic::NativeRecordStorage record{};
+    a::ui_native_call::NativeRecordStorage record{};
     uint64_t source_uid=0;ability_receiver_cleanup::Receipt cleanup;
     bool primary_attempted=false,primary_returned=false,primary_accepted=false;
     uint32_t primary_exception=0,cleanup_exception=0;
@@ -129,8 +129,8 @@ bool queue(uintptr_t owner,a::AbilityMembershipIntent intent,uintptr_t prototype
 bool new_entry(void* receiver,void* record)try{
     if(!original_new){fault=true;return reject("Ability New original is unavailable");}
     if(!net::session_wire::connected()||executing)return original_new(receiver,record);
-    Memory memory;std::string error;a::ui_diagnostic::Api api;bool relevant=false;
-    if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
+    Memory memory;std::string error;a::ui_native_call::Api api;bool relevant=false;
+    if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
     if(!command_token_label::read(memory,record,"NewAbility",relevant,error)){fault=true;return reject(error);}if(!relevant)return original_new(receiver,record);
     uintptr_t tokens=0,owner=0,ap=0;int32_t count=0,capacity=0,type=0,level=0;std::string label;
     if(!field(memory,uintptr_t(receiver),0,ap,error)||!field(memory,uintptr_t(receiver),0x340,owner,error)||

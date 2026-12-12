@@ -8,8 +8,8 @@ bool service_sample(Runtime& r,const std::map<uintptr_t,std::string>& destinatio
     auto read=[&](uintptr_t p,size_t offset,auto& value,std::string& cause){return at(r,p,offset,value,cause);};
     auto string=[&](uintptr_t p,std::string& value,std::string& cause){return text(r,p,value,4096,cause);};
     auto destination=[&](uintptr_t p,std::string& key,std::string& cause){const auto found=destinations.find(p);if(found==destinations.end())return fail(cause,"Service Frame destination lacks complete canonical Building identity");if(proved_buildings&&!proved_buildings->contains(p)){
-            remove_diagnostics::LocalTarget actual;
-            if(!remove_diagnostics::resolve_identity_destination(p,actual,cause))return false;
+            world_targets::LocalTarget actual;
+            if(!world_targets::resolve_identity_destination(p,actual,cause))return false;
             if(actual.object!=p||actual.record_key!=found->second)return fail(cause,"Service Frame referenced destination canonical identity changed");
         }key=found->second;return true;};
     a::ServiceMembershipState state;
@@ -21,9 +21,9 @@ bool service_sample(Runtime& r,const std::map<uintptr_t,std::string>& destinatio
 }
 bool services_read(Runtime& r,const a::Context& c,const a::Binding& b,Local& local,service_live::State& out,std::string& e){
     local.services.clear();local.service_destinations.clear();out.clear();if(!uptime_native::fault.empty())return fail(e,uptime_native::fault);
-    std::vector<remove_diagnostics::LocalTarget> census;
+    std::vector<world_targets::LocalTarget> census;
     {std::optional<live::apply_timing::Scope> measured_identity;if(live::apply_timing::host_capture_depth)measured_identity.emplace(live::apply_timing::host_query_part==live::apply_timing::Part::HostQueryManagementFinish?live::apply_timing::Part::HostManagementFinishIdentityBuildings:live::apply_timing::Part::HostManagementIdentityBuildings);
-    if(!remove_diagnostics::identity_building_targets(census,e,&local.service_destinations,true))return false;}
+    if(!world_targets::identity_building_targets(census,e,&local.service_destinations,true))return false;}
     std::set<uintptr_t> proved_buildings;
     for(const auto& target:census){
         const auto destination=local.service_destinations.find(target.object);

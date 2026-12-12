@@ -2,7 +2,7 @@
 #include "control_host_step.h"
 #include "control_native_calls.h"
 #include "../typed_action/action_session.h"
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 
 namespace mt2mp::control_input {
 class NativePort {
@@ -10,7 +10,7 @@ class NativePort {
     action_session::Binding binding_;
     uintptr_t image_{};
     bool replica_{};
-    ::placement_ui_probe::ProcessMemory memory_;
+    ::native_memory::ProcessMemory memory_;
     bool resolve(const Target&,LocalBinding&,uint64_t&,std::string&);
     bool code(std::string&);
     bool checked(uint32_t,const char*,std::string&);

@@ -15,7 +15,7 @@ void retire_histories(){
     }
 }
 json history_ordered_receipt(){
-    if(!Config::instance().local_test)return nullptr;
+    if(!mt2mp::lab::unlocked())return nullptr;
     const History* latest=nullptr;
     for(const auto& [id,op]:history_operations){(void)id;
         if(op.ordered&&op.confirmed&&(!latest||op.request.host_revision>latest->request.host_revision))latest=&op;
@@ -105,14 +105,14 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
         const auto found=std::find_if(before.props.handles.begin(),before.props.handles.end(),[&](const auto& row){return row.second.uid==uid&&row.second.object==saved.object;});
         if(found==before.props.handles.end()||!prior.emplace(uid,found->first).second)return unknown("Scenery history before full UID lacks its canonical alias");
     }
-    auto retire=[&](const auto& ids,auto& keys,std::string& why){return remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
+    auto retire=[&](const auto& ids,auto& keys,std::string& why){return world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
     auto restore=[&](uint64_t uid,const std::string& key,std::string& why){
         const auto birth=source->births.find(uid),removed=source->removed.find(uid);
         if(birth==source->births.end()&&removed==source->removed.end())return q::fail(why,"Scenery history restore UID is outside the complete original graph");
         const auto& expected=birth!=source->births.end()?birth->second:removed->second;uintptr_t pointer=0;Saved actual;
         return find(uid,pointer,why)&&scenery_make_history::live(r->memory,r->image,pointer,uid,before.props.world.root,before.region,find,actual,why)&&
             (scenery_stroke_history::same_inputs(actual,expected)||q::fail(why,"Scenery history native restored full stored inputs differ before Record capture"))&&
-            remove_diagnostics::restore_redone_building(request.snapshot_uuid,key,uid,why);
+            world_targets::restore_redone_building(request.snapshot_uuid,key,uid,why);
     };
     auto records=[&](std::string& why){return sample(*r,binding,source->request.scenery_stroke.region,source->aliases,op.after,why)&&
         (same_binding(before,op.after)||q::fail(why,"Scenery history complete Record capture changed its World binding"))&&

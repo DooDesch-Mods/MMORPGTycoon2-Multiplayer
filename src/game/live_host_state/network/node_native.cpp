@@ -5,7 +5,7 @@
 #include "native_open_runtime.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/core/hash.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -42,7 +42,7 @@ bool once(const Pin& pin,Census& out,std::string& e){
     out={};if(!world(pin,e))return false;
     building_mixed_identity::opened_file::CurrentWorld actual;
     if(!native_open_runtime::read_current_world(actual,e))return false;
-    placement_ui_probe::ProcessMemory memory;connected_network_native::Graph graph;
+    native_memory::ProcessMemory memory;connected_network_native::Graph graph;
     if(!connected_network_native::graph(memory,pin.image,uintptr_t(actual.map)+0x1c0,graph,e))return false;
     namespace nr=network_node_native::read;std::vector<uintptr_t> regions;
     if(!nr::array(memory,uintptr_t(actual.map),0x358,0x360,0x364,16384,regions,e))return false;
@@ -182,7 +182,7 @@ class Native final:public Port {
         return (actual.context.role==action_session::Role::Client&&actual.selected==0&&actual==expected)||fail(e,"network scalar actual Client Clock0/epoch/owners differ");
     }
     bool scalar_region(uintptr_t region,uintptr_t manager,int32_t id,std::string& e){
-        namespace r=network_node_native::read;placement_ui_probe::ProcessMemory memory;
+        namespace r=network_node_native::read;native_memory::ProcessMemory memory;
         uintptr_t map=0,shard=0,actual_manager=0,owner=0;int32_t actual_id=-1;
         if(!r::at(memory,pin_.image,0x13eb8c0,map,e)||!r::ap(memory,map,pin_.image,0x1748c00,e)||!r::ap(memory,region,pin_.image,0x178dcd0,e)||
            !r::at(memory,region,0x70,shard,e)||!r::at(memory,region,0x834,actual_id,e)||!r::at(memory,region,0x978,actual_manager,e)||
@@ -190,20 +190,20 @@ class Native final:public Port {
         return (shard==map+0x1c0&&actual_id==id&&actual_manager==manager&&owner==region)||fail(e,"network scalar Region/root/manager reciprocity differs");
     }
     bool scalar_node(size_t index,std::string& e){
-        placement_ui_probe::ProcessMemory memory;const auto& expected=pin_nodes_.nodes[index];
+        native_memory::ProcessMemory memory;const auto& expected=pin_nodes_.nodes[index];
         if(!scalar_members_.check(memory,expected.object,e)||!scalar_region(expected.region,expected.manager,expected.region_id,e))return false;
         uintptr_t root=0;if(!network_node_native::read::at(memory,expected.region,0x70,root,e))return false;
         Node actual;if(!connected_network_native::node(memory,pin_.image,root,expected.object,expected.region,expected.manager,expected.region_id,actual,e))return false;
         return owner(actual,expected)||fail(e,"network scalar native Node owner differs");
     }
     bool scalar_pipe(size_t index,std::string& e){
-        placement_ui_probe::ProcessMemory memory;const auto& expected=pin_nodes_.pipes[index];
+        native_memory::ProcessMemory memory;const auto& expected=pin_nodes_.pipes[index];
         if(!scalar_members_.check(memory,expected.object,e)||!scalar_region(expected.region,expected.manager,expected.region_id,e))return false;
         Pipe actual;if(!network_topology_native::pipe(memory,pin_.image,expected.object,expected.region,expected.manager,expected.region_id,actual,e))return false;
         return owner(actual,expected)||fail(e,"network scalar native Pipe owner differs");
     }
     bool scalar_connection(size_t index,std::string& e){
-        placement_ui_probe::ProcessMemory memory;const auto& expected=pin_nodes_.connections[index];
+        native_memory::ProcessMemory memory;const auto& expected=pin_nodes_.connections[index];
         if(!scalar_members_.check(memory,expected.object,e))return false;
         Connection actual;if(!network_topology_native::connection(memory,pin_.image,expected.object,actual,e))return false;
         if(!owner(actual,expected))return fail(e,"network scalar Connection reciprocal owner/key differs");
@@ -244,7 +244,7 @@ public:
         if(before.other_graph_sha256!=target.other_graph_sha256||before.nodes.size()!=target.nodes.size()||before.pipes.size()!=target.pipes.size()||before.connections.size()!=target.connections.size())return fail(e,"network complete non-Node graph differs");
         if(before.managers.has_value()!=target.managers.has_value()||(before.managers&&before.managers->size()!=target.managers->size()))return fail(e,"network complete Manager membership differs");
         if(before.managers)for(size_t i=0;i<before.managers->size();++i)if((*before.managers)[i].region!=(*target.managers)[i].region)return fail(e,"network Manager RegionID differs before native stores");
-        placement_ui_probe::ProcessMemory memory;unsigned char bytes[8]{};
+        native_memory::ProcessMemory memory;unsigned char bytes[8]{};
         constexpr unsigned char expected[]={0xc6,0x81,0x70,0x01,0x00,0x00,0x01,0xc3};
         if(!memory.copy(pin_.image+0x2a8460,bytes,sizeof bytes,e)||std::memcmp(bytes,expected,sizeof bytes))return fail(e,e.empty()?"network native bandwidth notification bytes differ":e);
         for(size_t i=0;i<target.nodes.size();++i){const auto& t=target.nodes[i];const auto& a=before.nodes[i];
@@ -264,7 +264,7 @@ public:
         if(!planned_)return fail(e,"network scalar block requires actual preflight");
         Census actual;if(!current(actual,e))return false;
         ScalarMembership members;std::vector<std::pair<bool,size_t>> parents;
-        placement_ui_probe::ProcessMemory memory;
+        native_memory::ProcessMemory memory;
         std::map<uintptr_t,size_t> nodes,pipes;
         for(size_t i=0;i<pin_nodes_.nodes.size();++i){const auto& n=pin_nodes_.nodes[i];nodes.emplace(n.object,i);if(!members.add(memory,n.manager,0x20,n.object,pin_nodes_.state.nodes[i].index,e))return false;}
         for(size_t i=0;i<pin_nodes_.pipes.size();++i){const auto& p=pin_nodes_.pipes[i];pipes.emplace(p.object,i);if(!members.add(memory,p.manager,0x50,p.object,pin_nodes_.state.pipes[i].index,e))return false;}

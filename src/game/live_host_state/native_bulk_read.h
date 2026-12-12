@@ -1,5 +1,5 @@
 #pragma once
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -12,7 +12,7 @@
 namespace mt2mp::game::live_host_state {
 // Keep each existing guarded copy inside one VirtualQuery region while allowing
 // the known Record/Toon array to span adjacent readable regions.
-inline bool read_native_block(placement_ui_probe::Memory& memory,uintptr_t address,void* output,size_t bytes,std::string& error){
+inline bool read_native_block(native_memory::Memory& memory,uintptr_t address,void* output,size_t bytes,std::string& error){
     if(!address||!output||!bytes||address>UINTPTR_MAX-(bytes-1)){error="live native bulk address/extent invalid";return false;}
     size_t offset=0;
     while(offset<bytes){

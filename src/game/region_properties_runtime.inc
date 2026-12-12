@@ -354,7 +354,7 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
     const bool member_census=clear_members||sale;
     action::RegionLevelState sale_actors;uintptr_t sale_global=0;sale_native::UndoWitness sale_undo;int32_t refund=0;
     if(!property_read(*r,request.region_property.id,0,before,view,e,member_census)||!bound(view,binding,request.snapshot_uuid,e))return action::Outcome::RejectedNoEffect;
-    if(clear_members){json shared;if(!remove_diagnostics::bindings(shared,e))return action::Outcome::RejectedNoEffect;}
+    if(clear_members){json shared;if(!world_targets::bindings(shared,e))return action::Outcome::RejectedNoEffect;}
     action::Ledger money;if(!ledger(money,e))return action::Outcome::RejectedNoEffect;
     if(sale){
         if(!level_state(*r,view,{0,0},sale_actors,sale_global,e)||!sale_native::read_undo(r->memory,r->image,sale_undo,e))return action::Outcome::RejectedNoEffect;
@@ -504,7 +504,7 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
     }else {
         std::set_difference(view.scenery_uids.begin(),view.scenery_uids.end(),after_view.scenery_uids.begin(),after_view.scenery_uids.end(),std::back_inserter(removed));
     }
-    if(!remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,removed,saved.retired_keys,e)||
+    if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,removed,saved.retired_keys,e)||
        !sha256(json(saved.retired_keys).dump(),saved.evidence.region_retired_sha256,e))return unknown("region property member retirement failed: "+e);
     saved.removed_lookup_absent=true;
     saved.removed_uids=removed;

@@ -6,7 +6,7 @@
 #include "job_retire.h"
 #include "creation/native_calls.h"
 #include "developer_staff/read.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include <mutex>
 #include <optional>
 namespace mt2mp::game::bug_authority {
@@ -31,7 +31,7 @@ struct Runtime {
     uint64_t publication=0,random_occurrence=0,specific_occurrence=0,record_occurrence=0;
     uint64_t publication_random=0,publication_specific=0,publication_record=0;
     std::recursive_mutex gate;
-    placement_ui_probe::ProcessMemory memory;
+    native_memory::ProcessMemory memory;
 };
 Runtime& runtime();
 bool work_parent(const Row&,uintptr_t&,uintptr_t&,std::string&);

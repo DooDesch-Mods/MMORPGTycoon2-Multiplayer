@@ -1,6 +1,6 @@
 #pragma once
 #include "../typed_action/action_session.h"
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -55,8 +55,8 @@ struct Plan {
     bool humanoid=false;
     bool operator==(const Plan&)const=default;
 };
-bool read_plan(placement_ui_probe::Memory&,uintptr_t image,uintptr_t toon,Plan&,std::string&);
-bool read_attachment(placement_ui_probe::Memory&,const Plan&,bool& matching,std::string&);
+bool read_plan(native_memory::Memory&,uintptr_t image,uintptr_t toon,Plan&,std::string&);
+bool read_attachment(native_memory::Memory&,const Plan&,bool& matching,std::string&);
 
 // Native calls are separate from the actual orchestration so its partial effects
 // and no-replay behavior can be tested without replacing the orchestration body.

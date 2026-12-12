@@ -54,7 +54,7 @@ void original(uintptr_t receiver,float dt){
 void update(){vip::host_update(scenario,std::bit_cast<float>(uint32_t(0x3eaaaaab)),image+0x4fa375,original);}
 void bind(std::string& e){need(vip::host_bind(context,binding,epoch,e),e.c_str());}
 }
-namespace placement_ui_probe {
+namespace native_memory {
 bool ProcessMemory::copy(uintptr_t p,void* out,size_t size,std::string& e){return fixture::memory.copy(p,out,size,e);}
 }
 namespace mt2mp::game::native {

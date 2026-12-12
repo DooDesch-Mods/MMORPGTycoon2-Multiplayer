@@ -574,12 +574,12 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     auto unknown=[&](const std::string& cause){error=op.cause=cause;return action::Outcome::Unknown;};
     uintptr_t active=0;if(!field(memory,cursor,0x190,active,error))return unknown(error);
     if(active!=item.behaviour){
-        placement_ui_probe::Request ui;ui.family=placement_ui_probe::Family::NPC;
-        ui.type=name;ui.variant="npc";placement_ui_probe::Binding existing;
-        placement_ui_probe::Context context{state.image,uintptr_t(world.origin.state),
+        placement_tool::Request ui;ui.family=placement_tool::Family::NPC;
+        ui.type=name;ui.variant="npc";placement_tool::Binding existing;
+        placement_tool::Context context{state.image,uintptr_t(world.origin.state),
             world.origin.world_epoch,world.origin.generation,state.thread};
-        placement_ui_probe::ProcessMemory ui_memory;
-        if(!placement_ui_probe::read_existing_tool(ui_memory,context,ui,existing,error)||
+        native_memory::ProcessMemory ui_memory;
+        if(!placement_tool::read_existing_tool(ui_memory,context,ui,existing,error)||
            existing.behaviour!=item.behaviour)return unknown(error.empty()?"NPC original ItemButton owner differs":error);
         op.attempted|=1;const auto seh=original_press(state.image,existing.button);
         if(seh)return unknown("NPC original ItemButton Press SEH="+std::to_string(seh));op.returned|=1;

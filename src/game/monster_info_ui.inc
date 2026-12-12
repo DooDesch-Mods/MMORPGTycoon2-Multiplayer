@@ -1,5 +1,5 @@
 namespace {
-bool info_window(Memory& m,const a::ui_capture::LocalBinding& local,a::ui_diagnostic::Window& window,json& receipt,std::string& e){
+bool info_window(Memory& m,const a::ui_capture::LocalBinding& local,a::ui_native_call::Window& window,json& receipt,std::string& e){
     window={};receipt=json::object();uintptr_t ap=0,focused=0,command=0,proxy=0,target=0;int32_t count=0;uint8_t visible=0;
     if(!field(m,local.manager,0x30,count,e)||!field(m,local.manager,0x80,focused,e))return false;
     receipt["selected_count"]=count;receipt["focused_matches"]=focused==local.object;
@@ -115,7 +115,7 @@ bool info_code(Memory& m,std::string& e){
     for(const auto& c:monster_info_codes::values){std::string bytes(c.size,'\0'),sha;
         if(!m.copy(state.image+c.rva,bytes.data(),bytes.size(),e)||!quest_bridge::sha256(bytes,sha,e))return false;
         if(sha!=c.sha)return fail(e,"Monster InfoWindow native body differs RVA="+std::to_string(c.rva));}
-    for(const auto& guard:move_ui_probe::code::guards){std::vector<unsigned char> bytes(guard.size);
+    for(const auto& guard:move_ui_code::guards){std::vector<unsigned char> bytes(guard.size);
         if(!m.copy(state.image+guard.rva,bytes.data(),bytes.size(),e))return false;
         if(std::memcmp(bytes.data(),guard.bytes,guard.size))return fail(e,"Monster original Move input body differs RVA="+std::to_string(guard.rva));}
     return true;

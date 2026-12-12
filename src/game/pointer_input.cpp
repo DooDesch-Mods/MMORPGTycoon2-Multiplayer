@@ -136,7 +136,7 @@ void append(const json& args,const std::string& action,Job& job,int width,int he
 
 bool queue(const json& args,json& result,std::string& error){
     if(!game_thread||GetCurrentThreadId()!=game_thread){error="pointer input runs only on the game thread after its first GameUpdate";return false;}
-    if(!Config::instance().local_test){error="pointer input is limited to the owned local test";return false;}
+    if(!mt2mp::lab::unlocked()){error="pointer input is limited to the launcher test profile";return false;}
     if(!args.is_object()||!args.contains("token")||!args.at("token").is_string()||!args.contains("action")||!args.at("action").is_string())
         throw std::runtime_error("native_pointer requires token and action");
     const auto token=args.at("token").get<std::string>(),action=args.at("action").get<std::string>();

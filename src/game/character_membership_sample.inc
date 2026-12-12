@@ -107,7 +107,7 @@ bool external_owners(Memory& memory,const a::Binding& binding,const std::string&
     {
     character_catalogue_timing::Scope prop_names(character_catalogue_timing::Part::ExternalProps);
     // Character Record references need current canonical identity and full UID.
-    json props;if(!remove_diagnostics::identity_bindings(props,error))return false;
+    json props;if(!world_targets::identity_bindings(props,error))return false;
     for(const auto& prop:props.at("bindings")){if(prop.at("revoked").get<bool>())continue;
         if(prop.at("unknown").get<bool>()||prop.at("snapshot_id")!=snapshot)return fail(error,"Character complete original Record shared prop alias is unknown or foreign");
         uintptr_t pointer=0;const auto seh=lookup(out.api.find,prop.at("local_uid").get<uint64_t>(),pointer);

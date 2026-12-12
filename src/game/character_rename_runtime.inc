@@ -1,6 +1,6 @@
 namespace character_rename {
 namespace {
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 Command original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0;bool installed=false,ready=false,fault=false,replaying=false;
 uintptr_t replay_receiver=0;uint8_t replay_property=0;uint32_t original_calls=0;std::string cause,last_action;
 struct Sample {
@@ -349,11 +349,11 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!op.ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Character rename original Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired_rng)return unknown(error.empty()?"Character rename Host RNG readback differs":error);
     op.evidence.before=op.before.money;op.evidence.character_rename_before=op.before.value;
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window command_window;command_window.window=view;
-    if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label=stat_label(intent.property);
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=view;replay_property=intent.property;original_calls=0;
+    a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=view;
+    if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label=stat_label(intent.property);
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=view;replay_property=intent.property;original_calls=0;
     if(op.ordered){if(rename_tail.armed)return unknown("Character rename presentation scope already active");rename_tail={true,view,before.selected,0,&binding,&request};}
-    const bool returned=a::ui_diagnostic::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
+    const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     const auto presentation_calls=rename_tail.calls;op.presentation_calls=presentation_calls;rename_tail={};
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Character rename original transaction lacks exact once/cleanup receipt":error);
     if(op.ordered){

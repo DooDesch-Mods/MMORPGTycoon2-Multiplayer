@@ -4,7 +4,7 @@
 #include "session_provider.h"
 #include "typed_action/tick_authority.h"
 #include "mt2mp/core/config.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/hook_engine.h"
 #include "mt2mp/net/session_wire.h"
@@ -56,7 +56,7 @@ struct Runtime {
     std::string install_cause;
     std::atomic<bool> ready{false};
     std::atomic<SetFee> purchase{nullptr},subscription{nullptr};
-    placement_ui_probe::ProcessMemory memory;
+    native_memory::ProcessMemory memory;
     std::optional<Pending> pending;
     std::map<std::string,Operation> operations;
     std::map<std::string,UiAttempt> ui_attempts;

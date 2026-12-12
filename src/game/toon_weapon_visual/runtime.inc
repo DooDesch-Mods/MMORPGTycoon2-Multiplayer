@@ -1,5 +1,5 @@
 namespace {
-placement_ui_probe::ProcessMemory weapon_memory;
+native_memory::ProcessMemory weapon_memory;
 uintptr_t weapon_image=0;
 bool weapon_initialized=false,weapon_initialize_attempted=false;
 std::string weapon_initialize_error;

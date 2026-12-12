@@ -48,7 +48,7 @@ bool policy_observer_rows(Runtime& r,const Local& local,const a::Context& contex
 bool policy_ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
     out={{"execution_ack",false},{"ui_attempted",false},{"captured",false},{"unknown",false}};auto* r=published.load(std::memory_order_acquire);std::string token;
     try{
-        if(!r||!r->ready||!Config::instance().local_test||GetCurrentThreadId()!=r->thread)return fail(e,"GM policy UI requires owned ready local-test Mainthread");bool inside=false;
+        if(!r||!r->ready||!mt2mp::lab::unlocked()||GetCurrentThreadId()!=r->thread)return fail(e,"GM policy UI requires owned ready local-test Mainthread");bool inside=false;
         if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"GM policy UI requires actual original Go":e);
         a::Context context;a::Binding binding;bool ordered=false;if(!a::selected_session().current(context,e)||!policy_capture_binding(context.snapshot_uuid,binding,ordered,e)||!ordered||Config::instance().is_host!=(context.role==a::Role::Host)||!policy_route_code(*r,e))return fail(e,e.empty()?"GM policy UI current ordered role/Binding differs":e);
         const auto controller=typed_action_runtime::controller_status();if(r->replay||r->pending||policy_pending()||rules_pending()||intervention_pending()||control_input::runtime::pending()||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true))return fail(e,"GM policy UI requires idle unlocked owners");

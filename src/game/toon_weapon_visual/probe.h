@@ -13,8 +13,8 @@ struct Observation {
     Call matrix_call;
     std::string matrix_cause;
 };
-bool read_scene(placement_ui_probe::Memory&,Plan&,std::string&);
-bool read_observation(placement_ui_probe::Memory&,Plan,Observation&,std::string&);
+bool read_scene(native_memory::Memory&,Plan&,std::string&);
+bool read_observation(native_memory::Memory&,Plan,Observation&,std::string&);
 bool inspect(uintptr_t toon,Observation&,std::string&);
 nlohmann::json encode_observation(const Observation&);
 }

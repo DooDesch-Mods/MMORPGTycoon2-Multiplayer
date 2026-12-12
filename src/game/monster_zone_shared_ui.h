@@ -3,9 +3,9 @@
 namespace mt2mp::game::monster_zone_shared_ui {
 using json=nlohmann::json;
 template<class ReadBinding>
-bool admit(const json& controller,bool local_test,bool pending_ui,const std::string& snapshot,
+bool admit(const json& controller,bool lab,bool pending_ui,const std::string& snapshot,
            action_session::Binding& binding,ReadBinding&& read,std::string& e){
-    if(!local_test||!controller.value("initialized",false)||!controller.value("started",false)||
+    if(!lab||!controller.value("initialized",false)||!controller.value("started",false)||
        controller.value("locked",true)||controller.value("pending",true)||pending_ui){
         e="Zone shared UI requires idle admitted Controller";return false;
     }

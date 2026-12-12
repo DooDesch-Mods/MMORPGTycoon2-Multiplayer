@@ -3,7 +3,7 @@
 #include "native_open_runtime.h"
 #include "native_lobby.h"
 #include "typed_action_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/game/native_engine.h"
@@ -24,7 +24,7 @@ thread_local uint32_t update_depth=0;
 bool locked=false,busy=false;std::string lock_cause;
 std::map<std::string,json> retained;
 class ProcessMemory final:public Memory {
-    placement_ui_probe::ProcessMemory native_;
+    native_memory::ProcessMemory native_;
 public:
     bool copy(uintptr_t p,void* out,size_t size,std::string& e)override{return native_.copy(p,out,size,e);}
 } memory;

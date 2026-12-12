@@ -14,7 +14,7 @@
 #include "terrain_height_grid.h"
 #include "terrain_height_codeguards.h"
 #include "terrain_height_ui_codeguards.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "placement_ui_diagnostics/placement_ui_diagnostics.h"
 #include "object_identity/remove_runtime/copy/undo_witness.h"
 namespace mt2mp::game::typed_action_runtime {
@@ -381,7 +381,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        !terrain_state(*r,before,terrain_before,global,e)||!undo::read_undo(r->memory,r->image,undo_before,e))return action::Outcome::RejectedNoEffect;
     if(undo_before.active_graph){e="terrain requires idle Undo graph";return action::Outcome::RejectedNoEffect;}
     if(!action::terrain_receipt_fits(request,money,before.state,e))return action::Outcome::RejectedNoEffect;
-    json bindings;if(!remove_diagnostics::bindings(bindings,e))return action::Outcome::RejectedNoEffect;
+    json bindings;if(!world_targets::bindings(bindings,e))return action::Outcome::RejectedNoEffect;
     if(authority&&(money!=authority->before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(terrain_before,authority->terrain_before))){e="terrain client before content differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& operation=terrain.operations[request.action_uuid];operation.binding=binding;operation.request=request;operation.ordered=ordered;
     operation.evidence.before=money;operation.evidence.region_before=authority?authority->region_before:before.state;
@@ -418,7 +418,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        !terrain_state(*r,after,operation.evidence.terrain_after,after_global,e))return unknown();
     operation.evidence.region_after=after.state;
     std::set_difference(before.scenery_uids.begin(),before.scenery_uids.end(),after.scenery_uids.begin(),after.scenery_uids.end(),std::back_inserter(operation.removed_scenery_uids));
-    if(!remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,operation.removed_scenery_uids,operation.keys,e)||
+    if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,operation.removed_scenery_uids,operation.keys,e)||
        !region::sha256(json(operation.keys).dump(),operation.evidence.region_retired_sha256,e))return unknown();
     if(operation.native_cost!=0||operation.evidence.after!=money||after.state.preset!=before.state.preset||after.state.styles!=before.state.styles||
        (authority&&(operation.evidence.region_after!=authority->region_after||operation.evidence.terrain_after!=authority->terrain_after||operation.evidence.region_retired_sha256!=authority->region_retired_sha256))) {
@@ -473,7 +473,7 @@ bool query(int32_t id,json& out,std::string& e) {
     out=region::state_json(view.state);out["contours_sha256"]=state.contours_sha256;out["bugs_sha256"]=state.bugs_sha256;out["bug_count"]=state.bug_count;out["release_edits"]=state.release_edits;out["global_random"]=state.global_random;terrain_height::Grid heights;std::string height_sha;if(!height_grid(*r,view.region,heights,height_sha,e))return false;out["heights_sha256"]=height_sha;out["height_grid"]={{"width",heights.width},{"height",heights.height},{"origin",heights.origin},{"cell_size",heights.cell_size}};return true;
 }
 namespace {
-uint32_t input_call(uintptr_t image,unsigned step,const placement_ui_probe::Binding& b,const std::array<float,3>& point) {
+uint32_t input_call(uintptr_t image,unsigned step,const placement_tool::Binding& b,const std::array<float,3>& point) {
     __try {
         auto* brush=reinterpret_cast<void*>(b.behaviour);auto* cursor=reinterpret_cast<void*>(b.cursor);
         if(step==0)reinterpret_cast<Unary>(image+0x587030)(reinterpret_cast<void*>(b.button));
@@ -506,10 +506,10 @@ bool native_stroke(const json& args,json& out,std::string& e) {
     region::LocalView before;if(!region::identity(*r,int32_t(region_id),0,before,e))return false;
     uint8_t owned=0;if(!region::at(*r,before.region,0x850,owned,e)||owned!=1)return fail(e,"terrain native UI region is not owned");
     for(const auto& point:points){uintptr_t found=0;const auto seh=point_region(r->image,before.world.root,point,found);if(seh||found!=before.region)return fail(e,"terrain native UI point differs from exact region, SEH="+std::to_string(seh));}
-    placement_ui_probe::Context context{r->image,uintptr_t(before.world.origin.state),before.world.origin.world_epoch,before.world.origin.generation,r->thread};
-    placement_ui_probe::Request request;request.token=token;request.family=placement_ui_probe::Family::Terrain;request.terrain_style=int32_t(style);
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding binding;
-    if(!placement_ui_probe::read_existing_tool(memory,context,request,binding,e))return false;
+    placement_tool::Context context{r->image,uintptr_t(before.world.origin.state),before.world.origin.world_epoch,before.world.origin.generation,r->thread};
+    placement_tool::Request request;request.token=token;request.family=placement_tool::Family::Terrain;request.terrain_style=int32_t(style);
+    native_memory::ProcessMemory memory;placement_tool::Binding binding;
+    if(!placement_tool::read_existing_tool(memory,context,request,binding,e))return false;
     auto& job=terrain.ui_jobs[token];job={{"token",token},{"attempted",0},{"returned",0},{"captured",false},{"submitted",false},{"action_uuid",""},{"cause",""}};
     terrain.ui_token=token;struct Reset{~Reset(){terrain.ui_token.clear();}} reset;
     const auto captured=terrain.captured;

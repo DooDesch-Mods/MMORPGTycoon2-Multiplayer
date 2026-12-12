@@ -36,8 +36,8 @@ bool control_graph(Memory& memory,const a::Request& request,const dungeon_cells:
 bool publish_controls(Memory&,const a::Binding&,const a::Request& request,const Sample& before,ControlPort& port,std::string& error){
     const auto& controls=*request.dungeon_input.controls;
     std::vector<std::pair<std::string,dungeon_gizmo_identity::Member>> births,retired;
-    std::vector<remove_diagnostics::scene_buildings::Row> scenery_births,scenery_retired;
-    const auto scenery_member=[](const std::string& key,const dungeon_gizmo_identity::Member& member){return remove_diagnostics::scene_buildings::Row{
+    std::vector<world_targets::scene_buildings::Row> scenery_births,scenery_retired;
+    const auto scenery_member=[](const std::string& key,const dungeon_gizmo_identity::Member& member){return world_targets::scene_buildings::Row{
         key,member.scene,member.object,member.shard,member.region,member.manager,member.uid,true};};
     if(controls.command==ControlCommand::Duplicate){
         if(port.created.size()!=controls.rows.size())return fail(error,"Gizmo duplicate complete native return count differs");
@@ -52,9 +52,9 @@ bool publish_controls(Memory&,const a::Binding&,const a::Request& request,const 
                 return fail(error,error.empty()?"Gizmo Destroy retained canonical source changed":error);retired.emplace_back(controls.rows[i].key,member);}
     }
     if(controls.command==ControlCommand::Move)for(size_t i=0;i<controls.rows.size();++i)if(controls.rows[i].scenery&&
-       !remove_diagnostics::refresh_moved_building(request.snapshot_uuid,controls.rows[i].key,port.sources[i].uid,error))return false;
-    remove_diagnostics::scene_buildings::Preview scenery_preview;
-    if(!remove_diagnostics::scene_buildings::preview(before.source.scenes.world,scenery_births,scenery_retired,{},scenery_preview,error))return false;
+       !world_targets::refresh_moved_building(request.snapshot_uuid,controls.rows[i].key,port.sources[i].uid,error))return false;
+    world_targets::scene_buildings::Preview scenery_preview;
+    if(!world_targets::scene_buildings::preview(before.source.scenes.world,scenery_births,scenery_retired,{},scenery_preview,error))return false;
     dungeon_scene_identity_runtime::ClonePreview preview;dungeon_scene_identity_runtime::Census actual;
     if(!dungeon_scene_identity_runtime::preview_clones(before.source.scenes.world,births,retired,preview,actual,error))return false;
     if(actual.pools.size()!=before.source.scenes.pools.size())return fail(error,"Gizmo control changed the complete scene roster");
@@ -100,7 +100,7 @@ bool publish_controls(Memory&,const a::Binding&,const a::Request& request,const 
                     const auto index=size_t(&row-controls.rows.data());return row.scenery&&port.sources[index].uid==member.uid;});
             if(changed)continue;
             std::string key;dungeon_gizmo_control::Scenery value;
-            if(!remove_diagnostics::scene_scenery::resolve(before.source.scenes.world,member.object,member.uid,key,error)||
+            if(!world_targets::scene_scenery::resolve(before.source.scenes.world,member.object,member.uid,key,error)||
                !scenery_observed(port.memory,member.object,member.uid,value,error))return false;
             const auto previous=before.scenery.find(key);
             if(previous==before.scenery.end()||previous->second.first!=old.scene.owner.key||previous->second.second!=value)
@@ -130,8 +130,8 @@ bool publish_controls(Memory&,const a::Binding&,const a::Request& request,const 
         }
         if(members!=now.local.members||records!=now.gizmos)return fail(error,"Gizmo control changed an unrelated member/value or native order");
     }
-    if(!dungeon_scene_identity_runtime::check_clones(preview,error)||!remove_diagnostics::scene_buildings::check(scenery_preview,error))return false;
-    return remove_diagnostics::scene_buildings::publish(scenery_preview,error)&&dungeon_scene_identity_runtime::publish_clones(preview,error);
+    if(!dungeon_scene_identity_runtime::check_clones(preview,error)||!world_targets::scene_buildings::check(scenery_preview,error))return false;
+    return world_targets::scene_buildings::publish(scenery_preview,error)&&dungeon_scene_identity_runtime::publish_clones(preview,error);
 }
 bool control_row(Memory& memory,const dungeon_scene_identity_runtime::Census& census,uintptr_t object,uint64_t uid,
                  bool duplicate,dungeon_gizmo_control::Row& out,std::string& error,bool destroying=false){

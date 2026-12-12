@@ -36,7 +36,7 @@ std::string toon_motion_error;
 thread_local uintptr_t toon_motion_pending=0;
 thread_local size_t toon_motion_index=0;
 bool toon_motion_enabled(){
-    static const bool enabled=[] {char value[4]{};return Config::instance().local_test&&
+    static const bool enabled=[] {char value[4]{};return mt2mp::lab::unlocked()&&
         GetEnvironmentVariableA("MT2MP_TOON46_TRACE",value,sizeof(value))==1&&value[0]=='1';}();
     return enabled;
 }

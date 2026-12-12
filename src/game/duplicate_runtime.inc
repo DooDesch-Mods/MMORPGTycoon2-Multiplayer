@@ -12,7 +12,7 @@ uint64_t captures=0,submitted=0,rejections=0;std::string cause;
 json last_submission=nullptr,last_source_records=nullptr,last_observation=nullptr;
 void retain_source_records(const std::string& id,const std::string& snapshot,const action::Binding& binding,
                            const action::DuplicateIntent& intent,const Sample& sample,const char* phase){
-    if(!Config::instance().diagnostic_mailbox_enabled){last_source_records=nullptr;return;}
+    if(!mt2mp::lab::unlocked()){last_source_records=nullptr;return;}
     json keys=json::array();for(const auto& row:intent.rows)keys.push_back(row.key);
     last_source_records={{"action_uuid",id},{"snapshot_uuid",snapshot},{"native_epoch",binding.native_epoch},
         {"native_generation",binding.native_generation},{"phase",phase},{"selected_keys",std::move(keys)},
@@ -159,11 +159,11 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     op.evidence.undo_confirmed=op.native.graph_committed;op.evidence.selection_confirmed=op.native.selection_restored;
     if(!action::valid_duplicate_effect(request,op.evidence)||(authority&&(op.evidence.after!=authority->after||op.evidence.duplicate_after!=authority->duplicate_after)))
         return unknown("Duplicate actual complete original result differs from Host/request");
-    for(const auto& [uid,key]:op.created)if(!remove_diagnostics::admit_created_building(request.snapshot_uuid,key,uid,e))return unknown(e);
+    for(const auto& [uid,key]:op.created)if(!world_targets::admit_created_building(request.snapshot_uuid,key,uid,e))return unknown(e);
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 void retain_observation(const action::Request& request,const Operation& op,const Sample& current,bool sampled,const std::string& source_cause)try{
-    if(!Config::instance().diagnostic_mailbox_enabled){last_observation=nullptr;return;}
+    if(!mt2mp::lab::unlocked()){last_observation=nullptr;return;}
     json differences=json::object();
     auto changed=[&](const char* name,const auto& expected,const auto& actual){
         if(expected!=actual)differences[name]={{"expected",expected},{"actual",actual}};
@@ -252,7 +252,7 @@ bool observe(const action::Binding& binding,const action::Request& request,actio
        current.state!=op.after.state||current.money!=op.after.money||current.handles!=op.after.handles){
         retain_observation(request,op,current,sampled,e);
         op.cause=e.empty()?"Duplicate complete current result changed before ACK":e;
-        if(Config::instance().diagnostic_mailbox_enabled&&last_observation.contains("differences")){
+        if(mt2mp::lab::unlocked()&&last_observation.contains("differences")){
             json fields=json::array();for(const auto& [field,value]:last_observation.at("differences").items()){(void)value;fields.push_back(field);}
             op.cause+=" differing_fields="+fields.dump();
         }
@@ -278,6 +278,6 @@ json status(){json rows=json::object();for(const auto& [id,op]:operations){json 
     json histories=json::object();for(const auto& [id,op]:history_operations)histories[id]={
         {"source_action_uuid",op.request.target_action_uuid},{"graph",op.graph},{"inverse",op.inverse},{"attempted",op.attempted},{"returned",op.returned},
         {"selection_restored",op.selection_restored},{"confirmed",op.confirmed},{"retired",op.retired},{"cause",op.cause},{"cleanup_cause",op.cleanup_cause}};
-    return {{"last_observation",Config::instance().diagnostic_mailbox_enabled?last_observation:json(nullptr)},{"last_submission",last_submission},{"last_source_records",Config::instance().diagnostic_mailbox_enabled?last_source_records:json(nullptr)},{"history",std::move(histories)},{"pending",pending()},{"captures",captures},{"submitted",submitted},{"rejected",rejections},{"cause",cause},{"operations",std::move(rows)}};
+    return {{"last_observation",mt2mp::lab::unlocked()?last_observation:json(nullptr)},{"last_submission",last_submission},{"last_source_records",mt2mp::lab::unlocked()?last_source_records:json(nullptr)},{"history",std::move(histories)},{"pending",pending()},{"captures",captures},{"submitted",submitted},{"rejected",rejections},{"cause",cause},{"operations",std::move(rows)}};
 }
 }

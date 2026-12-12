@@ -53,7 +53,7 @@ bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std
 #include "typed_action/steam_action_adapter.h"
 #include "session_provider.h"
 #include "mt2mp/core/config.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "scenery_scene_identity.h"
 #include "scenery_kiss/native_catalog.h"
 #include "scenery_kiss/lifecycle_contract.h"
@@ -364,13 +364,13 @@ class NativeEngine final:public action::Engine {
         action::Ledger before;if(!read_ledger(before,error))return action::Outcome::RejectedNoEffect;
         action::BuildingState object_before;uint64_t local_uid=0;bool normal_scenery=false,scene_scenery=false;
         {
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error))return action::Outcome::RejectedNoEffect;
             object_before=world_state::building_state(actual);local_uid=target.uid;normal_scenery=target.normal_scenery;
-            scene_scenery=normal_scenery&&remove_diagnostics::scene_scenery::registered(request.snapshot_uuid,request.canonical_record_key,target.uid);
+            scene_scenery=normal_scenery&&world_targets::scene_scenery::registered(request.snapshot_uuid,request.canonical_record_key,target.uid);
             world_state::LocalBinding settled;
-            if(request.dungeon_building&&!remove_diagnostics::is_dungeon_building_target(target,request.dungeon_scene,error))return action::Outcome::RejectedNoEffect;
+            if(request.dungeon_building&&!world_targets::is_dungeon_building_target(target,request.dungeon_scene,error))return action::Outcome::RejectedNoEffect;
             if(!world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,settled,error)||
                (!request.dungeon_building&&!scene_scenery&&!world_.refresh_current(world_.origin(),request.canonical_record_key,settled,error)))return action::Outcome::RejectedNoEffect;
             const auto row=world_.rows().find(request.canonical_record_key);
@@ -392,7 +392,7 @@ class NativeEngine final:public action::Engine {
         operation.normal_scenery=normal_scenery;operation.scene_scenery=scene_scenery;
         const json args={{"token",request.action_uuid},{"snapshot_id",request.snapshot_uuid},{"record_key",request.canonical_record_key},
             {"expected_world_epoch",binding.native_epoch},{"expected_world_generation",binding.native_generation}};
-        const auto native_call=[&](std::string& cause){return remove_diagnostics::remove(args,operation.removal,cause);};
+        const auto native_call=[&](std::string& cause){return world_targets::remove(args,operation.removal,cause);};
         bool removed=false;
         if(captured) {
             if(active_ui_replay_){error="typed native authoritative UI replay is reentrant";return action::Outcome::RejectedNoEffect;}
@@ -563,10 +563,10 @@ public:
             operation.receipt.at("local_undo_graph").get<uint64_t>(),operation.clearance_after,error))return action::Outcome::Unknown;
         const bool ordered_placement=action::tick_commands::authority::active()&&!request.dungeon_building;
         if(!(request.dungeon_building?
-            remove_diagnostics::admit_created_dungeon_building(request.snapshot_uuid,request.canonical_record_key,uid,request.dungeon_scene,error):
-            measured("admit_created",[&]{return ordered_placement?remove_diagnostics::admit_ordered_created_building(binding,request,uid,error):remove_diagnostics::admit_created_building(request.snapshot_uuid,request.canonical_record_key,uid,error);})))return action::Outcome::Unknown;
-        remove_diagnostics::LocalTarget target;native::BuildingState actual;
-        if(!measured("resolve_created",[&]{return ordered_placement?remove_diagnostics::resolve_ordered_placement(binding,request,target,error):remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error);})||
+            world_targets::admit_created_dungeon_building(request.snapshot_uuid,request.canonical_record_key,uid,request.dungeon_scene,error):
+            measured("admit_created",[&]{return ordered_placement?world_targets::admit_ordered_created_building(binding,request,uid,error):world_targets::admit_created_building(request.snapshot_uuid,request.canonical_record_key,uid,error);})))return action::Outcome::Unknown;
+        world_targets::LocalTarget target;native::BuildingState actual;
+        if(!measured("resolve_created",[&]{return ordered_placement?world_targets::resolve_ordered_placement(binding,request,target,error):world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error);})||
            !measured("read_created",[&]{return scenery_kiss::read_action_prop(uid,actual,error);}))return action::Outcome::Unknown;
         if(!measured("construction_finish",[&]{return ordered_placement?developer_staff::construction::finish_ordered_placement(construction_before,binding,request,target,operation.construction_job,error):developer_staff::construction::finish_placement(construction_before,request.snapshot_uuid,
                 request.canonical_record_key,uid,operation.construction_job,error);}))return action::Outcome::Unknown;
@@ -586,10 +586,10 @@ public:
         operation.construction_confirmed=true;
         return action::Outcome::Confirmed;
     }
-    bool resolve_move_target(const action::Binding& binding,const action::Request& request,remove_diagnostics::LocalTarget& target,std::string& error){
+    bool resolve_move_target(const action::Binding& binding,const action::Request& request,world_targets::LocalTarget& target,std::string& error){
         return action::tick_commands::authority::active()&&!request.dungeon_building?
-            remove_diagnostics::resolve_ordered_move(binding,request,target,error):
-            remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error);
+            world_targets::resolve_ordered_move(binding,request,target,error):
+            world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error);
     }
     action::Outcome perform_move(const action::Binding& binding,const action::Request& request,
                                  const action::Evidence* authority,std::string& error) {
@@ -599,7 +599,7 @@ public:
         uint64_t revision=0;
         if(!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error))return action::Outcome::RejectedNoEffect;
         action::Ledger before;if(!read_ledger(before,error))return action::Outcome::RejectedNoEffect;
-        remove_diagnostics::LocalTarget target;native::BuildingState actual;
+        world_targets::LocalTarget target;native::BuildingState actual;
         if(!resolve_move_target(binding,request,target,error)||
            !scenery_kiss::read_action_prop(target.uid,actual,error))return action::Outcome::RejectedNoEffect;
         world_state::LocalBinding observed;
@@ -633,7 +633,7 @@ public:
         if(!scenery_kiss::read_action_prop(uid,actual,error)||world_state::building_state(actual)!=operation.state) {
             if(error.empty())error="native Move readback changed before registry refresh";return action::Outcome::Unknown;
         }
-        if(!remove_diagnostics::refresh_moved_building(request.snapshot_uuid,request.canonical_record_key,uid,error,request.dungeon_building?request.dungeon_scene:std::string{})||
+        if(!world_targets::refresh_moved_building(request.snapshot_uuid,request.canonical_record_key,uid,error,request.dungeon_building?request.dungeon_scene:std::string{})||
            !resolve_move_target(binding,request,target,error)||
            !world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,observed,error))return action::Outcome::Unknown;
         change.after=operation.state;
@@ -670,12 +670,12 @@ public:
         }
         const auto revision=controller.at("host_revision").get<uint64_t>();
         action::Ledger before;
-        remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+        world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
         if(!read_ledger(before,error)||
-           !remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+           !world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
            !scenery_kiss::read_action_prop(uid,actual,error))return action::Outcome::RejectedNoEffect;
         if(target.uid!=uid||target.normal_scenery!=source.normal_scenery||
-           (request.dungeon_building?!remove_diagnostics::is_dungeon_building_target(target,request.dungeon_scene,error):
+           (request.dungeon_building?!world_targets::is_dungeon_building_target(target,request.dungeon_scene,error):
               (!target.normal_building&&!target.normal_scenery))||world_state::building_state(actual)!=before_state){
             error="shared Move history current native UID, family or transform differs";return action::Outcome::RejectedNoEffect;
         }
@@ -702,8 +702,8 @@ public:
         if(operation.after!=before||world_state::building_state(actual)!=after_state){
             error="shared Move history actual transform or full Ledger differs";return action::Outcome::Unknown;
         }
-        if(!remove_diagnostics::refresh_moved_building(request.snapshot_uuid,request.canonical_record_key,uid,error,request.dungeon_building?request.dungeon_scene:std::string{})||
-           !remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+        if(!world_targets::refresh_moved_building(request.snapshot_uuid,request.canonical_record_key,uid,error,request.dungeon_building?request.dungeon_scene:std::string{})||
+           !world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
            target.uid!=uid||target.normal_scenery!=source.normal_scenery||
            !world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,observed,error))return action::Outcome::Unknown;
         if(!request.dungeon_building&&world_.commit(world_.origin(),change,observed,error)!=world_state::Admission::New)return action::Outcome::Unknown;
@@ -721,8 +721,8 @@ public:
            !ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error))return action::Outcome::RejectedNoEffect;
         std::vector<world_state::Change> changes;std::vector<uint64_t> uids;
         for(const auto& row:poses.selection_move.rows){
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error)||
                !world_.refresh_current(world_.origin(),row.key,observed,error))return action::Outcome::RejectedNoEffect;
@@ -738,8 +738,8 @@ public:
         for(size_t i=0;i<changes.size();++i)changes[i].after=selection_effect.selection_move_after->rows[i];
         std::vector<world_state::LocalBinding> after;
         for(size_t i=0;i<changes.size();++i){
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,changes[i].object_key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,changes[i].object_key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),changes[i].object_key,target,actual,observed,error))return action::Outcome::Unknown;
             if(target.uid!=uids[i]){error="Selection Move shared actual full UID changed index="+std::to_string(i);return action::Outcome::Unknown;}
@@ -755,8 +755,8 @@ public:
            !ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error))return action::Outcome::RejectedNoEffect;
         std::vector<world_state::Change> changes;std::vector<uint64_t> uids;
         for(const auto& row:request.selection_move.rows){
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error)||
                !world_.refresh_current(world_.origin(),row.key,observed,error))return action::Outcome::RejectedNoEffect;
@@ -772,8 +772,8 @@ public:
         for(size_t i=0;i<changes.size();++i)changes[i].after=selection_effect.selection_move_after->rows[i];
         std::vector<world_state::LocalBinding> after;
         for(size_t i=0;i<changes.size();++i){
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,changes[i].object_key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,changes[i].object_key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),changes[i].object_key,target,actual,observed,error))return action::Outcome::Unknown;
             if(target.uid!=uids[i]){error="Selection Move shared actual full UID changed index="+std::to_string(i);return action::Outcome::Unknown;}
@@ -798,8 +798,8 @@ public:
         std::map<std::string,world_state::LocalBinding> before;
         for(const auto& key:members){
             if(restoring){if(world_.rows().contains(key)){error="Group restoration shared member key is already live key="+key;return action::Outcome::RejectedNoEffect;}continue;}
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||!target.normal_scenery||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||!target.normal_scenery||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error)||
                !world_.refresh_current(world_.origin(),key,observed,error))return action::Outcome::RejectedNoEffect;
             before.emplace(key,std::move(observed));
@@ -810,8 +810,8 @@ public:
         if(!ui_move_runtime::group_object::publication(binding,request,native_before,native_after,error))return action::Outcome::Unknown;
         if(members.empty())return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{},error)?action::Outcome::Confirmed:action::Outcome::Unknown;
         std::vector<world_state::LocalBinding> after;std::vector<world_state::Change> changes;
-        if(moving||restoring)for(const auto& key:members){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||!target.normal_scenery||!scenery_kiss::read_action_prop(target.uid,actual,error)||
+        if(moving||restoring)for(const auto& key:members){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||!target.normal_scenery||!scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error))return action::Outcome::Unknown;
             if(moving){const auto prior=before.find(key);if(prior==before.end()||prior->second.local_uid!=observed.local_uid){error="Group moved member native full UID changed key="+key;return action::Outcome::Unknown;}
                 if(prior->second.state!=observed.state){changes.push_back({world_state::Kind::Move,revision,request.action_uuid,key,prior->second.state,observed.state});after.push_back(std::move(observed));}}
@@ -833,8 +833,8 @@ public:
         action::SceneryStrokeEffect effect;if(!ui_move_runtime::scenery_stroke::publication(binding,request,effect,error))return action::Outcome::Unknown;
         std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);
         std::vector<world_state::LocalBinding> created;
-        for(const auto& row:effect.created){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,error)||!target.normal_scenery||
+        for(const auto& row:effect.created){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,error)||!target.normal_scenery||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error))return action::Outcome::Unknown;
             created.push_back(std::move(observed));
         }
@@ -862,8 +862,8 @@ public:
         if(result!=action::Outcome::Confirmed)return result;
         std::vector<world_state::LocalBinding> created;std::map<uint64_t,std::string> construction_targets;
         for(const auto& row:request.duplicate.rows)for(const auto& key:row.created_keys){
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||
                !scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error))return action::Outcome::Unknown;
             if(row.family==action::DuplicateFamily::Building){
@@ -893,12 +893,12 @@ public:
         const bool undo=request.action==action::Action::UndoBuilding;std::vector<std::string> removed;
         for(const auto& [uid,key]:targets){const auto row=world_.rows().find(key);
             if(row==world_.rows().end()||row->second.state.alive!=undo){error="Duplicate history shared target live/tombstone direction differs key="+key;return action::Outcome::RejectedNoEffect;}
-            if(undo){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-                if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||target.uid!=uid||
+            if(undo){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+                if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||target.uid!=uid||
                    !scenery_kiss::read_action_prop(uid,actual,error)||!world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error)||
                    !world_.refresh_current(world_.origin(),key,observed,error))return action::Outcome::RejectedNoEffect;
                 removed.push_back(key);
-            }else if(!remove_diagnostics::history_target_absent(request.snapshot_uuid,key,uid,error))return action::Outcome::RejectedNoEffect;
+            }else if(!world_targets::history_target_absent(request.snapshot_uuid,key,uid,error))return action::Outcome::RejectedNoEffect;
         }
         const auto result=ui_move_runtime::duplicate_edit::perform_history(binding,request,authority,error);
         if(result!=action::Outcome::Confirmed)return result;
@@ -908,8 +908,8 @@ public:
             return action::Outcome::Confirmed;
         }
         std::vector<world_state::LocalBinding> restored;
-        for(const auto& [uid,key]:targets){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||target.uid!=uid||
+        for(const auto& [uid,key]:targets){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||target.uid!=uid||
                !scenery_kiss::read_action_prop(uid,actual,error)||!world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error))return action::Outcome::Unknown;
             restored.push_back(std::move(observed));
         }
@@ -921,8 +921,8 @@ public:
         uint64_t revision=0;std::vector<std::string> targets;
         if(!current(binding,request.snapshot_uuid,error)||!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)||!ui_move_runtime::modular::targets(binding,request,targets,error))return action::Outcome::RejectedNoEffect;
         if(revision<=world_.revision()){error="Modular shared revision must advance once for the complete original graph";return action::Outcome::RejectedNoEffect;}
-        for(const auto& key:targets){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||(!target.normal_building&&!target.normal_scenery&&!remove_diagnostics::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error)||!world_.refresh_current(world_.origin(),key,observed,error))return action::Outcome::RejectedNoEffect;}
+        for(const auto& key:targets){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||(!target.normal_building&&!target.normal_scenery&&!world_targets::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),key,target,actual,observed,error)||!world_.refresh_current(world_.origin(),key,observed,error))return action::Outcome::RejectedNoEffect;}
         const bool prefab=request.action==action::Action::EditModularBuilding&&request.modular.mode==0;
         const bool history=request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding;
         auto construction=modular_construction_.find(history?request.target_action_uuid:request.action_uuid);
@@ -930,8 +930,8 @@ public:
         if(history&&construction!=modular_construction_.end()){
             const auto& source=construction->second;
             if(!source.confirmed||source.binding!=binding||source.request.snapshot_uuid!=request.snapshot_uuid||source.request.action_uuid!=request.target_action_uuid||source.request.action!=action::Action::EditModularBuilding||source.request.modular.mode!=0){error="Modular history construction source is not current confirmed Prefab";return action::Outcome::RejectedNoEffect;}
-            for(const auto& job:source.jobs)if(request.action==action::Action::UndoBuilding){remove_diagnostics::LocalTarget target;
-                if(job.building_key!="action:"+request.target_action_uuid||!remove_diagnostics::resolve_record_target(request.snapshot_uuid,job.building_key,target,error)||target.uid!=job.building_uid){if(error.empty())error="Modular history original construction key/full UID differs";return action::Outcome::RejectedNoEffect;}}
+            for(const auto& job:source.jobs)if(request.action==action::Action::UndoBuilding){world_targets::LocalTarget target;
+                if(job.building_key!="action:"+request.target_action_uuid||!world_targets::resolve_record_target(request.snapshot_uuid,job.building_key,target,error)||target.uid!=job.building_uid){if(error.empty())error="Modular history original construction key/full UID differs";return action::Outcome::RejectedNoEffect;}}
         }
         developer_staff::construction::PlacementBefore construction_before;
         if(prefab){if(!developer_staff::construction::capture_placement(construction_before,error))return action::Outcome::RejectedNoEffect;
@@ -939,8 +939,8 @@ public:
         const auto result=ui_move_runtime::modular::perform(binding,request,authority,error);if(result!=action::Outcome::Confirmed)return result;
         action::ModularEffect effect;if(!ui_move_runtime::modular::publication(binding,request,effect,error))return action::Outcome::Unknown;
         std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);std::vector<world_state::LocalBinding> created;
-        for(const auto& row:effect.created){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,error)||(!target.normal_building&&!target.normal_scenery&&!remove_diagnostics::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error))return action::Outcome::Unknown;created.push_back(std::move(observed));}
+        for(const auto& row:effect.created){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,error)||(!target.normal_building&&!target.normal_scenery&&!world_targets::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error))return action::Outcome::Unknown;created.push_back(std::move(observed));}
         if(prefab){
             const auto key="action:"+request.action_uuid;
             if(effect.created.size()!=1||effect.created[0].family!=action::DuplicateFamily::Building||effect.created[0].key!=key||created.size()!=1||created[0].object_key!=key){error="Modular construction lacks its exact original Prefab birth";return action::Outcome::Unknown;}
@@ -957,8 +957,8 @@ public:
             if(admitted!=world_state::Admission::New)return action::Outcome::Unknown;
             if(construction!=modular_construction_.end()){if(prefab)construction->second.confirmed=true;else if(history)construction->second.restored=request.action==action::Action::RedoBuilding;}
             return action::Outcome::Confirmed;}
-        for(const auto& pair:effect.changed)if(pair[1].family==action::DuplicateFamily::Building){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;const auto prior=world_.rows().find(pair[1].key);
-            if(prior==world_.rows().end()||!remove_diagnostics::resolve_record_target(request.snapshot_uuid,pair[1].key,target,error)||(!target.normal_building&&!remove_diagnostics::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),pair[1].key,target,actual,observed,error))return action::Outcome::Unknown;
+        for(const auto& pair:effect.changed)if(pair[1].family==action::DuplicateFamily::Building){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;const auto prior=world_.rows().find(pair[1].key);
+            if(prior==world_.rows().end()||!world_targets::resolve_record_target(request.snapshot_uuid,pair[1].key,target,error)||(!target.normal_building&&!world_targets::is_modular_target(target,error))||!scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),pair[1].key,target,actual,observed,error))return action::Outcome::Unknown;
             if(prior->second.state!=observed.state){const world_state::Change change{world_state::Kind::Move,revision,request.action_uuid,pair[1].key,prior->second.state,observed.state};return world_.commit(world_.origin(),change,observed,error)==world_state::Admission::New?action::Outcome::Confirmed:action::Outcome::Unknown;}}
         return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{},error)?action::Outcome::Confirmed:action::Outcome::Unknown;
     }
@@ -968,8 +968,8 @@ public:
         const auto controller=typed_action_runtime::status();const auto revision=controller.at("host_revision").get<uint64_t>();
         if(request.action==action::Action::RedoBuilding||keys.empty())return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,keys,error)?action::Outcome::Confirmed:action::Outcome::Unknown;
         std::vector<world_state::LocalBinding> restored;
-        for(const auto& key:keys){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding row;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,error)||!scenery_kiss::read_action_prop(target.uid,actual,error)||
+        for(const auto& key:keys){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding row;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,error)||!scenery_kiss::read_action_prop(target.uid,actual,error)||
                !world_state::bind_root_readback(world_.origin(),key,target,actual,row,error))return action::Outcome::Unknown;restored.push_back(std::move(row));}
         return world_.restore_native_buildings(world_.origin(),revision,request.action_uuid,restored,error)?action::Outcome::Confirmed:action::Outcome::Unknown;
     }
@@ -992,8 +992,8 @@ public:
             action::SceneryStrokeEffect effect;if(!ui_move_runtime::scenery_stroke::history_publication(binding,request,effect,error))return action::Outcome::Unknown;
             std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);
             std::vector<world_state::LocalBinding> restored;
-            for(const auto& row:effect.created){remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-                if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,row.key,target,error)||!target.normal_scenery||
+            for(const auto& row:effect.created){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+                if(!world_targets::resolve_record_target(request.snapshot_uuid,row.key,target,error)||!target.normal_scenery||
                    !scenery_kiss::read_action_prop(target.uid,actual,error)||!world_state::bind_root_readback(world_.origin(),row.key,target,actual,observed,error))return action::Outcome::Unknown;
                 restored.push_back(std::move(observed));
             }
@@ -1066,15 +1066,15 @@ public:
         if(revision<=world_.revision()){error="building history shared revision stale";return action::Outcome::RejectedNoEffect;}
         action::Ledger before;if(!read_ledger(before,error))return action::Outcome::RejectedNoEffect;
         if(destroying) {
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding settled;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding settled;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
                !scenery_kiss::read_action_prop(uid,actual,error))return action::Outcome::RejectedNoEffect;
             if(target.uid!=uid||target.normal_scenery!=source_scenery||
-               (request.dungeon_building?!remove_diagnostics::is_dungeon_building_target(target,request.dungeon_scene,error):target.normal_building==source_scenery)){error="prop history destructive target UID/family differs";return action::Outcome::RejectedNoEffect;}
+               (request.dungeon_building?!world_targets::is_dungeon_building_target(target,request.dungeon_scene,error):target.normal_building==source_scenery)){error="prop history destructive target UID/family differs";return action::Outcome::RejectedNoEffect;}
             if(!world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,settled,error)||
                (!source_scene_scenery&&!world_.refresh_current(world_.origin(),request.canonical_record_key,settled,error)))return action::Outcome::RejectedNoEffect;
             alive=settled.state;dead=alive;dead.alive=false;*source_state=alive;
-        } else if(!remove_diagnostics::history_target_absent(request.snapshot_uuid,request.canonical_record_key,uid,error))
+        } else if(!world_targets::history_target_absent(request.snapshot_uuid,request.canonical_record_key,uid,error))
             return action::Outcome::RejectedNoEffect;
         action::Ledger expected;
         if(!building_history_slice::cash_effect(before,destroying?amount:-amount,expected,error))return action::Outcome::RejectedNoEffect;
@@ -1100,16 +1100,16 @@ public:
                !ui_move_runtime::building_clearance::settle(binding,request,operation.clearance_before,&placed->second.clearance_after,uid,inverse,operation.clearance_after,error))return action::Outcome::Unknown;
         }
         if(destroying) {
-            if(!remove_diagnostics::retire_undone_building(request.snapshot_uuid,request.canonical_record_key,uid,error)||
+            if(!world_targets::retire_undone_building(request.snapshot_uuid,request.canonical_record_key,uid,error)||
                (!clearance&&!request.dungeon_building&&!source_scene_scenery&&!world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{request.canonical_record_key},error)))return action::Outcome::Unknown;
         } else {
             if(!(request.dungeon_building?
-                remove_diagnostics::restore_redone_dungeon_building(request.snapshot_uuid,request.canonical_record_key,uid,request.dungeon_scene,error):
-                remove_diagnostics::restore_redone_building(request.snapshot_uuid,request.canonical_record_key,uid,error)))return action::Outcome::Unknown;
-            remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-            if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+                world_targets::restore_redone_dungeon_building(request.snapshot_uuid,request.canonical_record_key,uid,request.dungeon_scene,error):
+                world_targets::restore_redone_building(request.snapshot_uuid,request.canonical_record_key,uid,error)))return action::Outcome::Unknown;
+            world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+            if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
                 target.uid!=uid||target.normal_scenery!=source_scenery||
-               (request.dungeon_building?!remove_diagnostics::is_dungeon_building_target(target,request.dungeon_scene,error):target.normal_building==source_scenery)||
+               (request.dungeon_building?!world_targets::is_dungeon_building_target(target,request.dungeon_scene,error):target.normal_building==source_scenery)||
                !scenery_kiss::read_action_prop(uid,actual,error)||
                world_state::building_state(actual)!=alive||
                !world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,observed,error)||
@@ -1122,8 +1122,8 @@ public:
             if(!ui_move_runtime::building_clearance::finish(binding,request,operation.clearance_before,operation.clearance_after,authority,error)||
                !ui_move_runtime::building_clearance::publication(operation.clearance_after,world_.origin(),retired,restored,error))return action::Outcome::Unknown;
             if(destroying)retired.push_back(request.canonical_record_key);
-            else{remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
-                if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+            else{world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
+                if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
                    !scenery_kiss::read_action_prop(uid,actual,error)||!world_state::bind_root_readback(world_.origin(),request.canonical_record_key,target,actual,observed,error))return action::Outcome::Unknown;
                 restored.push_back(std::move(observed));}
             if(world_.commit_scenery_history(world_.origin(),revision,request.action_uuid,retired,restored,error)!=world_state::Admission::New)return action::Outcome::Unknown;
@@ -1165,7 +1165,7 @@ public:
         mt2mp::build_actions::private_native::host::RootSceneryReadBatch batch;
         building_mixed_identity::opened_file::CurrentWorld before,opened;
         if(!mt2mp::build_actions::private_native::host::RootSceneryReadBatch::read_current(before,error))return false;
-        json sources;if(!remove_diagnostics::bindings(sources,error))return false;
+        json sources;if(!world_targets::bindings(sources,error))return false;
         if(!mt2mp::build_actions::private_native::host::RootSceneryReadBatch::read_current(opened,error))return false;
         if(before.game!=opened.game||before.mode!=opened.mode||before.state!=opened.state||
            before.world!=opened.world||before.map!=opened.map||before.uuid!=opened.uuid||
@@ -1190,7 +1190,7 @@ public:
         for(const auto& entry:sources.at("bindings")) {
             if(entry.at("snapshot_id")!=snapshot||entry.value("revoked",false))continue;
             const auto key=entry.at("record_key").get<std::string>();
-            if(remove_diagnostics::scene_scenery::registered(snapshot,key,entry.at("local_uid").get<uint64_t>()))continue;
+            if(world_targets::scene_scenery::registered(snapshot,key,entry.at("local_uid").get<uint64_t>()))continue;
             native::BuildingState native_state;
             if(!scenery_kiss::read_action_prop(entry.at("local_uid").get<uint64_t>(),native_state,error))return false;
             const auto record=entry.value("native_record_key",key);
@@ -1554,14 +1554,14 @@ public:
                 error="building history shared object state changed";return false;
             }
             if(operation.object_after.alive) {
-                remove_diagnostics::LocalTarget target;native::BuildingState native_state;
-                if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
+                world_targets::LocalTarget target;native::BuildingState native_state;
+                if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error)||
                    target.uid!=operation.uid||!scenery_kiss::read_action_prop(target.uid,native_state,error)||
                    world_state::building_state(native_state)!=operation.object_after)return false;
             }
             out={};out.before=operation.before;out.after=operation.after;
             out.object_before=operation.object_before;out.object_after=operation.object_after;
-            if(!operation.object_after.alive&&!remove_diagnostics::history_target_absent(request.snapshot_uuid,request.canonical_record_key,operation.uid,error))return false;
+            if(!operation.object_after.alive&&!world_targets::history_target_absent(request.snapshot_uuid,request.canonical_record_key,operation.uid,error))return false;
             if(operation.clearance_after.local){action::SceneryStrokeEffect effect;
                 if(!ui_move_runtime::building_clearance::observe(binding,request,operation.clearance_after,effect,error))return false;
                 out.building_clearance=std::move(effect);}
@@ -1595,8 +1595,8 @@ public:
             error="native building observation has no matching confirmed action";return false;
         }
         const auto& operation=found->second;
-        remove_diagnostics::LocalTarget target;native::BuildingState actual;
-        if(!(request.action==action::Action::MoveBuilding?resolve_move_target(binding,request,target,error):remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error))||
+        world_targets::LocalTarget target;native::BuildingState actual;
+        if(!(request.action==action::Action::MoveBuilding?resolve_move_target(binding,request,target,error):world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,error))||
            !scenery_kiss::read_action_prop(target.uid,actual,error)||world_state::building_state(actual)!=operation.state) {
             if(error.empty())error="native building observation differs from confirmed state";return false;
         }
@@ -1883,7 +1883,7 @@ public:
             error="typed native retirement has no exact retained operation";return false;
         }
         if(!found->second.retirement.empty()){error="typed native retirement already attempted; no replay";return false;}
-        if(!remove_diagnostics::retire(json{{"token",request.action_uuid}},found->second.retirement,error))return false;
+        if(!world_targets::retire(json{{"token",request.action_uuid}},found->second.retirement,error))return false;
         if(found->second.object_before.alive) {
             auto after=found->second.object_before;after.alive=false;
             const auto controller=typed_action_runtime::status();
@@ -1902,7 +1902,7 @@ public:
                     if(error.empty())error="building history Remove refund full Ledger/category differs";return false;
                 }
                 uintptr_t graph=0;
-                if(!remove_diagnostics::confirmed_remove_graph(request.action_uuid,request.snapshot_uuid,request.canonical_record_key,
+                if(!world_targets::confirmed_remove_graph(request.action_uuid,request.snapshot_uuid,request.canonical_record_key,
                     found->second.local_uid,graph,error)||!building_history_slice::remember_remove(request.action_uuid,request.canonical_record_key,graph,error))return false;
                 found->second.refund=int32_t(refund);found->second.history_ready=true;
             }
@@ -2072,7 +2072,7 @@ bool prepare_initial_witness(std::array<uint8_t,32>& digest,nlohmann::json& deta
     if(!npc_probe::action_runtime::enable(error)||(!ui_region_runtime::enabled()&&!ui_region_runtime::enable(error)))return false;
     // Import confirmed normal-load identities once. Later engine bind reuses
     // the admitted registry instead of choosing a second identity source.
-    json bindings;if(!remove_diagnostics::identity_bindings(bindings,error))return false;
+    json bindings;if(!world_targets::identity_bindings(bindings,error))return false;
     return snapshot_save_observation::initial_witness(digest,details,error);
 }
 bool start_ordered(const action::tick_commands::Config& config,const shared_time::Config& clock_config,
@@ -2731,9 +2731,9 @@ bool request_remove(const json& args,json& out,std::string& error) {
     if(!runtime||runtime->thread!=GetCurrentThreadId()){error="typed action session unavailable on bound Mainthread";return false;}
     if(runtime->lobby_retiring){error="native lobby owner retiring; action not attempted";return false;}
     const auto id=args.at("action_uuid").get<std::string>(),key=args.at("record_key").get<std::string>();
-    remove_diagnostics::LocalTarget target;std::string scene;bool dungeon=false;
-    if(!remove_diagnostics::resolve_record_target(net::current_snapshot_id(),key,target,error)||
-       !remove_diagnostics::dungeon_building_scene(target,scene,dungeon,error))return false;
+    world_targets::LocalTarget target;std::string scene;bool dungeon=false;
+    if(!world_targets::resolve_record_target(net::current_snapshot_id(),key,target,error)||
+       !world_targets::dungeon_building_scene(target,scene,dungeon,error))return false;
     const bool accepted=dungeon?
         runtime->controller.submit_dungeon_building(id,action::Action::RemoveSnapshotBuilding,key,scene,{}, {},GetTickCount64(),error):
         runtime->controller.submit_remove(id,key,GetTickCount64(),error);
@@ -2756,9 +2756,9 @@ bool submit_move(const std::string& id,const std::string& key,const action::Buil
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime||runtime->thread!=GetCurrentThreadId()){error="Move requires started game-thread Controller";return false;}
     if(runtime->lobby_retiring){error="native lobby owner retiring; action not attempted";return false;}
-    remove_diagnostics::LocalTarget target;std::string scene;bool dungeon=false;
-    if(!remove_diagnostics::resolve_record_target(net::current_snapshot_id(),key,target,error)||
-       !remove_diagnostics::dungeon_building_scene(target,scene,dungeon,error))return false;
+    world_targets::LocalTarget target;std::string scene;bool dungeon=false;
+    if(!world_targets::resolve_record_target(net::current_snapshot_id(),key,target,error)||
+       !world_targets::dungeon_building_scene(target,scene,dungeon,error))return false;
     return dungeon?runtime->controller.submit_dungeon_building(id,action::Action::MoveBuilding,key,scene,state,{},GetTickCount64(),error):
         runtime->controller.submit_move(id,key,state,GetTickCount64(),error);
 }

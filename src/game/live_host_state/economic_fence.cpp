@@ -5,7 +5,7 @@
 #include "subscriber_needs.h"
 #include "day_rollover/sync.h"
 #include "day_rollover/rebind_time.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/hook_engine.h"
 #ifndef WIN32_LEAN_AND_MEAN
@@ -23,7 +23,7 @@ using StringBool=bool(*)(void*,const void*);using DayVoid=void(*)(void*,int32_t)
 using Lookup=void*(*)(void*,int32_t);
 CashVoid original_add=nullptr;CashBool original_subtract=nullptr,original_pay=nullptr;
 StringBool original_take=nullptr,original_repay=nullptr;DayVoid original_make=nullptr;EventVoid original_event=nullptr;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& s){e=s;return false;}
 template<class T>bool read(uintptr_t p,T& value,std::string& e){return p&&memory.copy(p,&value,sizeof value,e);}
 DWORD call_cash_void(CashVoid f,void* p,int32_t a,int32_t c)noexcept{__try{f(p,a,c);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}

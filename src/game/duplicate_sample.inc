@@ -5,7 +5,7 @@ using Family=action::DuplicateFamily;
 using Handle=duplicate_native::Handle;
 struct SampleTiming {
     using Clock=std::chrono::steady_clock;
-    const bool enabled=Config::instance().local_test;
+    const bool enabled=mt2mp::lab::unlocked();
     Clock::time_point start=enabled?Clock::now():Clock::time_point{},last=start;
     std::array<int64_t,7> parts{};
     character_catalogue_timing::Totals aliases;
@@ -135,7 +135,7 @@ bool sample(Runtime& r,const action::Binding& binding,const action::DuplicateInt
     {
         std::optional<character_catalogue_timing::Binding> alias_timing;
         if(timing.enabled)alias_timing.emplace(timing.aliases);
-        if(!remove_diagnostics::identity_bindings(bindings,e))return false;
+        if(!world_targets::identity_bindings(bindings,e))return false;
     }
     std::map<uint64_t,std::string> keys;std::set<uint64_t> retired;
     for(const auto& row:bindings.at("bindings")){
@@ -195,8 +195,8 @@ bool sample(Runtime& r,const action::Binding& binding,const action::DuplicateInt
     std::set<std::string> diagnostic_keys;
     // A caller may select one existing target after census preparation. Its
     // diagnostic shares the original Save used for the complete Record SHA.
-    if(Config::instance().diagnostic_mailbox_enabled&&!diagnostic_key.empty()&&out.objects.contains(diagnostic_key))diagnostic_keys.insert(diagnostic_key);
-    if(intent&&Config::instance().diagnostic_mailbox_enabled)for(const auto& target:intent->rows){
+    if(mt2mp::lab::unlocked()&&!diagnostic_key.empty()&&out.objects.contains(diagnostic_key))diagnostic_keys.insert(diagnostic_key);
+    if(intent&&mt2mp::lab::unlocked())for(const auto& target:intent->rows){
         if(diagnostic_keys.size()==duplicate_records::diagnostic_sources)break;
         diagnostic_keys.insert(target.key);
         // Reuse this capture's original Record for created targets as well.

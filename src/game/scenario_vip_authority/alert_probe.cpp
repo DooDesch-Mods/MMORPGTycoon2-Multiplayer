@@ -37,7 +37,7 @@ bool read_alert_owners(nlohmann::json& out,std::string& error){
            !typed_action_runtime::network_binding(context.snapshot_uuid,binding,error))return rejected(error);
         if(binding.native_epoch!=before.world_epoch||binding.native_generation!=before.generation)
             return rejected("VIP alert probe Controller and completed World differ");
-        placement_ui_probe::ProcessMemory memory;
+        native_memory::ProcessMemory memory;
         alert_probe::Graph graph;
         {
         live_host_state::apply_timing::PageReadScope pages;

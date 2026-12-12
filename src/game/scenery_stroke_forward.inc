@@ -61,7 +61,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     std::set<std::string> expected;for(const auto& row:op.evidence.scenery_stroke_result->removed)expected.insert(row.key);
     if(std::set<std::string>(port.settled_aliases.retired.begin(),port.settled_aliases.retired.end())!=expected){e="Scenery original removed canonical aliases differ from actual result";return unknown();}
     for(const auto& row:op.evidence.scenery_stroke_result->created){const auto found=std::find_if(port.aliases.begin(),port.aliases.end(),[&](const auto& alias){return alias.second==row.key;});
-        if(found==port.aliases.end()||!remove_diagnostics::admit_created_building(request.snapshot_uuid,row.key,found->first,e))return unknown();}
+        if(found==port.aliases.end()||!world_targets::admit_created_building(request.snapshot_uuid,row.key,found->first,e))return unknown();}
     op.confirmed=true;port.trim();return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){
@@ -102,7 +102,7 @@ json status(){
         {"stamp_returns",op.native.stamp_returns},{"graph",op.native.graph},{"graph_committed",op.native.graph_committed},
         {"context_restored",op.native.context_restored},{"selection_restored",op.native.selection_restored},{"cursor_destroyed",op.native.cursor_destroyed},
         {"resources_released",op.native.resources_released},{"confirmed",op.confirmed},{"retired",op.retired},{"cause",op.cause},{"cleanup_cause",op.native.cleanup_cause}};
-    if(Config::instance().local_test)for(const auto& [id,op]:operations){
+    if(mt2mp::lab::unlocked())for(const auto& [id,op]:operations){
         if(op.confirmed||op.cause.empty())continue;
         const auto& evidence=op.evidence;
         if(!evidence.scenery_stroke_before||!evidence.scenery_stroke_after||!evidence.scenery_stroke_result)continue;

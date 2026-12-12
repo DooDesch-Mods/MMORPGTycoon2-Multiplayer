@@ -7,7 +7,7 @@
 #include "time_integration.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/game/native_engine.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -18,7 +18,7 @@
 #include <cmath>
 namespace mt2mp::game::live_host_state {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}
 template<class T>bool at(uintptr_t p,size_t o,T& v,std::string& e){if(!p||p>UINTPTR_MAX-o)return fail(e,"live native address range invalid");return memory.copy(p+o,&v,sizeof v,e);}
 bool ap(uintptr_t p,uintptr_t image,uintptr_t addresspoint,std::string& e){uintptr_t actual=0;return at(p,0,actual,e)&&(actual==image+addresspoint||fail(e,"live native class addresspoint differs"));}

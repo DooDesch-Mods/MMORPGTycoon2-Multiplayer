@@ -21,7 +21,7 @@ Callbacks callbacks;
 Equip original=nullptr;
 std::atomic<bool> ready=false;
 std::mutex gate;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 std::array<unsigned char,16> installed{};
 std::array<unsigned char,64> relocated{};
 thread_local bool entered=false;

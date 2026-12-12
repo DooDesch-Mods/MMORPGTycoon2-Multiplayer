@@ -32,8 +32,8 @@ bool sample(Runtime& r,const action::Binding& binding,const std::vector<uintptr_
         if(!q::at(r.memory,region,0x834,id,why))return false;
         auto read=[&](uintptr_t p,size_t offset,auto& v,std::string& error){return q::at(r.memory,p,offset,v,error);};
         return region_saved_identity::resolve(r.image,uintptr_t(out.world.origin.map),out.world.root,id,region,actual,read,why);};
-    auto read_groups=[&](const remove_diagnostics::LocalTargetResolver& resolve,std::string& batch_error){
-    auto bind=[&](uintptr_t object,uint64_t uid,std::string& key,int32_t& region_id,std::string& why){remove_diagnostics::LocalTarget target;uintptr_t region=0;
+    auto read_groups=[&](const world_targets::LocalTargetResolver& resolve,std::string& batch_error){
+    auto bind=[&](uintptr_t object,uint64_t uid,std::string& key,int32_t& region_id,std::string& why){world_targets::LocalTarget target;uintptr_t region=0;
         if(!resolve(object,target,why)||!target.normal_scenery||target.uid!=uid||
            target.snapshot_id!=snapshot||target.world_epoch!=binding.native_epoch||target.world_generation!=binding.native_generation||
            !q::at(r.memory,object,0x178,region,why)||!owner(region,region_id,why))return q::fail(why,why.empty()?"Group Scenery canonical/full UID/current owner differs":why);
@@ -42,7 +42,7 @@ bool sample(Runtime& r,const action::Binding& binding,const std::vector<uintptr_
     auto bind_group=[&](uintptr_t,uint64_t uid,const std::string& derived,std::string& key,std::string& why){
         return canonical_group(binding,out.world,uid,derived,key,why);};
     return group_reader::read(r.memory,r.image,out.world.root,out.world.selection,extra,bind,owner,lookup_uid,bind_group,out.local,batch_error);};
-    if(!remove_diagnostics::with_local_target_batch(out.world.selection,read_groups,e)||
+    if(!world_targets::with_local_target_batch(out.world.selection,read_groups,e)||
        !q::at(r.memory,r.image,0x1650830,out.random_owner,e)||!q::at(r.memory,out.random_owner,0,out.local.state.random,e)||
        !ledger(out.money,e)||!witness::read_undo(r.memory.process,r.image,out.undo,e))return false;
     for(const auto& row:out.local.state.groups){std::string name;
@@ -256,7 +256,7 @@ bool capture(Runtime& r,uintptr_t receiver,uintptr_t single,action::GroupKind ki
     for(auto p:filtered){auto found=std::find_if(before.local.handles.begin(),before.local.handles.end(),[&](const auto& entry){return entry.second.object==p;});
         if(found==before.local.handles.end())return q::fail(e,"Group normal selected target lacks canonical owner");intent.selected.push_back(found->first);}
     group_transition::Plan plan;if(!action::valid_group(intent)||!group_transition::plan(before.local.state,intent,plan,e))return false;
-    json diagnostic=nullptr;if(Config::instance().diagnostic_mailbox_enabled)diagnostic=group_source_context(snapshot,binding,before);
+    json diagnostic=nullptr;if(mt2mp::lab::unlocked())diagnostic=group_source_context(snapshot,binding,before);
     captured=Pending{binding,snapshot,std::move(intent),std::move(before),std::move(diagnostic)};++captures;return true;
 }
 void group_entry(void* receiver){auto* r=published.load(std::memory_order_acquire);
@@ -304,7 +304,7 @@ void tick(){
     const bool ordered=typed_action_runtime::controller_status().value("ordered",false);
     bool source_changed=false;for(auto row=differences.begin();row!=differences.end();++row)if(!ordered||row.key()!="global_rng"){source_changed=true;break;}
     if(source_changed){last_source_difference={{"capture_context",value.diagnostic_context},
-        {"comparison_context",Config::instance().diagnostic_mailbox_enabled?group_source_context(value.snapshot,binding,current):json(nullptr)},{"differences",differences}};
+        {"comparison_context",mt2mp::lab::unlocked()?group_source_context(value.snapshot,binding,current):json(nullptr)},{"differences",differences}};
         reject("Group source full state changed before submission");return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_group(id,value.intent,e)){reject(e);return;}++submitted;
 }
@@ -316,8 +316,8 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         {if(e.empty())e="Group exact pending request/current role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Group already attempted; no replay";return action::Outcome::Unknown;}
     std::vector<std::string> selected;for(const auto& key:request.group.selected)if(!key.starts_with("group:"))selected.push_back(key);
-    std::vector<remove_diagnostics::LocalTarget> targets;
-    if(!remove_diagnostics::resolve_record_targets(request.snapshot_uuid,selected,targets,e))return action::Outcome::RejectedNoEffect;
+    std::vector<world_targets::LocalTarget> targets;
+    if(!world_targets::resolve_record_targets(request.snapshot_uuid,selected,targets,e))return action::Outcome::RejectedNoEffect;
     std::vector<uintptr_t> extra;for(const auto& target:targets){
         if(!target.normal_scenery){e="Group selected target is not normal Scenery";return action::Outcome::RejectedNoEffect;}extra.push_back(target.object);}
     Sample before;if(!sample(*r,binding,extra,before,e))return action::Outcome::RejectedNoEffect;
