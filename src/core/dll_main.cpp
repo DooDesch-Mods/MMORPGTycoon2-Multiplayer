@@ -3128,6 +3128,7 @@ bool initialize(HMODULE module) {
         g_module=module; init_paths(); Logger::instance().init(
             private_profile::utf8(framework_runtime::paths().data)
         );
+        log_lab_access();
         if(owned_native_profile) {
             wchar_t dll_path[32768];
             const auto length=GetModuleFileNameW(module,dll_path,32768);
