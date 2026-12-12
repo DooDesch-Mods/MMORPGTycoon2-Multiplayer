@@ -91,10 +91,10 @@
       "internal_status": "confirmed",
       "note": "Opens from the desktop icon or Mods... > Multiplayer > Open.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": "2026-11-21",
-        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby run 510add5b (local lab run, not in the repo), release DLL"
       },
       "risk": null,
       "risk_family": null,
@@ -108,9 +108,14 @@
       "id": "host-friends-lobby",
       "group": "lobby-and-invites",
       "name": "Host a friends-only lobby",
-      "internal_status": "implemented_untested",
-      "note": "Worked with two games on one PC. Not yet tried with real Steam friends.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "Hosting works with two games on one PC. Real Steam friends are untried.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby run 510add5b (local lab run, not in the repo), release DLL, local transport"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 1,
@@ -153,9 +158,14 @@
       "id": "join-by-lobby-id",
       "group": "lobby-and-invites",
       "name": "Join by Lobby ID",
-      "internal_status": "implemented_untested",
-      "note": "The Join button worked on one PC. Typing a Lobby ID over Steam is untried.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "The Join button works on one PC. Typing a Lobby ID over Steam is untried.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby run 510add5b (local lab run, not in the repo), release DLL, local transport"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 1,
@@ -201,10 +211,10 @@
       "internal_status": "partial",
       "note": "The list shows both players. Steam names and avatars are unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": "2026-11-21",
-        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby run 510add5b (local lab run, not in the repo), roster of both players"
       },
       "risk": null,
       "risk_family": null,
@@ -324,12 +334,12 @@
       "group": "start-save-and-leave",
       "name": "Load a saved world together",
       "internal_status": "confirmed",
-      "note": "Loading a small saved world together worked. Picking the row with a click is unchecked.",
+      "note": "Loading a saved world together works, also by clicking its row.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": null,
-        "evidence": "lab run 67f77262 host log (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby_load run 85cb3d65 (local lab run, not in the repo); picker_click run bf407ec3"
       },
       "risk": null,
       "risk_family": null,
@@ -343,13 +353,13 @@
       "id": "create-new-world",
       "group": "start-save-and-leave",
       "name": "Create a new world together",
-      "internal_status": "partial",
-      "note": "Works, but the host sometimes stalls after Create. Restarting helps.",
+      "internal_status": "confirmed",
+      "note": "Creating a new world together works, also with a finished tutorial.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": "2026-11-21",
-        "evidence": "acceptance 45f22ce1 (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain create_world run 9b3f0636 (local lab run, not in the repo); new_world_finished_tutorial run a8ef6457"
       },
       "risk": null,
       "risk_family": null,
@@ -366,10 +376,10 @@
       "internal_status": "confirmed",
       "note": "Small worlds arrive and load on the friend's PC.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": null,
-        "evidence": "lab run 67f77262 client log (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby_load run 85cb3d65 (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -386,10 +396,10 @@
       "internal_status": "confirmed",
       "note": "Both games check that they have the same world before play starts.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",
-        "date": null,
-        "evidence": "lab run 67f77262 host and client logs (local lab run, not in the repo)"
+        "date": "2026-12-11",
+        "evidence": "lab chain lobby_load run 85cb3d65 (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -438,9 +448,14 @@
       "id": "join-running-game",
       "group": "start-save-and-leave",
       "name": "Join a game that is already running",
-      "internal_status": "implemented_untested",
-      "note": "Joining after play has started is untried.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "Works: the host reloads the shared world for the friend who joins.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain rejoin_load run 85cb3d65 (local lab run, not in the repo), 5 of 5"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -454,12 +469,12 @@
       "group": "start-save-and-leave",
       "name": "Save the shared world",
       "internal_status": "partial",
-      "note": "The client's autosave worked in Beta 27. Other saves are unchecked.",
+      "note": "Autosaves run in co-op, three in a row checked. Manual saves are unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native297"
+        "mod_version": "0.1.0-beta.34",
+        "game_build": "26719430",
+        "date": "2026-12-12",
+        "evidence": "autosave run 22a93ce3 with client_periodic_countdown (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -473,9 +488,14 @@
       "id": "leave-session",
       "group": "start-save-and-leave",
       "name": "Leave the game or lobby",
-      "internal_status": "implemented_untested",
-      "note": "Not yet tried on the current version. Unsaved progress is lost if saving fails.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "Leaving a running game works. Leaving a lobby is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain client_leave_clean run 85cb3d65 (local lab run, not in the repo), 5 of 5"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 1,
@@ -488,9 +508,14 @@
       "id": "host-leaves",
       "group": "start-save-and-leave",
       "name": "Host leaves or crashes",
-      "internal_status": "implemented_untested",
-      "note": "The session ends for everyone. There is no host switch.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "A failed host session shows its cause to everyone. A normal host leave is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain host_failure_notice run 0f24d355 (local lab run, not in the repo), lab build"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 2,
@@ -503,9 +528,14 @@
       "id": "client-leaves-midgame",
       "group": "start-save-and-leave",
       "name": "A friend leaves mid-game",
-      "internal_status": "unknown",
-      "note": "Not known yet what happens when a friend drops out for good.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "The host saves and returns to the title. The session ends.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain client_leave_clean run 85cb3d65 (local lab run, not in the repo), 5 of 5"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 2,
@@ -518,9 +548,14 @@
       "id": "connection-lost",
       "group": "start-save-and-leave",
       "name": "Connection lost notice",
-      "internal_status": "implemented_untested",
-      "note": "A notice should appear. Not yet seen in game.",
-      "last_checked": null,
+      "internal_status": "broken",
+      "note": "If the host closes while you load, Leave game stays disabled.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain host_kill_loading run 3e74e742 (local lab run, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 2,
@@ -568,7 +603,7 @@
       "id": "pause-and-speed",
       "group": "time-and-shared-state",
       "name": "Pause and game speed",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Normal speed was shared in Beta 27. Pause and fast speeds are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -588,7 +623,7 @@
       "id": "shared-date-and-money",
       "group": "time-and-shared-state",
       "name": "Same date, cash and finances",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Date, cash and subscribers matched on both screens in Beta 27.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -608,9 +643,14 @@
       "id": "see-other-cursors",
       "group": "time-and-shared-state",
       "name": "See other players' cursors",
-      "internal_status": "broken",
-      "note": "You do not see the other player's cursor.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "Each player sees the other player's cursor with their name.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.34",
+        "game_build": "26719430",
+        "date": "2026-12-12",
+        "evidence": "cursor_markers 22a93ce3 and 9ef3a425 (local lab runs, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -623,7 +663,7 @@
       "id": "subscriber-simulation",
       "group": "time-and-shared-state",
       "name": "Subscribers come and go the same for everyone",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Subscriber counts matched in Beta 27. Single subscribers were not compared.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -663,7 +703,7 @@
       "id": "marketing-notices-awards",
       "group": "time-and-shared-state",
       "name": "Campaign notices, buzz and awards",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Campaign start was shared in Beta 27. Notices, buzz and awards are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -748,8 +788,8 @@
       "id": "tutorial-progress-shared",
       "group": "tutorial-and-scenarios",
       "name": "Play the tutorial together",
-      "internal_status": "partial",
-      "note": "The first steps worked together. Most of the tutorial was never played by two.",
+      "internal_status": "implemented_untested",
+      "note": "The first steps seemed to work in an informal run. Most of it was never played by two.",
       "last_checked": {
         "mod_version": "0.1.0-beta.32",
         "game_build": "26719430",
@@ -873,7 +913,7 @@
       "id": "place-building",
       "group": "buildings-and-selections",
       "name": "Place a building",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Placing an Inn worked in Beta 27. Other building types are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -973,7 +1013,7 @@
       "id": "copy-selection",
       "group": "buildings-and-selections",
       "name": "Copy buildings and scenery",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Copying buildings worked in Beta 26. Copying scenery is unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.26",
@@ -993,7 +1033,7 @@
       "id": "undo-redo",
       "group": "buildings-and-selections",
       "name": "Undo and redo edits",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Undo worked for moves, copies and groups in Beta 26. Other edits are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.26",
@@ -1014,8 +1054,13 @@
       "group": "modular-buildings",
       "name": "Place a modular building",
       "internal_status": "not_shared",
-      "note": "Blocked in co-op: nothing is placed.",
-      "last_checked": null,
+      "note": "Blocked in co-op. Picking the Modular tool can still desync the session.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab runs 47c444a5 and b4aa48df (local lab run, not in the repo)"
+      },
       "risk": "may_stop_session",
       "risk_family": "modular buildings",
       "test_priority": null,
@@ -1229,12 +1274,12 @@
       "group": "terrain-paths-districts",
       "name": "Paint terrain styles",
       "internal_status": "confirmed",
-      "note": "Painting terrain worked in Beta 24. You need to own the region first.",
+      "note": "Painting terrain works. You need to own the region first.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.24",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git 27534eb:docs/evidence/beta24-ordered-recovery.json"
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain terrain_after run 6ceb9e7d (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -1383,9 +1428,14 @@
       "id": "server-network",
       "group": "terrain-paths-districts",
       "name": "Build the server network",
-      "internal_status": "implemented_untested",
-      "note": "Shared, not yet tried in game.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "Picking any Network tool keeps the session running. Placing network parts is unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.34",
+        "game_build": "26719430",
+        "date": "2026-12-12",
+        "evidence": "Network tool survey 8fad2a3e (local lab run, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -1473,9 +1523,14 @@
       "id": "rename-region",
       "group": "regions",
       "name": "Rename a region or change its type",
-      "internal_status": "implemented_untested",
-      "note": "Shared, not yet tried. Changing the type clears the region.",
-      "last_checked": null,
+      "internal_status": "broken",
+      "note": "Changing a region's type ends the session. Renaming is untried.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 10df940b host log (local lab run, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -1503,9 +1558,14 @@
       "id": "paint-monster-zone",
       "group": "monsters-and-npcs",
       "name": "Paint a monster zone",
-      "internal_status": "implemented_untested",
-      "note": "Shared, not yet tried on the current version.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "Painting a monster zone works.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain tool_gate_zone run 425ec761 (local lab run, not in the repo), same zone ID on both peers"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -1533,13 +1593,13 @@
       "id": "place-move-remove-monster",
       "group": "monsters-and-npcs",
       "name": "Place, move and remove a monster",
-      "internal_status": "confirmed",
-      "note": "Worked in Beta 30. Monster undo is unchecked.",
+      "internal_status": "partial",
+      "note": "Placing an elite monster works. Moving and removing are unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.30",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.30:docs/evidence/beta30-abilities-settings-monsters.json"
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain monster_place run 6ceb9e7d (local lab run, not in the repo) and terrain_after 40 s later"
       },
       "risk": null,
       "risk_family": null,
@@ -1678,7 +1738,7 @@
       "id": "create-delete-quest",
       "group": "quests",
       "name": "Create, rename and delete quests",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Worked in Beta 29. Not yet tried on the current version.",
       "last_checked": {
         "mod_version": "0.1.0-beta.29",
@@ -1838,7 +1898,7 @@
       "id": "edit-ability",
       "group": "character-and-game-design",
       "name": "Edit an ability's values and effects",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Editing values and effects worked in Beta 30.",
       "last_checked": {
         "mod_version": "0.1.0-beta.30",
@@ -1903,7 +1963,7 @@
       "id": "game-rules-xp-respawn",
       "group": "character-and-game-design",
       "name": "Set XP and respawn rules",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Base XP worked in Beta 30. Respawn rules are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.30",
@@ -2164,12 +2224,12 @@
       "group": "business-and-money",
       "name": "Set a building's service price",
       "internal_status": "partial",
-      "note": "Worked for the Inn in Beta 27. Flight and teleporter prices are unchecked.",
+      "note": "Changing an Inn price works. Flight and teleporter prices are unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native311"
+        "mod_version": "0.1.0-beta.33",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain service_price run 85cb3d65 (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -2184,12 +2244,12 @@
       "group": "business-and-money",
       "name": "Use own or synced service price",
       "internal_status": "confirmed",
-      "note": "Worked for the Inn in Beta 27.",
+      "note": "Worked for the Inn.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native304"
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 919abd2f (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -2219,12 +2279,12 @@
       "group": "business-and-money",
       "name": "Start an advertising campaign",
       "internal_status": "confirmed",
-      "note": "Starting one campaign worked in Beta 27.",
+      "note": "Starting one campaign works.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native291"
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 919abd2f (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -2239,12 +2299,12 @@
       "group": "business-and-money",
       "name": "Allocate funds to a release",
       "internal_status": "confirmed",
-      "note": "Changing release funds worked in Beta 27.",
+      "note": "Changing release funds works.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native267"
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 919abd2f (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -2288,9 +2348,14 @@
       "id": "edit-logo",
       "group": "business-and-money",
       "name": "Edit the MMO logo",
-      "internal_status": "implemented_untested",
-      "note": "Shared, not yet tried in game.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "Changing the logo text style and applying it works. Other logo parts are unchecked.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab chain logo_edit_apply run d021df5d (local lab run, not in the repo)"
+      },
       "risk": "may_stop_session",
       "risk_family": "the logo editor",
       "test_priority": null,
@@ -2304,12 +2369,12 @@
       "group": "staff-and-releases",
       "name": "Hire and fire Game Masters",
       "internal_status": "confirmed",
-      "note": "Hiring and firing Game Masters worked in Beta 27.",
+      "note": "Hiring and firing Game Masters works.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native284"
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 919abd2f (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -2323,7 +2388,7 @@
       "id": "gm-policies",
       "group": "staff-and-releases",
       "name": "Set GM chat and cheat policies",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "The GM chat setting worked in Beta 30. The other 13 settings are unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.30",
@@ -2343,7 +2408,7 @@
       "id": "hire-fire-developers",
       "group": "staff-and-releases",
       "name": "Hire and fire developers",
-      "internal_status": "partial",
+      "internal_status": "implemented_untested",
       "note": "Firing worked in Beta 27. Hiring is unchecked.",
       "last_checked": {
         "mod_version": "0.1.0-beta.27",
@@ -2424,12 +2489,12 @@
       "group": "staff-and-releases",
       "name": "Choose the next release type",
       "internal_status": "confirmed",
-      "note": "Choosing the release type worked in Beta 27.",
+      "note": "Choosing the release type works.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native267"
+        "mod_version": "0.1.0-beta.32",
+        "game_build": "26719430",
+        "date": "2026-12-11",
+        "evidence": "lab run 919abd2f (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
