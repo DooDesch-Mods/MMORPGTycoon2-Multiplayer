@@ -13,7 +13,6 @@ using action_session::npc_history;
 using action_session::tick_commands::ordered_dungeon_action;
 
 #define MT2MP_FAMILY_HISTORY(fn, prefix) inline bool fn(const Request& r) { return history_key(r, prefix); }
-MT2MP_FAMILY_HISTORY(path_history, "path:")
 MT2MP_FAMILY_HISTORY(selection_history, "selection:")
 MT2MP_FAMILY_HISTORY(group_history, "groups:")
 MT2MP_FAMILY_HISTORY(duplicate_history, "duplicate:")
@@ -45,11 +44,6 @@ inline constexpr ActionRow logo_actions[]{{Action::SetLogo}};
 inline constexpr std::string_view logo_hooks[]{"Co-op source-first native Logo editor and owned adoption"};
 inline constexpr Family logo{.name = "logo", .actions = logo_actions, .hooks = logo_hooks};
 
-inline constexpr ActionRow paths_actions[]{{Action::PlacePath}, {Action::RemovePath}, {Action::PlaceWall}, {Action::PlacePass}, {Action::RemoveWorldPath}};
-inline constexpr std::string_view paths_hooks[]{"Path actions", "Wall/Pass path capture"};
-inline bool paths_evidence(const Request& r) { return is(r, {Action::PlaceWall, Action::PlacePass}) || path_history(r); }
-inline constexpr Family paths{.name = "paths", .actions = paths_actions, .history = path_history, .hooks = paths_hooks, .evidence = paths_evidence};
-
 inline constexpr ActionRow network_actions[]{{Action::PlaceNetworkNode}, {Action::PlaceNetworkPipe}};
 inline constexpr std::string_view network_hooks[]{"Network node UI", "Network pipe UI", "Network leaf observer", "Network node capture"};
 inline constexpr Family network{.name = "network", .actions = network_actions, .history = network_history, .hooks = network_hooks};
@@ -75,10 +69,6 @@ inline constexpr ActionRow developer_actions[]{{Action::HireDeveloper}, {Action:
 inline constexpr std::string_view developer_hooks[]{"Developer UICommand"};
 inline bool developer_evidence(const Request& r) { return r.action == Action::FireDeveloper; }
 inline constexpr Family developer{.name = "developer", .actions = developer_actions, .hooks = developer_hooks, .evidence = developer_evidence};
-
-inline constexpr ActionRow monster_zone_actions[]{{Action::PlaceMonsterZone}};
-inline constexpr std::string_view monster_zone_hooks[]{"Monster Zone action capture"};
-inline constexpr Family monster_zone{.name = "monster_zone", .actions = monster_zone_actions, .hooks = monster_zone_hooks};
 
 inline constexpr ActionRow bug_fix_actions[]{{Action::SetBugFix, no_executor}};
 inline constexpr std::string_view bug_fix_hooks[]{"Bug manual UICommand", "Bug lifecycle and saved identity"};

@@ -37,7 +37,7 @@ struct Native {
     // Key of the family status in typed_action_runtime::status(); empty when another surface reports it.
     std::string_view status_key;
     live_host_state::apply_timing::Part timing{};
-    // Hook installation of the action session; nullptr when the capture preparation installs the family.
+    // Hook installation of the action session; nullptr when the family installs at its own step of the start sequence.
     bool (*enable)(std::string&) = nullptr;
     // Capture pumps of the ordered session, in order.
     std::span<void (*const)()> pumps{};

@@ -296,19 +296,19 @@ bool enable(std::string& e){
         Memory m;if(!all_code(m,true,e))return false;state.operations.clear();state.ui_jobs.clear();state.ui_token.clear();state.cause.clear();state.capture_fault=false;return true;
     }
     if(state.install_attempted)return fail(e,"Zone previous hook installation failed: "+state.install_cause);
-    state.install_attempted=true;std::string sha;uint32_t thread=0;
+    state.install_attempted=true;
     const auto failed=[&](const std::string& cause){state.install_cause=cause;e=cause;return false;};
-    if(!native::read_resolver_receipt(state.image,thread,sha,e)||sha!=exe_sha||!thread||thread!=GetCurrentThreadId())return failed("Zone exact EXE/Mainthread differs: "+e);
+    namespace fam=families;
+    constexpr std::string_view capture="Monster Zone action capture";
+    const fam::Hook routes[]{
+        {capture,{0x5f5df0,16,"96c3b9d24346790cdc975e4a0680a893756a6166ab9bb053ad394cc66bf4e87c"},reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&state.press)},
+        {capture,{0x5f7c60,16,"7127fc56f0044bf2394958d9c1a27bc3717ed16e858cc7a38ae322e10c22ab56"},reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&state.paint)},
+        {capture,{0x5f70e0,16,"99e568dc2695f8073caae663942d106e7870051733e172bff289d7c9a42afb81"},reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&state.finished)},
+        {capture,{0x686d50,16,"8fbbae568e3b3145365f94f55072ef27ac5ef610cdbecc0b444a7f94d94ef95a"},reinterpret_cast<void*>(&selection_entry),reinterpret_cast<void**>(&state.get)}};
+    const auto thread=GetCurrentThreadId();
+    if(!fam::prove(fam::monster_zone::family,thread,state.image,{},routes,e))return failed("Zone exact EXE/Mainthread or entry differs: "+e);
     state.thread=thread;Memory m;if(!all_code(m,false,e))return failed(e);
-    struct Hook {uintptr_t rva;void* entry;void** original;};
-    const Hook hooks[]{
-        {0x5f5df0,reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&state.press)},
-        {0x5f7c60,reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&state.paint)},
-        {0x5f70e0,reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&state.finished)},
-        {0x686d50,reinterpret_cast<void*>(&selection_entry),reinterpret_cast<void**>(&state.get)}};
-    for(const auto& h:hooks){const auto result=MH_CreateHook(reinterpret_cast<void*>(state.image+h.rva),h.entry,h.original);
-        if(result!=MH_OK||!*h.original)return failed("Zone MH_CreateHook RVA="+std::to_string(h.rva)+" status="+std::to_string(result));}
-    if(!mt2mp::hooks::enable_prepared_routes(state.image,hooks,"Zone hooks",e))return failed(e);
+    if(!fam::attach(fam::monster_zone::family,state.image,routes,e))return failed(e);
     if(!all_code(m,true,e))return failed(e);state.ready=true;return true;
 }
 void tick(){

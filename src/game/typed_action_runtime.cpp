@@ -1013,7 +1013,6 @@ public:
         if(action::monster_history(request))return npc_probe::monster_action_runtime::history::perform(binding,request,authority,error);
         if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::perform_history(binding,request,authority,error);
         if(action::network_history(request))return network_history_runtime::perform(binding,request,authority,error);
-        if(request.canonical_record_key=="path:"+request.target_action_uuid)return ui_path_runtime::perform_history(binding,request,authority,error);
         if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::perform(binding,request,authority,error);
         const auto moved=buildings_.find(request.target_action_uuid);
         if(moved!=buildings_.end()&&moved->second.request.action==action::Action::MoveBuilding)
@@ -1257,7 +1256,6 @@ public:
         if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,nullptr,error);
         if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,nullptr,error);
         if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::PlaceMonsterZone)return npc_probe::zone_action_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,nullptr,error);
         if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,nullptr,error);
         if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,nullptr,error);
@@ -1269,7 +1267,6 @@ public:
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
             return perform_building_history(binding,request,nullptr,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);
-        if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::PlaceBuilding)return perform_place(binding,request,nullptr,error);
         if(request.action==action::Action::MoveSelection)return perform_selection_move(binding,request,nullptr,error);
         if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,nullptr,error);
@@ -1315,7 +1312,6 @@ public:
         if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_perform(binding,request,&host,error);
         if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_perform(binding,request,&host,error);
         if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::perform(binding,request,&host,error);
-        if(request.action==action::Action::PlaceMonsterZone)return npc_probe::zone_action_runtime::perform(binding,request,&host,error);
         if(request.action==action::Action::SetStartingpointWorkers)return perform_staff(binding,request,&host,error);
         if(request.action==action::Action::StartStartingpoint)return perform_start(binding,request,&host,error);
         if(request.action==action::Action::CommitStartingpoint)return perform_commit(binding,request,&host,error);
@@ -1327,7 +1323,6 @@ public:
         if(request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)
             return perform_building_history(binding,request,&host,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,&host,error);
-        if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::perform(binding,request,&host,error);
         if(request.action==action::Action::MoveSelection)return perform_selection_move(binding,request,&host,error);
         if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,&host,error);
         if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,&host,error);
@@ -1486,7 +1481,6 @@ public:
         if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_observe(binding,request,out,error);
         if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_observe(binding,request,out,error);
         if(request.action==action::Action::PlaceMonster)return npc_probe::monster_action_runtime::observe(binding,request,out,error);
-        if(request.action==action::Action::PlaceMonsterZone)return npc_probe::zone_action_runtime::observe(binding,request,out,error);
         if(research_action(request.action)||request.action==action::Action::CommitStartingpoint||request.action==action::Action::StartStartingpoint||request.action==action::Action::SetStartingpointWorkers)return observe_commit(binding,request,out,error);
         if(request.action==action::Action::PlaceNPC||request.action==action::Action::RemoveNPC||
            request.action==action::Action::MoveNPC||request.action==action::Action::EditNpcProperty)
@@ -1503,7 +1497,6 @@ public:
             if(action::monster_history(request))return npc_probe::monster_action_runtime::history::observe(binding,request,out,error);
             if(request.canonical_record_key=="dungeon-input:"+request.target_action_uuid)return npc_probe::monster_action_runtime::dungeon_input::observe_history(binding,request,out,error);
             if(action::network_history(request))return network_history_runtime::observe(binding,request,out,error);
-            if(request.canonical_record_key=="path:"+request.target_action_uuid)return ui_path_runtime::observe_history(binding,request,out,error);
             if(request.canonical_record_key=="quests:"+request.target_action_uuid)return npc_probe::monster_action_runtime::quest_history::observe(binding,request,out,error);
             const auto found=history_.find(request.action_uuid);
             if(found==history_.end()||found->second.request!=request||found->second.binding!=binding||
@@ -1534,7 +1527,6 @@ public:
         }
 
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::observe(binding,request,out,error);
-        if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath))return ui_path_runtime::observe(binding,request,out,error);
         if(request.action==action::Action::MoveSelection)return ui_move_runtime::selection_move::observe(binding,request,out,error);
         if(request.action==action::Action::DuplicateSelection)return ui_move_runtime::duplicate_edit::observe(binding,request,out,error);
         if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return ui_move_runtime::group_object::observe(binding,request,out,error);
@@ -1661,14 +1653,6 @@ public:
             if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
             return network_history_runtime::retire(binding,request,error);
         }
-        if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&request.canonical_record_key=="path:"+request.target_action_uuid){
-            if(!current(binding,request.snapshot_uuid,error))return false;
-            action::Evidence actual;if(!ui_path_runtime::observe_history(binding,request,actual,error))return false;
-            const auto controller=typed_action_runtime::status();
-            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Path history retirement lacks exact Controller request";return false;}
-            if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
-            return ui_path_runtime::retire_history(binding,request,error);
-        }
         if((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&
            request.canonical_record_key=="selection:"+request.target_action_uuid)
             return current(binding,request.snapshot_uuid,error)&&ui_move_runtime::selection_move::retire_history(binding,request,error);
@@ -1715,7 +1699,7 @@ public:
             if(!world_.retire_native_effects(world_.origin(),status.at("host_revision").get<uint64_t>(),request.action_uuid,keys,error))return false;
             return npc_probe::monster_action_runtime::character_membership::retire(binding,request,error);
         }
-        if(request.action==action::Action::DungeonInput||request.action==action::Action::SetBuildingStatus||request.action==action::Action::SetDungeonAtmosphere||request.action==action::Action::EditDungeonGizmo||request.action==action::Action::SetDungeonPalette||request.action==action::Action::SetDungeonLighting||request.action==action::Action::ConfigureDungeonInstances||request.action==action::Action::EditCharacterCostume||request.action==action::Action::EditCharacterAbility||request.action==action::Action::EditAbilityMembership||(request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed)||request.action==action::Action::PlaceMonsterZone||request.action==action::Action::PlaceMonster||request.action==action::Action::MoveMonster||request.action==action::Action::RemoveMonster||request.action==action::Action::SetNpcQuestDestination||(request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest)){
+        if(request.action==action::Action::DungeonInput||request.action==action::Action::SetBuildingStatus||request.action==action::Action::SetDungeonAtmosphere||request.action==action::Action::EditDungeonGizmo||request.action==action::Action::SetDungeonPalette||request.action==action::Action::SetDungeonLighting||request.action==action::Action::ConfigureDungeonInstances||request.action==action::Action::EditCharacterCostume||request.action==action::Action::EditCharacterAbility||request.action==action::Action::EditAbilityMembership||(request.action>=action::Action::RenameCharacter&&request.action<=action::Action::SetCharacterSpeed)||request.action==action::Action::PlaceMonster||request.action==action::Action::MoveMonster||request.action==action::Action::RemoveMonster||request.action==action::Action::SetNpcQuestDestination||(request.action==action::Action::SetNpcQuestList||request.action==action::Action::EditNpcQuest)){
             if(!current(binding,request.snapshot_uuid,error))return false;
             const auto status=typed_action_runtime::controller_status();
             if(!status.value("pending",false)||status.value("action_uuid",std::string{})!=request.action_uuid){error="Zone retirement lacks exact Controller request";return false;}
@@ -1735,7 +1719,7 @@ public:
         if(request.action==action::Action::SetNpcQuestDestination)return npc_probe::monster_action_runtime::quest_authoring::retire(binding,request,error);
             if(request.action==action::Action::RemoveMonster)return npc_probe::monster_action_runtime::remove_retire(binding,request,error);
             if(request.action==action::Action::MoveMonster)return npc_probe::monster_action_runtime::move_retire(binding,request,error);
-            return request.action!=action::Action::PlaceMonsterZone?npc_probe::monster_action_runtime::retire(binding,request,error):npc_probe::zone_action_runtime::retire(binding,request,error);
+            return npc_probe::monster_action_runtime::retire(binding,request,error);
         }
         if(request.action==action::Action::SetBugFix)return bug_authority::manual_action::retire(binding,request,error);
         if(request.action==action::Action::HireDeveloper||request.action==action::Action::FireDeveloper){
@@ -1780,13 +1764,6 @@ public:
             if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="network retirement lacks exact Controller request";return false;}
             if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
             return ui_network_runtime::retire(binding,request,error);
-        }
-        if((request.action==action::Action::PlacePath||request.action==action::Action::RemovePath||request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath)) {
-            if(!current(binding,request.snapshot_uuid,error))return false;
-            const auto controller=typed_action_runtime::status();
-            if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="path retirement lacks exact Controller request";return false;}
-            if(!world_.retire_native_effects(world_.origin(),controller.at("host_revision").get<uint64_t>(),request.action_uuid,{},error))return false;
-            return ui_path_runtime::retire(binding,request,error);
         }
         if(!current(binding,request.snapshot_uuid,error))return false;
         if(request.action==action::Action::MoveBuilding) {
@@ -2459,7 +2436,7 @@ bool tick_ordered_ui_capture(std::string& error,bool held_service){
     if(inside){error="Ordered UI capture flush cannot run inside original Go";return false;}
     std::vector<void(*)()> pumps{(held_service?tutorial_replication::tick_ordered_tutorial_held:tutorial_replication::tick_ordered_tutorial),ui_move_runtime::tick};
     families::append_pumps(pumps);
-    pumps.insert(pumps.end(),{release_runtime::tick_ordered_pending,general_project_runtime::tick,developer_staff::action_runtime::tick,npc_probe::action_runtime::tick,ui_path_runtime::tick,npc_probe::zone_action_runtime::tick,npc_probe::monster_action_runtime::tick,npc_probe::monster_action_runtime::quest_list::tick,npc_probe::monster_action_runtime::character_rename::tick,ui_network_runtime::tick,npc_probe::monster_action_runtime::dungeon_config::tick,npc_probe::monster_action_runtime::quest_authoring::tick,npc_probe::monster_action_runtime::ability_edit::tick,npc_probe::monster_action_runtime::costume_edit::tick,
+    pumps.insert(pumps.end(),{release_runtime::tick_ordered_pending,general_project_runtime::tick,developer_staff::action_runtime::tick,npc_probe::action_runtime::tick,npc_probe::monster_action_runtime::tick,npc_probe::monster_action_runtime::quest_list::tick,npc_probe::monster_action_runtime::character_rename::tick,ui_network_runtime::tick,npc_probe::monster_action_runtime::dungeon_config::tick,npc_probe::monster_action_runtime::quest_authoring::tick,npc_probe::monster_action_runtime::ability_edit::tick,npc_probe::monster_action_runtime::costume_edit::tick,
         // Every capture family needs its tick here: a supported action is ordered, an unsupported one is refused
         // by the Controller and consumed, so no retained intent blocks Leave or a world reload.
         logo_runtime::tick,bug_authority::manual_action::tick,npc_probe::zone_edit_runtime::tick,
@@ -2535,7 +2512,7 @@ void tick() {
     {live_host_state::apply_timing::Scope measured_inner_TypedUiDeveloper(live_host_state::apply_timing::Part::TypedUiDeveloper);developer_staff::action_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiBug(live_host_state::apply_timing::Part::TypedUiBug);bug_authority::manual_action::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiNpc(live_host_state::apply_timing::Part::TypedUiNpc);npc_probe::action_runtime::tick();}
-    {live_host_state::apply_timing::Scope measured_inner_TypedUiMonsterZone(live_host_state::apply_timing::Part::TypedUiMonsterZone);npc_probe::zone_action_runtime::tick();npc_probe::zone_edit_runtime::tick();}
+    {live_host_state::apply_timing::Scope measured_inner_TypedUiMonsterZone(live_host_state::apply_timing::Part::TypedUiMonsterZone);npc_probe::zone_edit_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiMonster(live_host_state::apply_timing::Part::TypedUiMonster);npc_probe::monster_action_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiQuestAuthoring(live_host_state::apply_timing::Part::TypedUiQuestAuthoring);npc_probe::monster_action_runtime::quest_authoring::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiQuestList(live_host_state::apply_timing::Part::TypedUiQuestList);npc_probe::monster_action_runtime::quest_list::tick();}
@@ -2551,7 +2528,6 @@ void tick() {
     npc_probe::monster_action_runtime::dungeon_input::tick();
     {live_host_state::apply_timing::Scope measured_inner_TypedUiDungeonLight(live_host_state::apply_timing::Part::TypedUiDungeonLight);npc_probe::monster_action_runtime::dungeon_light::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiBuildingStatus(live_host_state::apply_timing::Part::TypedUiBuildingStatus);npc_probe::monster_action_runtime::building_status::tick();}
-    {live_host_state::apply_timing::Scope measured_inner_TypedUiPath(live_host_state::apply_timing::Part::TypedUiPath);ui_path_runtime::tick();}
     {live_host_state::apply_timing::Scope measured_inner_TypedUiNetwork(live_host_state::apply_timing::Part::TypedUiNetwork);ui_network_runtime::tick();}
 }
 void tick_after_transport() {
@@ -2617,7 +2593,7 @@ json status(bool inspect_native_economy) {
             if(live_host_state::day::economy::encode(*selected,encoded,economy_read_error))native_economy=nlohmann::json::parse(encoded);
         }
     }
-    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_monster_zone",npc_probe::zone_action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
+    nlohmann::json out={{"initialized",true},{"ordered_completed_actions",ordered_completed_actions()},{"weapon_visual",weapon_status(*runtime)},{"bug_manual",bug_authority::manual_action::status()},{"ui_release",release_runtime::status()},{"general_project",general_project_runtime::status()},{"startingpoint_operations",runtime->engine.startingpoint_operations()},{"ui_logo",logo_runtime::status()},{"developer_staff",developer_staff::action_runtime::status()},{"ui_npc",npc_probe::action_runtime::status()},{"ui_zone_edit",npc_probe::zone_edit_runtime::status()},{"ui_monster",npc_probe::monster_action_runtime::status()},{"ui_npc_quest",npc_probe::monster_action_runtime::quest_authoring::status()},{"ui_npc_quest_list",npc_probe::monster_action_runtime::quest_list::status()},{"ui_character_membership",npc_probe::monster_action_runtime::character_membership::status()},{"ui_character_rename",npc_probe::monster_action_runtime::character_rename::status()},{"ui_ability_membership",npc_probe::monster_action_runtime::ability_membership::status()},{"ui_ability_edit",npc_probe::monster_action_runtime::ability_edit::status()},{"ui_costume_edit",npc_probe::monster_action_runtime::costume_edit::status()},{"ui_dungeon_sound",npc_probe::monster_action_runtime::dungeon_sound::status()},{"ui_dungeon_gizmo",npc_probe::monster_action_runtime::dungeon_gizmo::status()},{"ui_dungeon_palette",npc_probe::monster_action_runtime::dungeon_palette::status()},{"ui_dungeon_input",npc_probe::monster_action_runtime::dungeon_input::status()},{"ui_dungeon_light",npc_probe::monster_action_runtime::dungeon_light::status()},{"ui_dungeon_config",npc_probe::monster_action_runtime::dungeon_config::status()},{"ui_building_status",npc_probe::monster_action_runtime::building_status::status()},{"lobby_retiring",runtime->lobby_retiring},{"live_failure_terminal",runtime->live_failure_terminal},{"started",s.started},{"locked",s.locked},{"pending",s.pending||runtime->lobby_retiring},
         {"host_revision",s.host_revision},{"attempted",s.attempted},{"confirmed",s.confirmed},{"failed",s.failed},
         {"duplicates",s.duplicates},{"suppressed_errors",s.suppressed_errors},{"required_mask",s.required_mask},{"ack_mask",s.ack_mask},
         {"outcome",int(s.outcome)},{"action_uuid",s.action_uuid},{"cause",s.cause},{"last_packet_accepted",s.last_packet_accepted},
@@ -3126,7 +3102,7 @@ static bool begin_retirement(bool leave_lobby,std::string& e,const MT2FW_MT2_Rec
     if(recovery&&!recovery_retirement_ready(*recovery,e))return false;
     const auto current=status();
     const auto build=ui_build_runtime::status(),remove=ui_remove_runtime::status(),move=ui_move_runtime::status();
-    if(build.value("deferred_build_capture",false)||remove.value("replay_active",false)||remove.value("inflight",uint64_t{})||move.value("pending_ui",false)||families::pending_ui()||ui_path_runtime::world_path_pending()||release_runtime::pending_ui()||general_project_runtime::pending_ui()||logo_runtime::pending_ui()||npc_probe::action_runtime::pending_ui()||developer_staff::action_runtime::pending_ui()||npc_probe::zone_action_runtime::pending_ui()||npc_probe::zone_edit_runtime::pending()||npc_probe::monster_action_runtime::pending_ui()||npc_probe::monster_action_runtime::quest_authoring::pending_ui()||npc_probe::monster_action_runtime::quest_list::pending_ui()||npc_probe::monster_action_runtime::character_membership::pending_ui()||npc_probe::monster_action_runtime::character_rename::pending_ui()||npc_probe::monster_action_runtime::ability_membership::pending_ui()||npc_probe::monster_action_runtime::ability_edit::pending_ui()||npc_probe::monster_action_runtime::costume_edit::pending_ui()||npc_probe::monster_action_runtime::dungeon_config::pending_ui()||npc_probe::monster_action_runtime::dungeon_sound::pending_ui()||npc_probe::monster_action_runtime::dungeon_gizmo::pending_ui()||npc_probe::monster_action_runtime::dungeon_palette::pending_ui()||npc_probe::monster_action_runtime::dungeon_input::pending_ui()||npc_probe::monster_action_runtime::dungeon_light::pending_ui()||npc_probe::monster_action_runtime::building_status::pending_ui()||bug_authority::manual_action::pending_ui()){e="native lobby Leave blocked by retained active/pending UI capture intent";return false;}
+    if(build.value("deferred_build_capture",false)||remove.value("replay_active",false)||remove.value("inflight",uint64_t{})||move.value("pending_ui",false)||families::pending_ui()||release_runtime::pending_ui()||general_project_runtime::pending_ui()||logo_runtime::pending_ui()||npc_probe::action_runtime::pending_ui()||developer_staff::action_runtime::pending_ui()||npc_probe::zone_edit_runtime::pending()||npc_probe::monster_action_runtime::pending_ui()||npc_probe::monster_action_runtime::quest_authoring::pending_ui()||npc_probe::monster_action_runtime::quest_list::pending_ui()||npc_probe::monster_action_runtime::character_membership::pending_ui()||npc_probe::monster_action_runtime::character_rename::pending_ui()||npc_probe::monster_action_runtime::ability_membership::pending_ui()||npc_probe::monster_action_runtime::ability_edit::pending_ui()||npc_probe::monster_action_runtime::costume_edit::pending_ui()||npc_probe::monster_action_runtime::dungeon_config::pending_ui()||npc_probe::monster_action_runtime::dungeon_sound::pending_ui()||npc_probe::monster_action_runtime::dungeon_gizmo::pending_ui()||npc_probe::monster_action_runtime::dungeon_palette::pending_ui()||npc_probe::monster_action_runtime::dungeon_input::pending_ui()||npc_probe::monster_action_runtime::dungeon_light::pending_ui()||npc_probe::monster_action_runtime::building_status::pending_ui()||bug_authority::manual_action::pending_ui()){e="native lobby Leave blocked by retained active/pending UI capture intent";return false;}
     if(current.value("snapshot_handoff",false)||!current.value("snapshot_error",std::string{}).empty()){e="native lobby Leave blocked by current snapshot handoff: "+current.value("snapshot_error",std::string{});return false;}
     auto* r=published_runtime.load(std::memory_order_acquire);
     if(r){const auto s=r->controller.status();if(r->thread!=GetCurrentThreadId()||!(recovery?r->controller.can_retire_recovery(recovery->completed_tick):r->can_leave())||r->lobby_retiring){e="lobby Leave requires idle actual Controller; pending/Unknown/retiring cause="+s.cause;return false;}
