@@ -1,4 +1,5 @@
 #pragma once
+#include "mt2mp/net/sidecar_client.h"
 #include <string>
 #include <array>
 #include <cstddef>
@@ -25,4 +26,11 @@ void retire_local_membership();
 bool refresh_local_membership(std::string& error);
 bool join_local_lobby(std::string& error);
 bool leave_local_lobby(std::string& error);
+
+// Application channels 4..31 of the local session. Handlers run on the game thread inside tick_local_session.
+bool send_local(uint8_t channel,const uint8_t* data,uint32_t size,uint64_t target);
+void register_local_handler(uint8_t channel,SidecarHandler handler);
+bool claim_local_handler(uint8_t channel,SidecarHandler handler,std::string& error);
+// Drops the action handler and every queued action packet; refused while it runs or from another thread.
+bool retire_local_action_handler(std::string& error);
 }

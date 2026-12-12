@@ -8,7 +8,7 @@ bool retire_world(std::string& error){
     if(!actions_suspended){error="wire world retirement requires suspended actions";return false;}
     if(current_world_epoch()){error="wire world retirement requires invalidated snapshot authority";return false;}
     if(local()){
-        if(!SidecarClient::instance().retire_action_handler(error))return false;
+        if(!retire_local_action_handler(error))return false;
         retire_local_membership();error.clear();return true;
     }
     handlers.erase(9);refresh_allowed=true;error.clear();return true;
