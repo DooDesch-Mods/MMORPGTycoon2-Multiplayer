@@ -1,0 +1,11 @@
+{
+  "name": "client-kill-timeout",
+  "description": "In a running session the client process is killed. After the 20 s heartbeat timeout the host drops the slot, the change reaches the tick boundary and the host's session goes on. Needs --set world_name=... --set save_source=<folder holding the save>.",
+  "steps": [
+    {"include": "lobby_load.json"},
+    {"block": "kill_peer", "peer": "client-1"},
+    {"block": "expect_log", "peer": "host", "pattern": "Slot=2 lost \\(no heartbeat", "timeout": 90, "since": "chain"},
+    {"block": "expect_log", "peer": "host", "pattern": "Membership change reached the tick boundary", "timeout": 60, "since": "chain"},
+    {"block": "expect_no_log", "peer": "host", "pattern": "SESSION_ENDED", "seconds": 10}
+  ]
+}

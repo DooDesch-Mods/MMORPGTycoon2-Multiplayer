@@ -357,18 +357,18 @@ uint8_t peer_mask(){return local()?local_session_peer_mask():connected()?mask:0;
 uint64_t local_peer(){return local()?Config::instance().peer_id:own;}
 uint64_t session_id(){return local()?local_membership_generation():current_session;}
 bool send(uint8_t channel,const uint8_t* bytes,uint32_t size,uint64_t target) {
-    if(local()){if(channel==9&&actions_suspended)return false;return SidecarClient::instance().send(channel,bytes,size,target);}
+    if(local()){if(channel==9&&actions_suspended)return false;return send_local(channel,bytes,size,target);}
     std::string error;
     try {if(!binding(error,false)||!connected())return fail("Steam application send requires physical handshake ACK",error);return emit(channel,bytes,size,target,error);}
     catch(const std::exception& e){return fail(e.what(),error);}
 }
 void register_handler(uint8_t channel,SidecarHandler handler) {
-    if(local()){SidecarClient::instance().register_handler(channel,std::move(handler));return;}
+    if(local()){register_local_handler(channel,std::move(handler));return;}
     std::string error;if(!claim_handler(channel,std::move(handler),error))throw std::runtime_error(error);
 }
 bool claim_handler(uint8_t channel,SidecarHandler handler,std::string& error) {
     if(local()){
-        if(channel!=9)return SidecarClient::instance().claim_handler(channel,std::move(handler),error);
+        if(channel!=9)return claim_local_handler(channel,std::move(handler),error);
         if(!handler){error="local action claim requires a handler";return false;}
         auto guarded=[handler=std::move(handler)](uint64_t peer,const uint8_t* bytes,uint32_t size){
             bool retired=false;
@@ -386,7 +386,7 @@ bool claim_handler(uint8_t channel,SidecarHandler handler,std::string& error) {
             if(actions_suspended||retired){if(++retiring_packets==1)LOG_NET_WARN("[SessionWire] Local retired action packet dropped; repeats counted");return;}
             handler(peer,bytes,size);
         };
-        if(!SidecarClient::instance().claim_handler(channel,std::move(guarded),error))return false;
+        if(!claim_local_handler(channel,std::move(guarded),error))return false;
         actions_suspended=false;error.clear();return true;
     }
     if(channel<4||channel>31||!handler||handlers.contains(channel)){error="Steam application handler channel already owned or invalid";return false;}
@@ -429,7 +429,7 @@ void close_transport(){
 bool retire_lobby(std::string& error){
     if(local()){
         if(!publish_local_host_leave(error))return false;
-        if(!SidecarClient::instance().retire_action_handler(error))return false;
+        if(!retire_local_action_handler(error))return false;
         return leave_local_lobby(error);
     }
     if(SteamMatchmaking::instance().in_lobby()){error="wire retirement requires confirmed lobby absence";return false;}

@@ -11,7 +11,6 @@ namespace mt2mp::net {
 using namespace relay;
 namespace {
 constexpr size_t max_queue = 8 * 1024 * 1024;
-constexpr size_t max_pending_frames = 4096;
 int64_t wall_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 }
 SidecarClient& SidecarClient::instance() {
@@ -56,7 +55,7 @@ void SidecarClient::shutdown() {
         worker_.join();
     }
     close_socket(); rx_buffer_.clear(); tx_buffer_.clear(); tx_offset_ = 0;
-    { std::lock_guard lock(queue_mutex_); priority_tx_.clear(); pending_tx_.clear(); pending_rx_.clear(); queued_tx_bytes_ = queued_rx_bytes_ = 0; }
+    { std::lock_guard lock(queue_mutex_); priority_tx_.clear(); pending_tx_.clear(); queued_tx_bytes_ = 0; }
 }
 std::string SidecarClient::failure_reason() const { std::lock_guard lock(failure_mutex_); return failure_reason_; }
 void SidecarClient::request_disconnect(const std::string& reason) {
@@ -79,9 +78,7 @@ void SidecarClient::worker_loop() {
             if (!connected_) break;
             const auto age = wall_ms() - last_main_tick_ms_.load();
             if (age > 10000 && !dispatch_delayed) {
-                size_t frames, bytes;
-                { std::lock_guard lock(queue_mutex_); frames = pending_rx_.size(); bytes = queued_rx_bytes_; }
-                LOG_NET_WARN("[LOCAL] MAINTHREAD_DISPATCH_DELAY age_ms={} pending_frames={} pending_bytes={}; transport worker remains active", age, frames, bytes);
+                LOG_NET_WARN("[LOCAL] MAINTHREAD_DISPATCH_DELAY age_ms={}; transport worker remains active", age);
                 dispatch_delayed = true;
             } else if (age <= 10000 && dispatch_delayed) {
                 LOG_NET_INFO("[LOCAL] MAINTHREAD_DISPATCH_RECOVERED age_ms={}", age); dispatch_delayed = false;
@@ -101,30 +98,7 @@ void SidecarClient::worker_loop() {
     close_socket(); running_ = false;
     LOG_NET_INFO("[LOCAL] TRANSPORT_WORKER_STOPPED thread={}", GetCurrentThreadId());
 }
-void SidecarClient::tick() {
-    last_main_tick_ms_ = wall_ms();
-    for (size_t dispatched = 0; dispatched < 64; ++dispatched) {
-        PendingFrame pending;
-        {
-            std::lock_guard lock(queue_mutex_);
-            if (pending_rx_.empty()) break;
-            pending = std::move(pending_rx_.front()); pending_rx_.pop_front(); queued_rx_bytes_ -= pending.payload.size();
-        }
-        SidecarHandler handler;
-        { std::lock_guard lock(handler_mutex_); auto found = handlers_.find(pending.channel); if (found != handlers_.end()) handler = found->second; }
-        if (handler) {
-            try {
-                if(pending.channel==9)action_dispatching_=true;
-                handler(pending.sender, pending.payload.data(), uint32_t(pending.payload.size()));
-                if(pending.channel==9)action_dispatching_=false;
-            }
-            catch (const std::exception& error) {
-                if(pending.channel==9)action_dispatching_=false;
-                request_disconnect("mainthread handler failed channel=" + std::to_string(pending.channel) + " sender=" + std::to_string(pending.sender) + " cause=" + error.what()); break;
-            }
-        }
-    }
-}
+void SidecarClient::tick() { last_main_tick_ms_ = wall_ms(); }
 bool SidecarClient::queue_packet(std::vector<uint8_t> packet, bool priority) {
     if (packet.empty()) { request_disconnect("invalid outbound relay frame"); return false; }
     {
@@ -143,26 +117,6 @@ bool SidecarClient::send(uint8_t channel, const uint8_t* data, uint32_t size, ui
     memcpy(payload.data(), &address, sizeof(address));
     if (size) memcpy(payload.data() + sizeof(address), data, size);
     return queue_packet(frame(Type::Data, channel, payload.data(), uint32_t(payload.size())), channel == 3);
-}
-void SidecarClient::register_handler(uint8_t channel, SidecarHandler handler) {
-    if (channel == 3) { LOG_NET_ERROR("[LOCAL] Session channel requires worker-safe session registration"); return; }
-    std::lock_guard lock(handler_mutex_); handlers_[channel] = std::move(handler);
-}
-bool SidecarClient::claim_handler(uint8_t channel, SidecarHandler handler, std::string& error) {
-    if(channel==3||!handler) { error="exclusive channel claim requires a non-session handler"; return false; }
-    std::lock_guard lock(handler_mutex_);
-    if(handlers_.contains(channel)) { error="channel already claimed: "+std::to_string(channel); return false; }
-    if(channel==9)action_owner_=std::this_thread::get_id();
-    handlers_.emplace(channel,std::move(handler));error.clear();return true;
-}
-bool SidecarClient::retire_action_handler(std::string& error){
-    std::scoped_lock lock(handler_mutex_,queue_mutex_);
-    if(action_dispatching_||(action_owner_!=std::thread::id{}&&action_owner_!=std::this_thread::get_id())){error="local action retirement requires idle channel owner thread";return false;}
-    handlers_.erase(9);action_owner_={};
-    for(auto it=pending_rx_.begin();it!=pending_rx_.end();){
-        if(it->channel==9){queued_rx_bytes_-=it->payload.size();it=pending_rx_.erase(it);}else ++it;
-    }
-    error.clear();return true;
 }
 void SidecarClient::register_session_handler(SidecarHandler handler, std::function<void()> maintenance) {
     std::lock_guard lock(handler_mutex_); session_handler_ = std::move(handler); maintenance_ = std::move(maintenance);
@@ -229,20 +183,16 @@ void SidecarClient::dispatch_frame(uint8_t type, uint8_t channel, const uint8_t*
     if (!ready_ || size < sizeof(Address)) { request_disconnect("relay data before authentication or truncated address"); return; }
     Address address{}; memcpy(&address, payload, sizeof(address));
     if (address.sender < 1 || address.sender > 4) { request_disconnect("invalid relay sender=" + std::to_string(address.sender)); return; }
-    if (channel == 3) {
-        SidecarHandler handler;
-        { std::lock_guard lock(handler_mutex_); handler = session_handler_; }
-        if (handler) handler(address.sender, payload + sizeof(address), size - sizeof(address));
-        else request_disconnect("session control handler missing");
+    if (channel != 3) {
+        // A process of another build still sends its own channels; the session's build check names the difference.
+        if ((++foreign_frames_ & (foreign_frames_ - 1)) == 0)
+            LOG_NET_WARN("[LOCAL] Ignored relay frame outside the session channel channel={} sender={} total={}", channel, address.sender, foreign_frames_);
         return;
     }
-    const size_t bytes = size - sizeof(Address);
-    std::lock_guard lock(queue_mutex_);
-    if (queued_rx_bytes_ + bytes > max_queue || pending_rx_.size() >= max_pending_frames) {
-        request_disconnect("mainthread receive queue limit bytes=" + std::to_string(queued_rx_bytes_ + bytes) + " required<=" + std::to_string(max_queue) + " frames=" + std::to_string(pending_rx_.size()) + " required<" + std::to_string(max_pending_frames)); return;
-    }
-    pending_rx_.push_back({address.sender, channel, std::vector<uint8_t>(payload + sizeof(address), payload + size)});
-    queued_rx_bytes_ += bytes;
+    SidecarHandler handler;
+    { std::lock_guard lock(handler_mutex_); handler = session_handler_; }
+    if (handler) handler(address.sender, payload + sizeof(address), size - sizeof(address));
+    else request_disconnect("session control handler missing");
 }
 void SidecarClient::close_socket() {
     if (SOCKET(sock_) != INVALID_SOCKET && closesocket(SOCKET(sock_))) LOG_NET_ERROR("[LOCAL] Close control socket failed: WSA={}", WSAGetLastError());
