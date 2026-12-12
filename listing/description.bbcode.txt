@@ -4,18 +4,18 @@ Build one MMO world together over Steam. Early beta.
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
 <!-- status:gate:begin -->
-[b]Needs game build 26719430 and Framework Runtime 0.6.3. Every player needs the same version.[/b]
+[b]Needs game build 26719430 and Framework Runtime 0.6.4. Every player needs the same version.[/b]
 <!-- status:gate:end -->
 
 [url=https://mods.doodesch.de][img]https://mods.doodesch.de/img/badge.png[/img][/url]
 
 <!-- status:status:begin -->
 [img]https://raw.githubusercontent.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/main/docs/images/coop-status.png[/img]
-[b]13% proven in co-op, 62% built.[/b] Proven means two players saw it work in game.
+[b]16% proven in co-op, 62% built.[/b] Proven means two players saw it work in game.
 [list]
-[*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Receive the Host's world, Start together with matching worlds.
-[*][color=#2A9D8F][b]Needs retest[/b][/color]: 12 features that worked in an earlier beta.
-[*][color=#E0A800][b]Partly works[/b][/color] 19, [color=#E07B00][b]Untested[/b][/color] 57, [color=#C0392B][b]Not in co-op yet[/b][/color] 41.
+[*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Create a new world together, Receive the Host's world, Start together with matching worlds, Join a game that is already running and 9 more.
+[*][color=#2A9D8F][b]Needs retest[/b][/color]: 5 features that worked in an earlier beta.
+[*][color=#E0A800][b]Partly works[/b][/color] 12, [color=#E07B00][b]Untested[/b][/color] 60, [color=#C0392B][b]Not in co-op yet[/b][/color] 42.
 [/list]
 [color=#C0392B][b]Avoid in co-op for now:[/b][/color] switching buildings on or off, modular buildings, moving whole groups, districts, monster zone edits, bosses, new character types, new abilities, dungeon editing, renaming props, the logo editor, Fix a bug, building service staff, launching releases. They can block leaving the session (found in code, not seen in game). [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op]Full list on GitHub[/url]
 
@@ -25,7 +25,7 @@ Try one with a friend: Host a friends-only lobby, Join by Lobby ID, Join through
 
 <!-- status:install:begin -->
 [size=5][b]Requirements[/b][/size]
-MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.3. Every player needs the same Multiplayer and Runtime version.
+MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.4. Every player needs the same Multiplayer and Runtime version.
 
 [size=5][b]Installation[/b][/size]
 [list=1]

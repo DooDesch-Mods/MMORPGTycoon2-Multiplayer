@@ -357,13 +357,14 @@ def expect_log(ctx, name, peer, pattern, timeout, since, forbid):
     return {'line': wait_log(ctx, name, peer, pattern, timeout, since, forbid).group(0)}
 
 
-@block('expect_no_log', 'Watch a peer plugin log for a time span and fail if a regex appears.',
-       peer=REQUIRED, pattern=REQUIRED, seconds=10)
-def expect_no_log(ctx, name, peer, pattern, seconds):
+@block('expect_no_log', 'Watch a peer plugin log for a time span and fail if a regex appears '
+       '(since: mark, previous, chain or run).',
+       peer=REQUIRED, pattern=REQUIRED, seconds=10, since='mark')
+def expect_no_log(ctx, name, peer, pattern, seconds, since):
     regex = re.compile(pattern)
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        hit = regex.search(ctx.log_text(peer, 'mark'))
+        hit = regex.search(ctx.log_text(peer, since))
         if hit:
             fail(name, 'postcondition', f'{peer} log has {hit.group(0)!r}')
         time.sleep(0.5)

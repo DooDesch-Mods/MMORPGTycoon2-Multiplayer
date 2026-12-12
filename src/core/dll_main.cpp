@@ -7,6 +7,7 @@
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/core/framework_input.h"
 #include "../game/coop_cursor/production.h"
+#include "../game/typed_action/save_owner.h"
 #include "mt2mp/core/runtime_paths.h"
 #include "mt2mp/core/framework_open_paths.h"
 #include "mt2mp/core/game_update_pair.h"
@@ -856,6 +857,17 @@ static void ordinary_save_tick(){
     LOG_INFO("[NativeSave] Original file and companion complete after all acknowledgements and selected speed restoration id={}",ordinary_save_id);
     finish(true,{});
 }
+// Outer ordinary save of one submitted nonce, for Host saves and Client exports alike. The ordered
+// save owner stays pending until this reports a finished write.
+action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::string& nonce,std::string& cause){
+    using action_session::tick_commands::SaveOutcome;
+    cause.clear();
+    if(nonce.empty()||!ordinary_save_last.is_object()||ordinary_save_last.value("id",std::string{})!=nonce)return SaveOutcome::Pending;
+    const auto state=ordinary_save_last.value("state",std::string{});
+    if(state=="completed")return SaveOutcome::Completed;
+    if(state=="failed"){cause=ordinary_save_last.value("cause",std::string{});return SaveOutcome::Failed;}
+    return SaveOutcome::Pending;
+}
 void ordered_snapshot_diagnostics(){diagnostics_tick();}
 static void write_json(const std::filesystem::path& path,const json& data);
 static void respond(const std::filesystem::path& dir,const json& response);
@@ -1002,7 +1014,13 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
             std::string error;
             if(!game::ordered_startup::tick_selected_unbound(error))native_lobby_error=error;
         }
-        if(game::ordered_startup::started()){GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();}
+        if(game::ordered_startup::started()){
+            GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();
+            // The ordered session has no step for these; without them co-op cursor markers never
+            // publish and NativeFree journal entries never reach the log.
+            game::coop_cursor::production::tick();
+            game::native_free_diagnostics::drain_logs();
+        }
         frame.live.close();return;
     }
     if(!native_lobby_attempted) {

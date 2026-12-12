@@ -20,7 +20,8 @@
 #include "mt2mp/core/runtime_paths.h"
 #include "object_identity/native_free_runtime/native_free_runtime.h"
 namespace mt2mp {void ordered_snapshot_diagnostics();bool ordered_native_save_request(const nlohmann::json&,std::string&,std::string&);
-bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std::string&);bool ordered_client_save_complete(const std::string&);}
+bool ordered_save_export_begin(std::string&);bool ordered_save_export_retire(std::string&);
+action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::string&,std::string&);}
 #include "typed_action/tick_native_clock.h"
 #include <chrono>
 #include "startup_timing.h"
@@ -804,7 +805,7 @@ bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action
     });
     runtime->ordered_steps->snapshot_native_pending([](bool& pending,std::string& cause){int32_t count=-1;
         if(!native::read_saves_in_progress(count,cause))return false;pending=count!=0;return true;});
-    runtime->ordered_steps->save_complete(&mt2mp::ordered_client_save_complete);
+    runtime->ordered_steps->save_complete(&mt2mp::ordered_save_outcome);
     runtime->ordered_steps->save_submit([](const auto& intent,std::string& nonce,std::string& cause){
         return mt2mp::ordered_native_save_request({{"kind",intent.kind},{"option",intent.option},{"filename",intent.filename},
             {"mode",intent.mode},{"session",intent.session},{"world_epoch",intent.world_epoch}},nonce,cause);
