@@ -26,7 +26,7 @@
 
 Both players need Early Beta 34 and MT2 Mod Framework Runtime 0.6.4 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
 
-This release was checked with two local game instances on one PC: loading a saved world together and picking every building, network, path, scenery and NPC tool, with the world fingerprint compared after each step. Separate-account online play was not retested for this release.
+This release was checked with two local game instances on one PC: loading a saved world together and picking every building, network, path, scenery and NPC tool, with the world fingerprint compared after each step. A second co-op session ran through three autosaves: the world fingerprint matched at all 13 checks, and each player saw the other's cursor marker. Separate-account online play was not retested for this release.
 
 ## 0.1.0-beta.33
 
