@@ -7,9 +7,9 @@
   "presentation_only": "The original only draws, animates or plays sound; nothing a later tick reads."
  },
  "preview_ids": {
-  "redirected": "Takes object IDs on the game thread outside the ordered tick; the preview-ID redirect keeps them out of the shared counter.",
+  "redirected": "Takes object IDs in a local tick phase (UI, draw, worker threads, outside the game update); the preview-ID redirect keeps them out of the shared counter.",
   "none_found": "Static analysis of the game build found no path that builds an mmoObject; not run in game.",
-  "unverified": "May take object IDs; the redirect covers it only when it runs on the game thread outside the ordered tick."
+  "unverified": "May take object IDs; the redirect covers it only when it runs in a local tick phase."
  },
  "basis": {
   "name": "Class taken from the class or route name only; the original was not inspected."
@@ -355,12 +355,12 @@
   "Preview ID redirect: mmoObject constructor takes a local ID outside ordered ticks": {
    "class": "shared_world",
    "preview_ids": "redirected",
-   "reason": "Every new world object takes its ID here; the redirect gives allocations outside the ordered tick a local ID."
+   "reason": "Every new world object takes its ID here; the redirect gives allocations in a local tick phase a local ID."
   },
   "Preview ID redirect: object lookup rejects a local ID where only shared objects belong": {
    "class": "local_only",
    "preview_ids": "none_found",
-   "reason": "Read-only object lookup by ID; the hook only reports a local ID inside the ordered tick."
+   "reason": "Read-only object lookup by ID; the hook only reports a local ID in a shared tick phase."
   },
   "Root building load identity": {
    "class": "shared_world",

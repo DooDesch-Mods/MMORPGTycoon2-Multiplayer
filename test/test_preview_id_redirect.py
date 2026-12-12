@@ -49,6 +49,13 @@ class PreviewIdRedirectTest(unittest.TestCase):
         self.assertGreater(text.index(MARKER), text.rindex("MH_EnableHook("),
                            "the digest may only switch to the shared count once the hooks are enabled")
 
+    def test_redirect_routes_by_framework_tick_phase(self):
+        text = sources()[REDIRECT]
+        self.assertIn('"MT2FW_MT2_TickPhase"', text)
+        self.assertIn("MT2FW_MT2_TICK_PHASE_SHARED", text)
+        self.assertNotIn("object_ids reports only", text)
+        self.assertIn("preview_id_redirect::phase_published(", sources()[RUNTIME])
+
     def test_every_ordered_session_installs_the_redirect(self):
         text = sources()[RUNTIME]
         self.assertIn("preview_id_redirect::install(", text)

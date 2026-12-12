@@ -33,11 +33,11 @@ inline std::atomic<bool> preview_id_redirect{false};
 // The redirect to the local preview ID space calls this once its hook is installed, which
 // switches object_ids to the shared count.
 inline void mark_preview_id_redirect_installed(){preview_id_redirect.store(true);}
-// The redirect decides by thread and tick membership, so a preview that a tool builds inside the
-// ordered tick on one peer (Build Pool) still counts as shared. A difference is therefore only
-// reported until allocations are routed by the Framework tick phase.
-inline constexpr uint16_t report_only_components(){return uint16_t(1u<<ObjectIds);}
-inline constexpr uint16_t session_components(){return uint16_t(all_components^report_only_components());}
+// Without the redirect the counter also moves for previews on one peer, so a difference is only
+// reported. With it, allocations are routed by the Framework tick phase and a difference ends the
+// session.
+inline uint16_t report_only_components(){return preview_id_redirect.load()?uint16_t(0):uint16_t(1u<<ObjectIds);}
+inline uint16_t session_components(){return uint16_t(all_components^report_only_components());}
 inline nlohmann::json names(uint16_t selected){
     nlohmann::json out=nlohmann::json::array();
     for(size_t i=0;i<component_count;++i)if(selected&(1u<<i))out.push_back(component_names[i]);

@@ -198,8 +198,8 @@ inline constexpr Family actors{.name = "actors", .hooks = actors_hooks, .executo
 inline constexpr std::string_view scenario_hooks[]{"VIP alert lifecycle cleanup", "VIP original update"};
 inline constexpr Family scenario{.name = "scenario", .hooks = scenario_hooks, .executor = Executor::Authority};
 
-// Every new world object takes its ID from the native constructor. The preview-ID redirect keeps allocations outside
-// the ordered tick in a local range, so the shared counter moves only inside ticks.
+// Every new world object takes its ID from the native constructor. The preview-ID redirect keeps allocations in a
+// local Framework tick phase in a local range, so the shared counter moves only in shared phases and ordered commands.
 inline constexpr std::string_view object_ids_hooks[]{"Preview ID redirect: mmoObject constructor takes a local ID outside ordered ticks"};
 inline constexpr Family object_ids{.name = "object_ids", .hooks = object_ids_hooks, .executor = Executor::Authority};
 }
