@@ -1,4 +1,5 @@
 #include "bug_authority/runtime.h"
+#include "mt2mp/hooks/original_body.h"
 #include "mt2mp/game/normal_load_identity.h"
 #include "mt2mp/core/logger.h"
 #include "root_building_load.h"
@@ -407,9 +408,11 @@ bool initialize(std::string& error) {
     if (!readable(reinterpret_cast<void*>(base + lookup_id_rva), lookup_prefix.size()) ||
         std::memcmp(reinterpret_cast<void*>(base + lookup_id_rva), lookup_prefix.data(), lookup_prefix.size()) != 0)
         return fail(error, "initialize rejected: reference lookup prologue differs");
+    // FindUID carries the preview ID redirect hook once a session runs; compare its original bytes.
+    std::string uid_original;
     if (!readable(reinterpret_cast<void*>(base + find_uid_rva), uid_prefix.size()) ||
-        std::memcmp(reinterpret_cast<void*>(base + find_uid_rva), uid_prefix.data(), uid_prefix.size()) != 0)
-        return fail(error, "initialize rejected: UID registry lookup prologue differs");
+        !mt2mp::hooks::framework::verify_original_bytes(base + find_uid_rva, reinterpret_cast<const void*>(base + find_uid_rva), uid_prefix.data(), uid_prefix.size(), uid_original))
+        return fail(error, "initialize rejected: UID registry lookup prologue differs " + uid_original);
     image = base;
     negative_cache_enabled = false;
     readonly_ranges.clear();
