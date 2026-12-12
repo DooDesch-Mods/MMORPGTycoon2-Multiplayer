@@ -9,17 +9,16 @@ struct History {
 };
 std::map<std::string,History> history;
 bool owns_history(const std::string& source){return operations.contains(source);}
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,
-                                const action::Evidence* authority,std::string& error){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* r=runtime(error);
     if(!r||!capture.ready||GetCurrentThreadId()!=r->thread||
        (request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding)||
        request.canonical_record_key!="path:"+request.target_action_uuid){
         if(error.empty())error="Wall/Pass history requires an active original Path Controller";
         return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     const bool ordered=action::tick_commands::authority::active();
-    if(!ordered&&bool(authority)==Config::instance().is_host){
+    if(!ordered&&!Config::instance().is_host){
         error="Wall/Pass history authority role differs";return action::Outcome::RejectedNoEffect;}
     uint64_t revision=0;
     if(!ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error))
@@ -55,16 +54,12 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
         return action::Outcome::RejectedNoEffect;}
     if(!building_history_slice::cash_effect(ledger,int32_t(inverse_cash),money_after,error))
         return action::Outcome::RejectedNoEffect;
-    if(authority&&(authority->before!=ledger||authority->after!=money_after||!authority->world_path_before||
-                   *authority->world_path_before!=before.wire)){
-        error="Wall/Pass history Client before state differs from Host";
-        return action::Outcome::RejectedNoEffect;}
     History value;value.binding=binding;value.request=request;value.evidence.before=ledger;
     value.evidence.world_path_before=before.wire;value.attempted=true;
     auto& operation=history.emplace(request.action_uuid,std::move(value)).first->second;
     const auto result=building_history_slice::perform(request.action,request.target_action_uuid,error);
     if(result!=action::Outcome::Confirmed){operation.cause=error;
-        return authority?action::Outcome::Unknown:result;}
+        return result;}
     uintptr_t map=0;
     if(!region::at(*r,r->image,0x13eb8c0,map,error)){
         operation.cause=error;return action::Outcome::Unknown;}
@@ -101,10 +96,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     operation.evidence.undo_confirmed=true;
     if(!action::valid_world_path_effect(request,operation.evidence)){
         error=operation.cause="Wall/Pass typed history effect rejected original complete readback";
-        return action::Outcome::Unknown;}
-    if(authority&&(authority->after!=operation.evidence.after||
-                   authority->world_path_after!=operation.evidence.world_path_after)){
-        error=operation.cause="Wall/Pass history Client complete after differs from Host";
         return action::Outcome::Unknown;}
     operation.confirmed=true;return action::Outcome::Confirmed;
 }

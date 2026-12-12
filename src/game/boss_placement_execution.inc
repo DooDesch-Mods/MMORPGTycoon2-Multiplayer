@@ -32,42 +32,30 @@ struct Execution {
     }
     bool confirm(uintptr_t returned,std::string& error){return boss_current::confirm_birth(op.birth,returned,error);}
 };
-bool context(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,action::Context& out,std::string& error){
+bool context(const action::Binding& binding,const action::Request& request,action::Context& out,std::string& error){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
     if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::PlaceBoss||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||!action::valid_boss_placement(request.boss_placement)||
+       !Config::instance().is_host||!action::valid_boss_placement(request.boss_placement)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!action::selected_session().current(out,error)||
        out.snapshot_uuid!=request.snapshot_uuid||!binding.native_epoch||!binding.native_generation)
         return q::fail(error,error.empty()?"Boss current pending Controller, role or bound action differs":error);
     return true;
 }
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
-    action::Context current;if(!context(binding,request,authority,current,error))return action::Outcome::RejectedNoEffect;
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
+    action::Context current;if(!context(binding,request,current,error))return action::Outcome::RejectedNoEffect;
     auto* r=published.load(std::memory_order_acquire);
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){error="Boss action was already attempted; inspect retained receipt, no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_boss_placement_effect(request,*authority)){error="Boss complete Host evidence is invalid";return action::Outcome::RejectedNoEffect;}
     Operation value;value.context=current;value.binding=binding;value.request=request;std::string character;auto actual_intent=request.boss_placement;
     const auto born=boss_placement_state::key(request.action_uuid);
     if(!source_intent(*r,current,binding,actual_intent,error)||actual_intent!=request.boss_placement||
        !sample(*r,current,binding,born,value.before,error)||value.before.value.created){
         if(error.empty())error="Boss original selected Character or complete current source changed";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(value.before.money!=authority->before||value.before.value.untouched_sha!=authority->boss_placement_before->untouched_sha||
-       value.before.value.release!=authority->boss_placement_before->release)){error="Boss Client complete current actors/Ledger/release differ from Host";return action::Outcome::RejectedNoEffect;}
     const boss_current::Pool* pool=nullptr;
     if(!region_pool(*r,value.before.bosses,request.boss_placement.region,pool,error)||
        !boss_current::prepare_birth(current,binding,pool->scope.manager,request.action_uuid,0,value.birth,error))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,std::move(value)).first->second;
     auto unknown=[&](const std::string& cause){error=op.cause=cause.empty()?"Boss native operation incomplete without a cause":cause;return action::Outcome::Unknown;};
-    if(authority&&op.before.value.random!=authority->boss_placement_before->random){
-        const auto result=boss_placement_calls::seed(op.before.random,op.before.value.random,authority->boss_placement_before->random,op.seed_attempted);
-        if(result)return unknown("Boss Client authority RNG seed SEH/guard="+std::to_string(result));
-        Sample seeded;
-        if(!sample(*r,current,binding,born,seeded,error)||!same_binding(op.before,seeded)||seeded.money!=op.before.money||seeded.undo!=op.before.undo||
-           seeded.value.untouched_sha!=op.before.value.untouched_sha||seeded.value.release!=op.before.value.release||
-           seeded.value.random!=authority->boss_placement_before->random)return unknown(error.empty()?"Boss Client actual authority RNG seed readback differs":error);
-        op.before=std::move(seeded);
-    }
     op.evidence.before=op.before.money;op.evidence.boss_placement_before=op.before.value;Execution backend{*r,op};
     if(!boss_placement_transaction::execute(backend,request.boss_placement,op.native,error)){
         if(!op.seed_attempted&&!op.native.attempted){op.rejected_no_effect=true;op.cause=error;return action::Outcome::RejectedNoEffect;}
@@ -85,16 +73,11 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!definition(*r,current,binding,request.boss_placement.type,character,error)||character!=request.boss_placement.character_sha)
         return unknown(error.empty()?"Boss original core changed its authored Character definition":error);
     if(!sample(*r,current,binding,born,op.after,error))return unknown(error);
-    if(authority){
-        actors::State wanted;if(!boss_placement_state::adoption(op.after.actors,*authority->boss_placement_after,wanted,error)||
-           !actors::adopt_current(current,binding,wanted,op.adoption,error)||!sample(*r,current,binding,born,op.after,error))return unknown(error);
-    }
     if(!same_binding(op.before,op.after)||op.after.undo!=op.before.undo)
         return unknown("Boss original core changed its World or original Undo graph");
     op.evidence.after=op.after.money;op.evidence.boss_placement_after=op.after.value;
     op.evidence.undo_confirmed=op.evidence.selection_confirmed=true;
-    if(!action::valid_boss_placement_effect(request,op.evidence)||(authority&&(op.evidence.before!=authority->before||op.evidence.after!=authority->after||
-       op.evidence.boss_placement_before!=authority->boss_placement_before||op.evidence.boss_placement_after!=authority->boss_placement_after)))
+    if(!action::valid_boss_placement_effect(request,op.evidence))
         return unknown("Boss actual original complete result differs from Host or native purchase contract");
     trim(op.before);trim(op.after);op.confirmed=true;return action::Outcome::Confirmed;
 }

@@ -412,7 +412,6 @@ public:
         if(!out.confirmed){e=out.cause;if(out.unknown)reject(e,out.cause,true);return false;}
         trace(calls.observed_before,calls.observed_after,*f.monsters,f.revision);revision_=f.revision;e.clear();return true;
     }
-    bool after_action(const a::Context& c,const a::Binding& b,std::string& e)override{if(c!=context_||b!=binding_)return fail(e,"Monster live after-action binding differs");ml::State sample;return read(sample,e);}
     json status()const override{return {{"bound",bound_},{"suspended",suspended_},{"locked",locked_},{"cause",cause_},{"prior_cause",prior_cause_},{"frame_revision",revision_},{"failures",failures_},{"suppressed_updates",updates_},{"suppressed_adjustments",damage_},{"last",last_},{"presentation",presentation_},{"last_scoped_callback",callback_scope_},{"attributes_lifecycle_applied",last_.is_object()&&last_.value("attributes_lifecycle_applied",false)},{"lifecycle_transitions",lifecycle_transitions_},{"lifecycle_transition_dropped",lifecycle_transition_dropped_},{"combat_observations_applied",false}};}
     bool active()const{return client_.load(std::memory_order_acquire);}
     bool classify(uintptr_t object,bool& owned,LiveLocal& local,std::string& e){
@@ -451,7 +450,7 @@ public:
 MonsterLivePort monster_live_port;
 void live_update_entry(uintptr_t object,float dt){
     bool natural=false;std::string natural_error;if(!interventions::actors::live::monster_update(object,dt,natural,natural_error))return;if(natural)return;
-    if(!monster_live_port.active()||management_runtime::intervention_replaying()){reinterpret_cast<LiveUpdate>(live_update_hook.original)(object,dt);return;}
+    if(!monster_live_port.active()||families::management::intervention_replaying()){reinterpret_cast<LiveUpdate>(live_update_hook.original)(object,dt);return;}
     bool owned=false;LiveLocal local;std::string error;
     try{const auto caller=uintptr_t(_ReturnAddress());Memory m;
         if(!monster_live_port.classify(object,owned,local,error)){monster_live_port.failed(error);return;}
@@ -464,7 +463,7 @@ void live_update_entry(uintptr_t object,float dt){
 }
 float live_adjust_entry(uintptr_t object,int32_t attribute,float delta,uintptr_t source,bool fifth){
     bool shared_actor=false;std::string actor_error;if(!interventions::actors::live::adjustment(object,shared_actor,actor_error))return 0.0f;if(shared_actor)return 0.0f;
-    if(!monster_live_port.active()||management_runtime::intervention_replaying())return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);
+    if(!monster_live_port.active()||families::management::intervention_replaying())return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);
     bool owned=false;LiveLocal local;std::string error;
     try{Memory m;if(!monster_live_port.classify(object,owned,local,error)){monster_live_port.failed(error);return 0.0f;}
         if(!owned)return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);

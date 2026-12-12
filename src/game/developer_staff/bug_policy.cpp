@@ -12,14 +12,14 @@ bool positive(const nlohmann::json& j,uint64_t& out){
 }
 size_t index(Scope scope){return scope==Scope::Online?2:5;}
 const char* property(Scope scope){return scope==Scope::Online?"fixCBugsOnline":"fixCBugsOffline";}
-bool ready_controller(const nlohmann::json& status,bool live_active,std::string& e){
+bool ready_controller(const nlohmann::json& status,std::string& e){
     if(!status.is_object())return fail(e,"Bug-C policy actual Controller status is not an object");
     const auto original=status.value("error",status.value("cause",std::string{}));
     if(!status.value("initialized",false)||!status.value("started",false)||status.value("locked",true)||
        status.value("pending",true)||status.value("lobby_retiring",true)||!original.empty())
         return fail(e,"Bug-C policy UI requires idle unlocked initialized Controller; original="+original);
-    if(!live_active)return fail(e,"Bug-C policy UI requires active live authority");
-    e.clear();return true;
+    // The policy UI needs the live authority of the removed state-copy session, which never runs.
+    return fail(e,"Bug-C policy UI requires active live authority");
 }
 bool parse(const nlohmann::json& args,Request& r,std::string& e){
     r={};e.clear();

@@ -222,8 +222,8 @@ bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot
     if(!quest_bridge::sha256(family_rows.dump(),out.value.family_sha,error)||!quest_bridge::sha256(other_rows.dump(),out.value.others_sha,error)||
        !quest_bridge::sha256(user_rows.dump(),out.value.users_sha,error)||!quest_bridge::sha256(boss_rows.dump(),out.value.bosses_sha,error)||
        !quest_bridge::sha256(json{{"global",quest_rows},{"completed",out.quests.completed},{"active",out.references.rows}}.dump(),out.value.quests_sha,error))return false;
-    if(request){json economy,monsters;if(!typed_action_runtime::read_character_membership_actors(binding,*request,economy,monsters,error)||
-        !quest_bridge::sha256(economy.dump(),out.value.economy_sha,error)||!quest_bridge::sha256(monsters.dump(),out.value.monsters_sha,error))return false;}
+    // Actor values of a pending authoring request came from the removed state-copy providers.
+    if(request){error="Character membership current actor read requires active bound native providers and Frame lineage";return false;}
     native::SimulationState money;uintptr_t random=0,release_manager=0,release=0,ap=0;
     if(!native::read_simulation_state(money,error)||!undo_probe::read_undo(memory.process,state.image,out.undo,error))return false;
     if(out.undo.active_graph)return fail(error,"Character membership current native Undo graph is still active");

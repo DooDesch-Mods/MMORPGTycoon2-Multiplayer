@@ -185,7 +185,7 @@ bool quest_transition(Memory& memory,const Operation& operation,const Graph* con
     }
     return true;
 }
-bool finish_result(Memory& memory,Operation& operation,const a::Evidence* authority,uintptr_t inverse,uint32_t cash,
+bool finish_result(Memory& memory,Operation& operation,uintptr_t inverse,uint32_t cash,
                    const std::map<uint64_t,identity::Current>& restored,std::string& error,const Graph* consumed=nullptr){
     if(!identity::preview_edit(operation.before.edit,operation.born,operation.born_uid,restored,operation.preview,error)||
        !sample(memory,operation.binding,operation.request.snapshot_uuid,operation.region,operation.request.action_uuid,operation.after,error,
@@ -205,8 +205,7 @@ bool finish_result(Memory& memory,Operation& operation,const a::Evidence* author
     if(!quest_transition(memory,operation,consumed,error)||!remember_zones(operation,error))return false;
     operation.evidence.before=operation.before.money;operation.evidence.after=operation.after.money;
     operation.evidence.zone_edit=effect;operation.evidence.undo_confirmed=inverse!=0;
-    if(!a::valid_zone_edit_evidence(operation.request,operation.evidence)||
-       (authority&&(authority->zone_edit!=operation.evidence.zone_edit||authority->after!=operation.evidence.after)))
+    if(!a::valid_zone_edit_evidence(operation.request,operation.evidence))
         return fail(error,"Zone original complete effect/inverse/Ledger differs from Host");
     std::set<uint64_t> retired;
     for(const auto& [uid,key]:operation.before.keys){(void)key;if(!operation.after.keys.contains(uid))retired.insert(uid);}
@@ -240,33 +239,19 @@ json operation_status(){
     append(operations);append(history_operations);return result;
 }
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
-    uint64_t revision=0;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!ready||capture_fault||za::state.thread!=GetCurrentThreadId()||request.action!=a::Action::EditZone||
-       request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Zone edit requires exact current pending Mainthread/role";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Zone edit original already entered; replay forbidden";return a::Outcome::Unknown;}
     Memory memory;Sample before;uintptr_t window=0;monster_zone_selection::Catalogue catalogue;
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,request.zone_edit.region,request.action_uuid,before,error)||
        !validate_input(memory,request.zone_edit,before,window,catalogue,error))return a::Outcome::RejectedNoEffect;
-    if(authority){
-        auto comparison=before.value;comparison.global_random=authority->zone_edit?authority->zone_edit->before.global_random:std::array<uint64_t,4>{};
-        if(!a::valid_zone_edit_evidence(request,*authority)||comparison!=authority->zone_edit->before||before.money!=authority->before){
-            error="Zone Client complete before state/Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
-    }
     if(!a::zone_edit_wire_fits(request,before.money,before.value,error))return a::Outcome::RejectedNoEffect;
     auto& operation=operations.try_emplace(request.action_uuid).first->second;operation.binding=binding;operation.request=request;operation.region=request.zone_edit.region;
     const auto unknown=[&](){replaying=false;operation.cause=error.empty()?"Zone original failed without cause":error;error=operation.cause;return a::Outcome::Unknown;};
-    if(authority){
-        const auto region_random=before.value.region_random;
-        operation.rng_attempted=true;
-        if(!za::native_ok(action_runtime::seed(za::state.image,authority->zone_edit->before.global_random),"edit Host RNG adoption",error))return unknown();
-        operation.rng_returned=true;
-        if(!sample(memory,binding,request.snapshot_uuid,operation.region,request.action_uuid,before,error)||
-           before.value.region_random!=region_random||before.value!=authority->zone_edit->before)
-            return unknown();
-    }
     operation.before=std::move(before);
     if(!operation.selection.capture(memory,operation.before.world.selection,error)){operation.cause=error;return a::Outcome::RejectedNoEffect;}
     replaying=true;bool success=false;
@@ -289,7 +274,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         undo_probe::UndoWitness undo;undo_probe::GraphWitness graph;
         if(!undo_probe::read_undo(memory.process,za::state.image,undo,error))return unknown();
         if(undo==operation.before.native.undo){
-            if(authority||!identity::preview_edit(operation.before.edit,operation.born,operation.born_uid,{},operation.preview,error)||
+            if(!identity::preview_edit(operation.before.edit,operation.born,operation.born_uid,{},operation.preview,error)||
                !sample(memory,binding,request.snapshot_uuid,operation.region,request.action_uuid,operation.after,error,
                     &operation.before.edit,&operation.preview,&operation.before.quests)||!same(operation.before,operation.after)){
                 if(error.empty())error="Zone original omitted history but changed state or disagrees with confirmed Host";return unknown();}
@@ -299,7 +284,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
            !undo_probe::validate_undo_commit(operation.before.native.undo,undo,graph,error))return unknown();
         inverse=undo.undo.back();cash=request.zone_edit.kind==Kind::Stroke?1u:0u;
     }
-    if(!finish_result(memory,operation,authority,inverse,cash,{},error))return unknown();
+    if(!finish_result(memory,operation,inverse,cash,{},error))return unknown();
     return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;error=std::string("Zone original execution boundary: ")+exception.what();return a::Outcome::Unknown;}
 catch(...){replaying=false;error="Zone original execution non-standard boundary exception";return a::Outcome::Unknown;}

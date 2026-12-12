@@ -28,19 +28,6 @@ bool quest_before(const qr::Witness& before,a::MonsterQuestRetirement& out,std::
         if(std::find(before.removed.begin(),before.removed.end(),before.quests[i])!=before.removed.end())out.removed.push_back(before.rows[i]);
     return true;
 }
-bool quest_before_matches(const a::MonsterQuestRetirement& local,const a::MonsterQuestRetirement& host){
-    return local.before_count==host.before_count&&local.completed_before==host.completed_before&&
-        local.before_sha256==host.before_sha256&&local.removed==host.removed;
-}
-std::string quest_before_difference(const a::MonsterQuestRetirement& local,const a::MonsterQuestRetirement& host){
-    std::string cause;
-    const auto add=[&](const std::string& value){if(!cause.empty())cause+="; ";cause+=value;};
-    if(local.before_count!=host.before_count)add("global_count local="+std::to_string(local.before_count)+" host="+std::to_string(host.before_count));
-    if(local.completed_before!=host.completed_before)add("completed_count local="+std::to_string(local.completed_before)+" host="+std::to_string(host.completed_before));
-    if(local.before_sha256!=host.before_sha256)add("global_records_or_order_sha256 local="+local.before_sha256+" host="+host.before_sha256);
-    if(local.removed!=host.removed)add("matching_records differ local_count="+std::to_string(local.removed.size())+" host_count="+std::to_string(host.removed.size()));
-    return cause;
-}
 json quest_retirement_json(const a::MonsterQuestRetirement& value){
     json rows=json::array();for(const auto& row:value.removed)rows.push_back({{"owner_key",row.owner_key},{"record",quest_bridge::record_json(row.record)}});
     return {{"before_sha256",value.before_sha256},{"after_sha256",value.after_sha256},

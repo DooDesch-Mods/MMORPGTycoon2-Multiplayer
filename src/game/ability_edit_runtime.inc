@@ -107,9 +107,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Ability actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& error){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(error,"Ordered Ability execution forbids Host state and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !ordered_mode()||fail(error,"Ordered Ability execution requires consumed command scope");
@@ -209,17 +208,16 @@ void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::st
     const auto id=action_runtime::uuid(error);if(!id.empty()&&saved.intent.adjustment&&!saved.context)adjustment_views.emplace(id,saved.view);if(id.empty()||!typed_action_runtime::submit_ability_edit(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
     if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){fault=true;reject(error);}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterAbility){error="Ability edit runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Ability edit already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Ability edit requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return a::Outcome::RejectedNoEffect;
     Memory memory;Sample before;const auto& intent=request.ability_edit;std::string prior_sha;
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error)||!quest_bridge::sha256(record_json(before.value.record).dump(),prior_sha,error))return a::Outcome::RejectedNoEffect;
     if(prior_sha!=intent.before_sha256){error="Ability edit actual current record differs from captured prior";return a::Outcome::RejectedNoEffect;}
     if(!a::ability_edit_wire_fits(request,before.value,before.character.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.owner.global_random=authority->ability_edit_before.owner.global_random;if(portable!=authority->ability_edit_before||before.character.money!=authority->before){error="Ability Client actual prior owner/census/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
-    if(intent.adjustment)return perform_adjustment(memory,binding,request,authority,before,error);
+    if(intent.adjustment)return perform_adjustment(memory,binding,request,before,error);
     if(a::tick_commands::authority::active())return perform_apply(memory,binding,request,before,error);
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;error=op.cause=why.empty()?"Ability edit failed without cause":why;return a::Outcome::Unknown;};
@@ -231,14 +229,14 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     seh=simplify(draft);if(seh)return unknown("Ability prepared original Simplify SEH="+std::to_string(seh));if(!read_record(memory,draft,actual,error)||actual!=intent.record)return unknown(error.empty()?"Ability prepared draft is not original Simplify canonical form":error);
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;portable.owner.global_random=before.value.owner.global_random;
     if(!same_menu_identity(before,prepared)||portable!=before.value)return unknown("Ability owned UI preparation changed live gameplay");
-    const auto desired_rng=authority?authority->ability_edit_before.owner.global_random:before.value.owner.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Ability Host RNG adoption SEH="+std::to_string(seed));
+    const auto desired_rng=before.value.owner.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Ability Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.owner.global_random!=desired_rng)return unknown(error.empty()?"Ability Host RNG readback differs":error);
     op.evidence.before=op.before.character.money;op.evidence.ability_edit_before=op.before.value;
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Apply";
     a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Ability original transaction lacks exact once/cleanup receipt":error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||!a::ability_edit_transition(intent,op.before.value,op.after.value))return unknown(error.empty()?"Ability original effect/owner/census/ledger/Undo differs":error);
-    op.evidence.after=op.after.character.money;op.evidence.ability_edit_after=op.after.value;if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Ability Client original result differs from Host");}
+    op.evidence.after=op.after.character.money;op.evidence.ability_edit_after=op.after.value;
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;replay_receiver=0;error=std::string("Ability perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){replaying=false;replay_receiver=0;error="Ability perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);

@@ -221,10 +221,10 @@ bool history_restore_selection(region::Runtime& r,const region::LocalView& view,
 }
 }
 
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=runtime(e);uint64_t revision=0;bool ordered=false;
-    if(!command_scope(binding,request,authority,ordered,e))return action::Outcome::RejectedNoEffect;
-    if(!r||!terrain.ready||request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&bool(authority)==Config::instance().is_host)||
+    if(!command_scope(binding,request,ordered,e))return action::Outcome::RejectedNoEffect;
+    if(!r||!terrain.ready||request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||
        request.canonical_record_key!="terrain:"+request.target_action_uuid||
        (request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,e)){
@@ -257,8 +257,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
             {"scenery_uid_count_actual",before.scenery_uids.size()},{"scenery_uid_count_expected",expected_uids.size()}};
         e="Terrain history current full Region/Scenery/contours differ from original direction: "+mismatch.dump();
         return action::Outcome::RejectedNoEffect;}
-    if(authority&&(money!=authority->before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(state,authority->terrain_before))){
-        e="Terrain history Client complete current state differs from Host";return action::Outcome::RejectedNoEffect;}
     for(const auto& [uid,key]:source.history_keys){
         if(undoing){if(!world_targets::history_target_absent(request.snapshot_uuid,key,uid,e))return action::Outcome::RejectedNoEffect;}
         else{world_targets::LocalTarget target;if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,e))return action::Outcome::RejectedNoEffect;
@@ -285,11 +283,11 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
         }
     }
     auto& op=terrain_history_operations.try_emplace(request.action_uuid).first->second;
-    op.binding=binding;op.request=request;op.ordered=ordered;op.evidence.before=money;op.evidence.region_before=authority?authority->region_before:before.state;
-    op.evidence.terrain_before=authority?authority->terrain_before:state;
+    op.binding=binding;op.request=request;op.ordered=ordered;op.evidence.before=money;op.evidence.region_before=before.state;
+    op.evidence.terrain_before=state;
     json settlement;
     auto unknown=[&](const std::string& why){e=op.cause=history_failure_diagnostic(why,settlement);return action::Outcome::Unknown;};
-    op.attempted=true;if(authority&&!native_error(seed(before.random,global,*authority),"history authority RNG seed",e))return unknown(e);
+    op.attempted=true;
     const auto result=building_history_slice::perform(request.action,request.target_action_uuid,e);
     if(result!=action::Outcome::Confirmed)return unknown(e);
     if(!history_restore_selection(*r,before,selection,source,e))return unknown(e);
@@ -354,8 +352,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     else if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,source.removed_scenery_uids,op.keys,e))return unknown(e);
     std::sort(op.keys.begin(),op.keys.end());
     if(!region::sha256(json(op.keys).dump(),op.evidence.region_retired_sha256,e))return unknown(e);
-    if(authority&&(op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after||
-       op.evidence.after!=authority->after||op.evidence.region_retired_sha256!=authority->region_retired_sha256))return unknown("Terrain history Client original result differs from Host");
     source.history_contours.confirmed(undoing,state.contours_sha256,op.evidence.terrain_after.contours_sha256);
     if(!undoing)source.history_make_scenery=std::move(retained_make);
     source.history_current_region=after.state;source.history_current_diagnostic=after.scenery_diagnostic;

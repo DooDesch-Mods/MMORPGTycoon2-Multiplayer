@@ -69,14 +69,17 @@ void report_only_component(){
     const auto third=p.client_tick();p.host_tick(3);
     need(!p.host.acknowledge(2,third,p.error)&&has(p.error,"components=buildings ")&&!has(p.error,"object_ids"),"session mismatch differs: "+p.error);
     need(has(tc::digest_status(p.host.state()).at("report"),"object_ids"),"diagnostic status lacks the report");
+    need(tc::digest_status(p.host.state()).at("report_only")==nlohmann::json::array({"object_ids"}),"diagnostic status does not name the report-only part");
 }
-// Once previews have their own ID space, a differing next object ID is a real divergence.
+// The redirect routes allocations by Framework tick phase, so previews no longer move the shared
+// count and a differing object_ids is a real divergence.
 void redirect_makes_object_ids_fatal(){
     sd::mark_preview_id_redirect_installed();
     Peers p;p.client_world.values[sd::ObjectIds]++;
     const auto first=p.client_tick();p.host_tick(1);
     need(!p.host.acknowledge(2,first,p.error)&&p.host.state().locked&&has(p.error,"components=object_ids "),"installed redirect left object_ids report-only: "+p.error);
     need(p.host.state().digest_report.empty(),"a fatal difference was also reported as harmless");
+    need(tc::digest_status(p.host.state()).at("report_only").empty(),"diagnostic status still names a report-only part");
     sd::preview_id_redirect.store(false);
 }
 void client_before_host(){

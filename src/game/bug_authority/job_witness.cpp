@@ -4,7 +4,6 @@ bool work_birth(uintptr_t bug,uintptr_t job,std::string& error){
     auto& r=runtime();Context context;Binding binding;uint64_t publication=0;bool active=false;
     if(!active_world(context,binding,publication,active,error))return false;
     if(!active)return true;
-    if(context.role!=action_session::Role::Host)return fail(error,"Client original Bug.MakeJob ran outside authoritative replica path");
     if(!work_bindings(error))return false;
     const auto* local=r.lifetimes.pointer(bug);uintptr_t back=0,parent=0,ap=0;int32_t type=0;
     if(!local||!job)return fail(error,"Original Bug.MakeJob lacks witnessed Bug and returned Job");

@@ -5,9 +5,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Quest destination actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& e){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered Quest destination forbids Host result state and RNG adoption");
         return ordered_scope(binding,request,e);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(e,"Ordered Quest destination requires current consumed command scope");

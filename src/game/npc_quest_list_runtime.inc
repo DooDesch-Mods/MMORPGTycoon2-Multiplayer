@@ -33,9 +33,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Quest actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& e){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered Quest execution forbids Host result state and RNG adoption");
         return ordered_scope(binding,request,e);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(e,"Ordered Quest execution requires current consumed command scope");
@@ -408,24 +407,19 @@ void tick(){
     const auto id=action_runtime::uuid(e);if(id.empty()||!typed_action_runtime::submit_npc_quest_list(id,saved.owner,saved.intent,e)){failed();return;}
     ++submitted;last_action=id;if(!saved.token.empty()){jobs.at(saved.token)["submitted"]=true;jobs.at(saved.token)["action_uuid"]=id;}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& e)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& e)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||(request.action!=a::Action::SetNpcQuestList&&request.action!=a::Action::EditNpcQuest)){e="Quest list runtime/action unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Quest list already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="Quest list requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return a::Outcome::RejectedNoEffect;
     Memory m;Pin p;action_runtime::ui::LocalBinding local;qr::Witness before;References refs;d::Sample sample;a::NpcQuestListState value;
     const auto& intent=request.npc_quest_list;
     if(!inner_codes(m,e)||!verify_ui(guards::npc.rva,false,e)||!verify_ui(guards::selector.rva,true,e)||!bind_owner(m,binding,request.snapshot_uuid,request.canonical_record_key,intent.region,local,p,e)||
        !state_read(m,binding,request.snapshot_uuid,p,local,request.canonical_record_key,before,refs,sample,value,e)||!supported(intent,value,e))return a::Outcome::RejectedNoEffect;
     if(sample.undo.active_graph){e="Quest list execution requires idle original Undo graph";return a::Outcome::RejectedNoEffect;}
-    if(authority){auto local_before=value;local_before.global_random=authority->quest_list_before.global_random;
-        if(local_before!=authority->quest_list_before||ledger(sample.money)!=authority->before){e="Quest list Client full before state differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=p;op.owner=local.object;op.ordered=a::tick_commands::authority::active();
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;e=op.cause=why.empty()?"Quest list failed without cause":why;return a::Outcome::Unknown;};
-    if(authority){op.seed_attempted=true;const auto seh=action_runtime::seed(state.image,authority->quest_list_before.global_random);if(seh)return unknown("Quest list Host RNG adoption SEH="+std::to_string(seh));
-        const auto region_random=sample.state.region_random;
-        if(!state_read(m,binding,request.snapshot_uuid,p,local,request.canonical_record_key,before,refs,sample,value,e)||value!=authority->quest_list_before||sample.state.region_random!=region_random)return unknown(e.empty()?"Quest list Host RNG readback differs":e);}
     op.before=before;op.refs_before=refs;op.sample=sample;op.evidence.before=ledger(sample.money);op.evidence.quest_list_before=value;
     if(intent.edit==a::QuestListEdit::List&&intent.remove_slot>=0)op.before.removed={before.owners.at(local.object).state.local[size_t(intent.remove_slot)].quest};
     a::ui_native_call::Api api;a::ui_native_call::Window window;
@@ -441,7 +435,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !state_read(m,binding,request.snapshot_uuid,after_pin,after_local,request.canonical_record_key,op.after,op.refs_after,after,final,e,&before)||
        !transition(m,op,op.after,op.refs_after,after,final,e))return unknown(e);
     op.graph=after.undo.undo.back();op.evidence.after=ledger(after.money);op.evidence.quest_list_after=final;op.evidence.undo_confirmed=true;
-    if(authority&&op.evidence!=*authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Quest list Client original result differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& x){replaying=false;replay_receiver=0;e=std::string("Quest list perform boundary: ")+x.what();if(auto it=operations.find(request.action_uuid);it!=operations.end())it->second.cause=e;return a::Outcome::Unknown;}
  catch(...){replaying=false;replay_receiver=0;e="Quest list perform non-standard exception";return a::Outcome::Unknown;}
