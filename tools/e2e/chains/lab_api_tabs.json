@@ -1,0 +1,16 @@
+{
+  "name": "lab-api-tabs",
+  "description": "Typed lab API on one loaded, paused world with the Edit action bar: lists the UI tree, selects the Buildings and then the Network family by element id, presses one Interact slot and checks the tool state, the cursor and the world digests without pixel coordinates or log parsing. The slot step needs a world with finished tutorials (the bars are hidden before). Needs --set peer=host (or a client).",
+  "steps": [
+    {"block": "read_state", "peer": "${peer}", "op": "state_world"},
+    {"block": "ui_list", "peer": "${peer}", "visible_only": true, "save": "ui_tree"},
+    {"block": "expect_ui", "peer": "${peer}", "id": "bar:Edit/tab:Interact", "expect": {"visible": true}, "timeout": 10},
+    {"block": "tool_select", "peer": "${peer}", "family": "Buildings"},
+    {"block": "expect_ui", "peer": "${peer}", "id": "bar:Edit/tab:Buildings", "expect": {"active": true}},
+    {"block": "tool_select", "peer": "${peer}", "family": "Network"},
+    {"block": "expect_state", "peer": "${peer}", "op": "state_tool", "path": "active_tabs.0.name", "equals": "Network"},
+    {"block": "expect_state", "peer": "${peer}", "op": "state_tool", "path": "cursor.idle_default", "equals": true},
+    {"block": "digests_agree"},
+    {"block": "tool_select", "peer": "${peer}", "family": "Interact", "slot": 1}
+  ]
+}

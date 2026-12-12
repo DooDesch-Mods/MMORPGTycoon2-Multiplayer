@@ -213,6 +213,8 @@ include(reporting_checks.cmake)
 
 include(lobby_presentation_checks.cmake)
 
+include(lab_api_checks.cmake)
+
 include(steam_avatar_checks.cmake)
 
 include(lobby_layout_checks.cmake)

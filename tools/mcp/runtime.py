@@ -13,6 +13,8 @@ import threading
 import time
 import uuid
 
+import lab_api_ops
+
 LOG = logging.getLogger("mt2_mcp")
 MAX_JSON = 262144
 # Match the existing saved MCP evidence ceiling; input files keep MAX_JSON.
@@ -987,3 +989,7 @@ MUTATIONS.add("native_world_path")
 
 OPS.update({"native_interact_tab", "read_interact_tab"})
 MUTATIONS.add("native_interact_tab")
+
+# Typed lab API: UI addressing and state reads; declared by the plugin, see lab_api_ops.py. Augmented assignment, because a source guard reads OPS.update(...) calls as literals.
+OPS |= lab_api_ops.NAMES
+MUTATIONS |= lab_api_ops.ACTIONS

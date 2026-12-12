@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from local_acceptance import AcceptanceError, AcceptanceRunner, write_json  # noqa: E402
 from lab_blocks import BlockError, Context, describe, run_step  # noqa: E402
+import lab_api_blocks  # noqa: E402,F401  (registers the typed lab API blocks)
 
 
 def parse_value(text):

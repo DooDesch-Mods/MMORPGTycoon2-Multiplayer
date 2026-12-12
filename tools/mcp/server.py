@@ -39,6 +39,7 @@ import subscriber_append_ops
 import marketing_probe_ops
 import node_observer_ops
 import research_ui_ops
+import lab_api_ops
 
 LOG = logging.getLogger("mt2_mcp")
 EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -618,6 +619,8 @@ OP_DESCRIPTIONS.update(native_tool_prepare_ops.DESCRIPTIONS)
 OP_DESCRIPTIONS.update(terrain_height_ops.DESCRIPTIONS)
 OP_DESCRIPTIONS.update(scenery_gesture_ops.DESCRIPTIONS)
 OP_DESCRIPTIONS.update(placement_ui_ops.DESCRIPTIONS)
+OP_SCHEMAS.update(lab_api_ops.SCHEMAS)
+OP_DESCRIPTIONS.update(lab_api_ops.DESCRIPTIONS)
 
 
 OP_SCHEMAS['native_terrain_tab'] = native_tool_prepare_ops.SCHEMAS['native_scenery_tab']
@@ -643,7 +646,7 @@ def tools_for(runtime: Runtime) -> list[types.Tool]:
         available = set()
     for op in sorted(available):
         tools.append(types.Tool(name=f"game_{op}", description=OP_DESCRIPTIONS[op], inputSchema=OP_SCHEMAS[op],
-                                annotations=types.ToolAnnotations(readOnlyHint=op in {"read_character_edit_ui", "read_native_gm_policy_ui", "read_native_rules_feature_events", "read_native_rules_numeric_ui", "read_character_rename", "read_dungeon_config_ui", "read_native_rules_ui", "read_ordered_world", "read_terrain_tab", "read_toon_motion_trace", "read_native_service_sync_ui", "read_native_campaign_ui", "read_native_loan_ui", "read_native_gm_ui", "read_release_planner_ui", "read_vip_alert_owners", "read_native_bug_fix_ui", "read_subscriber_weapon", "read_bug_c_policy", "read_native_developer_retirement", "read_native_developers", "read_npc_region", "read_prices", "read_chat", "read_node_observer", "read_native_release", "read_native_loans", "read_native_lobby", "status", "inspect_engine", "probe_building_placement", "read_subscriber_needs", "read_network_state", "read_tutorial", "read_tutorial_development", "read_tutorial_progress", "read_tutorial_movement", "read_tutorial_movement_focus", "read_subscriber_candidates", "read_time_ui", "read_building_catalog", "read_time_acceptance", "read_time_input", "read_time_mouse", "read_native_free", "read_remove_bindings", "read_build_ui", "read_building_history_ui", "read_move_ui", "read_object_ui", "read_cancel_tool", "read_pointer"},
+                                annotations=types.ToolAnnotations(readOnlyHint=op in {"read_character_edit_ui", "read_native_gm_policy_ui", "read_native_rules_feature_events", "read_native_rules_numeric_ui", "read_character_rename", "read_dungeon_config_ui", "read_native_rules_ui", "read_ordered_world", "read_terrain_tab", "read_toon_motion_trace", "read_native_service_sync_ui", "read_native_campaign_ui", "read_native_loan_ui", "read_native_gm_ui", "read_release_planner_ui", "read_vip_alert_owners", "read_native_bug_fix_ui", "read_subscriber_weapon", "read_bug_c_policy", "read_native_developer_retirement", "read_native_developers", "read_npc_region", "read_prices", "read_chat", "read_node_observer", "read_native_release", "read_native_loans", "read_native_lobby", "status", "inspect_engine", "probe_building_placement", "read_subscriber_needs", "read_network_state", "read_tutorial", "read_tutorial_development", "read_tutorial_progress", "read_tutorial_movement", "read_tutorial_movement_focus", "read_subscriber_candidates", "read_time_ui", "read_building_catalog", "read_time_acceptance", "read_time_input", "read_time_mouse", "read_native_free", "read_remove_bindings", "read_build_ui", "read_building_history_ui", "read_move_ui", "read_object_ui", "read_cancel_tool", "read_pointer"} | lab_api_ops.READS,
                                                                  destructiveHint=op in MUTATIONS,
                                                                  idempotentHint=False, openWorldHint=False)))
     return tools
@@ -692,6 +695,11 @@ def dispatch(runtime: Runtime, name: str, arguments: dict) -> dict:
                 raise RuntimeErrorDetail("invalid_args", "tutorial movement requires exact token/origin")
             if any(not isinstance(value, str) or re.fullmatch(TIME_TOKEN_PATTERN, value) is None for value in arguments.values()):
                 raise RuntimeErrorDetail("invalid_args", "tutorial movement requires lowercase UUIDs")
+        if op in lab_api_ops.NAMES:
+            try:
+                lab_api_ops.validate(op, arguments)
+            except ValueError as error:
+                raise RuntimeErrorDetail("invalid_args", str(error)) from error
         if op == "native_research_ui":
             try:
                 research_ui_ops.validate(arguments)
