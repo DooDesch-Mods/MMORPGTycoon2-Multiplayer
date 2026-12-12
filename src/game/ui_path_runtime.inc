@@ -64,9 +64,8 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(error,"Ordered path actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error) {
+bool execution_admission(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(action::tick_commands::authority::active()){
-        if(authority)return fail(error,"Ordered path execution forbids Host result and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(error,"Ordered path execution requires consumed command scope");

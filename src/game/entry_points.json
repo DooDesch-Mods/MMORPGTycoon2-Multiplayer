@@ -352,6 +352,16 @@
    "reason": "Read-only lookup of a Subscriber's context.",
    "basis": "name"
   },
+  "Preview ID redirect: mmoObject constructor takes a local ID outside ordered ticks": {
+   "class": "shared_world",
+   "preview_ids": "redirected",
+   "reason": "Every new world object takes its ID here; the redirect gives allocations outside the ordered tick a local ID."
+  },
+  "Preview ID redirect: object lookup rejects a local ID where only shared objects belong": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Read-only object lookup by ID; the hook only reports a local ID inside the ordered tick."
+  },
   "Root building load identity": {
    "class": "shared_world",
    "reason": "Load path of the root Building."

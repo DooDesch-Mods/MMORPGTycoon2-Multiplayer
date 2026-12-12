@@ -40,9 +40,7 @@ bool scene_census(const opened::CurrentWorld& world,const child::Parent& parent,
         return (current_world.uuid==world.uuid&&current_world.sha256==world.sha256&&current_world.generation==world.generation&&
             current_world.world_epoch==world.world_epoch&&current_world.world==world.world&&current_world.map==world.map)||
             q::fail(cause,"Building child NPC complete scene roster World differs");};
-    const auto held=[&](uintptr_t object,std::string& key,bool& matched,std::string& cause,std::string* scene){
-        return typed_action_runtime::resolve_held_dungeon_destination(object,key,matched,cause,scene);};
-    if(!owner::scope(at,root,scenes,held,find,image,reinterpret_cast<uintptr_t>(world.map)+0x1c0,parent,scope,error))return false;
+    if(!owner::scope(at,root,scenes,find,image,reinterpret_cast<uintptr_t>(world.map)+0x1c0,parent,scope,error))return false;
     return npc_census::read(memory,image,scope.region,out,error);
 }
 template<class Find>

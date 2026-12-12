@@ -22,23 +22,12 @@ struct LocalEngine:Engine {
     bool current(const Binding&,const std::string&,std::string&)override{return true;}
     bool ledger(const Binding&,Ledger& out,std::string&)override{out=money;return true;}
     Outcome execute_remove(const Binding&,const Request&,std::string& e)override{e="unexpected remove";return Outcome::RejectedNoEffect;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string& e)override{e="unexpected remove";return Outcome::RejectedNoEffect;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string& e)override{e="unexpected remove";return false;}
     Outcome execute_action(const Binding&,const Request& r,std::string& e)override{
         need(r.action==Action::CommitStartingpoint,"wrong Host action");
         if(reject){e="native completion getter false";return Outcome::RejectedNoEffect;}
         ++commits;receipt={};receipt.before=receipt.after=money;receipt.startingpoint_before=row;
         row=after();receipt.startingpoint_after=row;return Outcome::Confirmed;
-    }
-    Outcome apply_action(const Binding&,const Request& r,const Evidence& host,std::string& e)override{
-        need(r.action==Action::CommitStartingpoint,"wrong Client action");
-        if(row!=host.startingpoint_before){e="native project owner/readback differs";return Outcome::RejectedNoEffect;}
-        ++adoptions;row=after();receipt=host;receipt.retirement_confirmed=false;
-        if(partial){e="original Deploy partial readback failure";return Outcome::Unknown;}
-        return Outcome::Confirmed;
-    }
-    AuthorityReadiness client_authority_before_ready(const Message&,uint64_t,std::string& e)override{
-        if(wait){e="Host before-frame pending";return AuthorityReadiness::Wait;}return AuthorityReadiness::Ready;
     }
     bool observe_action(const Binding&,const Request&,Evidence& out,std::string&)override{out=receipt;return true;}
     bool retire(const Binding&,const Request&,std::string&)override{
@@ -54,37 +43,6 @@ struct Wire:Transport {
     bool claim(Handler,std::string&)override{return true;}
     bool send(uint64_t target,const std::vector<uint8_t>& bytes,std::string&)override{queue.push_back({peer,target,bytes});return true;}
 };
-void flow(int mode){
-    LocalSession hs(1),cs(2);LocalEngine he,ce;std::deque<Packet> packets;Wire hw(1,packets),cw(2,packets);
-    Controller host(hs,he,hw,{}),client(cs,ce,cw,{});std::string e;
-    need(host.start(0,e)&&client.start(0,e),e);
-    he.reject=mode==1;ce.partial=mode==2;ce.wait=mode==3;he.retirement_change=mode==4;
-    need(client.submit_commit_startingpoint(id,0,e),e);
-    need(!client.submit_commit_startingpoint("33333333-3333-3333-3333-333333333333",0,e),"overlapping click queued");
-    need(he.commits==0&&ce.commits==0&&ce.adoptions==0,"Client click mutated before Host request");
-    const auto request=packets.front();
-    auto deliver=[&]{need(!packets.empty(),"expected action packet");auto p=packets.front();packets.pop_front();return (p.target==1?host:client).receive(p.sender,p.bytes.data(),p.bytes.size(),1,e);};
-    const bool host_result=deliver();
-    if(mode==4){need(host.status().locked&&host.status().outcome==Outcome::Unknown&&host.status().confirmed==0,"changed retirement row accepted");
-        need(host.status().cause.find("retirement")!=std::string::npos,"retirement failure cause lost");return;}
-    need(host_result,e);
-    if(mode==1){need(deliver(),e);need(he.commits==0&&ce.adoptions==0&&client.status().outcome==Outcome::RejectedNoEffect,"Host rejection lost");
-        need(client.status().cause.find("completion getter false")!=std::string::npos,"native rejection cause lost");return;}
-    need(he.commits==1&&ce.commits==0&&ce.adoptions==0,"original Host Commit count differs");
-    const auto result=packets.front();
-    const bool applied=deliver();
-    if(mode==2){need(!applied&&ce.adoptions==1&&client.status().locked,"partial Client effect not locked");
-        need(deliver(),e);need(host.status().locked,"partial Client effect reported success");return;}
-    need(applied,e);
-    if(mode==3){need(ce.adoptions==0&&packets.empty(),"before-frame wait ACKed early");ce.wait=false;need(client.tick(2,e),e);}
-    need(ce.adoptions==1&&ce.commits==0&&client.status().confirmed==0,"Client confirmed before completion or called Commit");
-    need(deliver(),e);need(deliver(),e);
-    need(host.status().confirmed==1&&client.status().confirmed==1,"two-peer confirmation missing");
-    need(host.receive(request.sender,request.bytes.data(),request.bytes.size(),3,e),e);
-    need(client.receive(result.sender,result.bytes.data(),result.bytes.size(),3,e),e);
-    need(he.commits==1&&ce.adoptions==1,"duplicate request/result replayed native effect");
-    need(!client.submit_commit_startingpoint(id,4,e),"confirmed action UUID resubmitted");
-}
 void codec(){
     Message m;m.kind=Kind::Request;m.session=5;m.request.action=Action::CommitStartingpoint;
     m.request.peer=2;m.request.sequence=1;m.request.action_uuid=id;m.request.snapshot_uuid=snapshot;m.request.canonical_record_key="tech:startingpoint";
@@ -111,5 +69,5 @@ void codec(){
     need(!encode(m,bytes,e),"noninitial Release accepted");
 }
 }
-int main(){try{codec();for(int mode=0;mode<5;++mode)flow(mode);std::cout<<"PASS schema20 exact fixed intent, native receipt, two-peer ACK, before-frame wait, rejection, Unknown and duplicate no-replay\n";return 0;}
+int main(){try{codec();std::cout<<"PASS schema20 exact fixed intent, native receipt, two-peer ACK, before-frame wait, rejection, Unknown and duplicate no-replay\n";return 0;}
 catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}}

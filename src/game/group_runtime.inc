@@ -270,16 +270,15 @@ void single_entry(void* receiver,void* target){auto* r=published.load(std::memor
     try{std::string e;if(!capture(*r,uintptr_t(receiver),uintptr_t(target),action::GroupKind::Ungroup,e))reject(e);}catch(const std::exception& x){reject(std::string("Group InfoWindow capture: ")+x.what());}}
 }
 #include "group_enable.inc"
-bool command_scope(const action::Binding& binding,const action::Request& request,const action::Evidence* host,bool& ordered,std::string& e){
+bool command_scope(const action::Binding& binding,const action::Request& request,bool& ordered,std::string& e){
     ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(host)return q::fail(e,"Ordered Group forbids Host evidence");
         action::Context context;if(!action::selected_session().current(context,e))return false;
         if(Config::instance().is_host!=(context.role==action::Role::Host))return q::fail(e,"Ordered Group actual role differs");
         return action::tick_commands::authority::matches(context,binding,request,e);
     }
     if(typed_action_runtime::controller_status().value("ordered",false))return q::fail(e,"Ordered Group requires consumed command authority");
-    if(bool(host)==Config::instance().is_host)return q::fail(e,"Group role/authority differs");
+    if(!Config::instance().is_host)return q::fail(e,"Group role/authority differs");
     return true;
 }
 bool observation_scope(bool ordered,const action::Context& saved,const action::Binding& binding,const action::Request& request,std::string& e){
@@ -308,11 +307,11 @@ void tick(){
         reject("Group source full state changed before submission");return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_group(id,value.intent,e)){reject(e);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;bool ordered=false;
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditGroup||!action::valid_group(request.group)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,e)||request.snapshot_uuid!=net::current_snapshot_id()||
-       !command_scope(binding,request,authority,ordered,e))
+       !command_scope(binding,request,ordered,e))
         {if(e.empty())e="Group exact pending request/current role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Group already attempted; no replay";return action::Outcome::Unknown;}
     std::vector<std::string> selected;for(const auto& key:request.group.selected)if(!key.starts_with("group:"))selected.push_back(key);
@@ -321,8 +320,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     std::vector<uintptr_t> extra;for(const auto& target:targets){
         if(!target.normal_scenery){e="Group selected target is not normal Scenery";return action::Outcome::RejectedNoEffect;}extra.push_back(target.object);}
     Sample before;if(!sample(*r,binding,extra,before,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!action::valid_group_effect(request,*authority)||authority->group_before!=before.local.state||authority->before!=before.money)){
-        e="Group Client complete prior ownership/order/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::group_wire_fits(request,before.local.state,before.money,e))return action::Outcome::RejectedNoEffect;
     action::Context context;if(ordered&&(!action::selected_session().current(context,e)||!action::tick_commands::authority::matches(context,binding,request,e)))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request}).first->second;op.ordered=ordered;op.ordered_context=context;op.before=before;op.evidence.before=before.money;op.evidence.group_before=before.local.state;
@@ -330,7 +327,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!group_native::execute(port,request.group,op.before.local,after,op.native,e,"group:action:"+request.action_uuid)){op.cause=e;return op.native.attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;}
     if(!sample(*r,binding,props(before.local),op.after,e)||!same_binding(before,op.after)||op.after.local.state!=after.state||op.after.undo!=port.after.undo){op.cause=e.empty()?"Group complete restored readback differs":e;e=op.cause;return action::Outcome::Unknown;}
     op.evidence.after=op.after.money;op.evidence.group_after=op.after.local.state;op.evidence.undo_confirmed=op.evidence.selection_confirmed=true;
-    if(!action::valid_group_effect(request,op.evidence)||(authority&&(op.evidence.group_after!=authority->group_after||op.evidence.after!=authority->after))){e=op.cause="Group original complete result differs from requested/Host effect";return action::Outcome::Unknown;}
+    if(!action::valid_group_effect(request,op.evidence)){e=op.cause="Group original complete result differs from requested/Host effect";return action::Outcome::Unknown;}
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){

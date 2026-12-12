@@ -28,14 +28,21 @@ inline constexpr std::array<const char*,component_count> component_names{
     "global_rng","region_rng","id_counters","cash","clock","object_counts","buildings","paths","scenery","object_ids"};
 inline constexpr uint16_t all_components=uint16_t((1u<<component_count)-1);
 // object_ids is the next native object ID, or after the redirect the number of IDs ordered ticks
-// took. Tool previews take IDs on one peer only and a save does not restore the counter, so a
-// difference is only reported until previews have their own ID space.
+// took. Tool previews take IDs on one peer only and a save does not restore the counter.
 inline std::atomic<bool> preview_id_redirect{false};
-// The redirect to that local ID space calls this once its hook is installed. From then on a
-// difference ends the session, so it must also align the shared counter at session start.
+// The redirect to the local preview ID space calls this once its hook is installed, which
+// switches object_ids to the shared count.
 inline void mark_preview_id_redirect_installed(){preview_id_redirect.store(true);}
-inline uint16_t report_only_components(){return preview_id_redirect.load()?uint16_t(0):uint16_t(1u<<ObjectIds);}
-inline uint16_t session_components(){return uint16_t(all_components^report_only_components());}
+// The redirect decides by thread and tick membership, so a preview that a tool builds inside the
+// ordered tick on one peer (Build Pool) still counts as shared. A difference is therefore only
+// reported until allocations are routed by the Framework tick phase.
+inline constexpr uint16_t report_only_components(){return uint16_t(1u<<ObjectIds);}
+inline constexpr uint16_t session_components(){return uint16_t(all_components^report_only_components());}
+inline nlohmann::json names(uint16_t selected){
+    nlohmann::json out=nlohmann::json::array();
+    for(size_t i=0;i<component_count;++i)if(selected&(1u<<i))out.push_back(component_names[i]);
+    return out;
+}
 struct Digest {
     // Bit per component that this peer could read.
     uint16_t present=0;

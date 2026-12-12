@@ -153,15 +153,15 @@ void tick(){
     if(!typed_action_runtime::network_binding(value.snapshot,binding,e)||binding!=value.binding){reject(e.empty()?"Prop text pending native origin changed":e);return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_prop_text(id,value.key,value.intent,e)){reject(e);return;}++submits;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    if(!request.prop_text.gizmo_scene.empty())return perform_gizmo(binding,request,authority,e);
-    auto* r=published.load(std::memory_order_acquire);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
+    if(!request.prop_text.gizmo_scene.empty())return perform_gizmo(binding,request,e);
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditPropText||!action::valid_prop_text(request.prop_text)){
         e="Prop text runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Prop text action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){
         e="Prop text exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     world_targets::LocalTarget target;
     if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,e))return action::Outcome::RejectedNoEffect;
@@ -171,8 +171,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if((request.prop_text.kind==action::PropTextKind::Name?before.name:before.description)==request.prop_text.text||
        (before.scenery&&request.prop_text.kind==action::PropTextKind::Description)){
         e="Prop text target already has requested value or has no description";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_prop_text_effect(request,*authority)||authority->prop_text_before!=before||authority->before!=money)){
-        e="Prop text Client before complete object/text/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request,target}).first->second;
     op.evidence.before=money;op.evidence.prop_text_before=before;op.undo=undo;op.dungeon_owners=owners;
     const auto unknown=[&](const std::string& why){e=op.cause=why;return action::Outcome::Unknown;};
@@ -183,8 +181,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!read(*r,target,after_world,after,after_money,after_undo,e,&after_owners))return unknown(e);
     if(!host::same_world(w.origin,after_world.origin)||undo!=after_undo||owners!=after_owners)return unknown("Prop text original World/Undo/Dungeon owners changed");
     op.evidence.after=after_money;op.evidence.prop_text_after=after;
-    if(!action::valid_prop_text_effect(request,op.evidence)||
-       (authority&&(authority->prop_text_after!=after||authority->after!=after_money)))return unknown("Prop text original full after state differs from requested/Host result");
+    if(!action::valid_prop_text_effect(request,op.evidence))return unknown("Prop text original full after state differs from requested/Host result");
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){

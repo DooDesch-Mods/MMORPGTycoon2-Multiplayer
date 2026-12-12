@@ -99,9 +99,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Costume weapon actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& error){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(error,"Ordered Costume weapon execution forbids Host state and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !ordered_mode()||fail(error,"Ordered Costume weapon execution requires consumed command scope");
@@ -167,18 +166,17 @@ void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::st
     const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_costume_edit(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
     if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){fault=true;reject(error);}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterCostume){error="Costume edit runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Costume edit already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Costume edit requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return a::Outcome::RejectedNoEffect;
     const bool ordered=a::tick_commands::authority::active();
     Memory memory;Sample before;const auto& intent=request.costume_edit;std::string prior_sha;
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error)||!quest_bridge::sha256(record_json(before.value.record).dump(),prior_sha,error))return a::Outcome::RejectedNoEffect;
     if(prior_sha!=intent.before_sha256){error="Costume edit actual current record differs from captured prior";return a::Outcome::RejectedNoEffect;}
     if(!a::costume_edit_wire_fits(request,before.value,before.character.money,error))return a::Outcome::RejectedNoEffect;
     if(ordered&&!ordered_protected(before,before,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.owner.global_random=authority->costume_edit_before.owner.global_random;if(portable!=authority->costume_edit_before||before.character.money!=authority->before){error="Costume Client actual prior owner/census/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.ordered=ordered;
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;error=op.cause=why.empty()?"Costume edit failed without cause":why;return a::Outcome::Unknown;};
     uintptr_t outer=0;
@@ -191,7 +189,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;portable.owner.global_random=before.value.owner.global_random;
     if(!same_menu_identity(before,prepared)||portable!=before.value)return unknown("Costume owned UI preparation changed live gameplay");
     }else if(intent.record!=before.value.record)return unknown("Costume weapon intent changed an unrelated live Costume");
-    const auto desired_rng=authority?authority->costume_edit_before.owner.global_random:before.value.owner.global_random;if(!ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Costume Host RNG adoption SEH="+std::to_string(seed));}
+    const auto desired_rng=before.value.owner.global_random;if(!ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Costume Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.owner.global_random!=desired_rng)return unknown(error.empty()?"Costume Host RNG readback differs":error);
     if(ordered&&!ordered_protected(op.before,op.before,error))return unknown(error);
     op.evidence.before=op.before.character.money;op.evidence.costume_edit_before=op.before.value;
@@ -205,7 +203,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     }
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||!a::costume_edit_transition(intent,op.before.value,op.after.value)||
        (ordered?!ordered_protected(op.before,op.after,error):(intent.weapon_category&&op.before.value.owner!=op.after.value.owner)))return unknown(error.empty()?"Costume original effect/owner/census/ledger/Undo differs":error);
-    op.evidence.after=op.after.character.money;op.evidence.costume_edit_after=op.after.value;if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Costume Client original result differs from Host");}
+    op.evidence.after=op.after.character.money;op.evidence.costume_edit_after=op.after.value;
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;replay_receiver=0;error=std::string("Costume perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){replaying=false;replay_receiver=0;error="Costume perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);

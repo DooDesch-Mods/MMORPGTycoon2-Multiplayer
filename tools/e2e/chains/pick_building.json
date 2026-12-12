@@ -1,0 +1,17 @@
+{
+  "name": "pick-building",
+  "description": "Lab repro: in a running session one peer opens the Buildings tab, picks slot 1, hovers over the map without clicking and cancels; the session must keep running and the world digest must stay equal. Needs --set peer=....",
+  "steps": [
+    {"block": "digest_equal"},
+    {"block": "click", "peer": "${peer}", "x": 250, "y": 633},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 10},
+    {"block": "click", "peer": "${peer}", "x": 37, "y": 682},
+    {"block": "hover", "peer": "${peer}", "x": 650, "y": 360, "settle": 2},
+    {"block": "hover", "peer": "${peer}", "x": 700, "y": 400, "settle": 2},
+    {"block": "screenshot", "peer": "${peer}", "path": "pick-building.png"},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed|State digest differs", "seconds": 20},
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "key", "peer": "${peer}", "scancode": 41},
+    {"block": "digest_equal"}
+  ]
+}
