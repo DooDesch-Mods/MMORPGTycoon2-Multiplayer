@@ -63,7 +63,8 @@ bool code(Memory& m,bool hooked,std::string& e){
                target!=uintptr_t(&release_entry))return fail(e,e.empty()?"Monster Release owned relay differs":e);
             if(!quest_bridge::sha256(bytes.substr(5),sha,e)||sha!=monster_hook_contract::tail_sha)
                 return fail(e,e.empty()?"Monster immutable Release tail differs":e);
-        }else if(!quest_bridge::sha256(bytes,sha,e)||sha!=c.sha)return fail(e,e.empty()?"Monster native body differs RVA="+std::to_string(c.rva):e);
+        }else if(!hooks::framework::verify_original_hash(state.image+c.rva,bytes.data(),bytes.size(),c.sha,e))
+            return fail(e,"Monster native body differs RVA="+std::to_string(c.rva)+" original="+e);
     }
     uintptr_t actual=0;
     return field(m,state.image+0x173f8a0,0xe8,actual,e)&&

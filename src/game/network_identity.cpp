@@ -1,4 +1,7 @@
 #include "network_identity.h"
+#ifndef MT2MP_NETWORK_IDENTITY_TEST
+#include "mt2mp/hooks/original_body.h"
+#endif
 #include "native_open_runtime.h"
 #include "typed_action_runtime.h"
 #include "mt2mp/net/snapshot_world_path.h"
@@ -341,7 +344,15 @@ bool initialize(std::string& error) {
         {context_lookup_rva,"\x53\x48\x8b\x09\x48\x83\x79\x18\x00\x41\x89\xd0\x75\x32\x48\x8b"}};
     for(const auto& guard:guards) {
         uint8_t bytes[16]{};
-        if(!readable(reinterpret_cast<void*>(base+guard.rva),16)||copy_native(reinterpret_cast<void*>(base+guard.rva),bytes,16)||memcmp(bytes,guard.bytes,16)) return fail_locked(s,"entry prologue mismatch rva="+std::to_string(guard.rva),&error);
+        if(!readable(reinterpret_cast<void*>(base+guard.rva),16)||copy_native(reinterpret_cast<void*>(base+guard.rva),bytes,16)) return fail_locked(s,"entry prologue unreadable rva="+std::to_string(guard.rva),&error);
+        std::string original;
+#ifdef MT2MP_NETWORK_IDENTITY_TEST
+        const bool matches=!memcmp(bytes,guard.bytes,16);
+#else
+        // FindUID carries the preview ID redirect hook during a session; compare its original bytes.
+        const bool matches=mt2mp::hooks::framework::verify_original_bytes(base+guard.rva,bytes,guard.bytes,16,original);
+#endif
+        if(!matches) return fail_locked(s,"entry prologue mismatch rva="+std::to_string(guard.rva)+" original="+original,&error);
     }
     image=base; s.state="idle"; s.error.clear(); error.clear(); return true;
 }

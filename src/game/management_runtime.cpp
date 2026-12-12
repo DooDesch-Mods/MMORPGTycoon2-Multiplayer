@@ -336,7 +336,8 @@ bool enable(std::string& e){
     if(r->attempted)return fail(e,"Management hook installation failed earlier; no retry: "+r->install_cause);r->attempted=true;
     struct Keep {Runtime& r;std::string& e;~Keep(){if(!e.empty())r.install_cause=e;}} keep{*r,e};
     uint32_t thread=0;std::string sha;if(!native::read_resolver_receipt(r->image,thread,sha,e)||thread!=r->thread||sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb")return fail(e,"Management exact EXE/Mainthread differs: "+e);
-    std::vector<unsigned char> lookup_body(176);if(!r->memory.copy(r->image+0x481f60,lookup_body.data(),lookup_body.size(),e)||mt2mp::sha256(lookup_body)!="d2c2be1bb3209723b1b5fe48ad4aaf8bb1c8676b35caaa63b000f5b298e090af")return fail(e,e.empty()?"Management original FindUID body differs":e);
+    std::vector<unsigned char> lookup_body(176);if(!r->memory.copy(r->image+0x481f60,lookup_body.data(),lookup_body.size(),e))return fail(e,e);
+    if(!mt2mp::hooks::framework::verify_original_hash(r->image+0x481f60,lookup_body.data(),lookup_body.size(),"d2c2be1bb3209723b1b5fe48ad4aaf8bb1c8676b35caaa63b000f5b298e090af",e))return fail(e,"Management original FindUID body differs: "+e);
     std::vector<unsigned char> afford_body(32);if(!r->memory.copy(r->image+0x55200,afford_body.data(),afford_body.size(),e)||mt2mp::sha256(afford_body)!="f743600a807eb2caf8a0e9f7bed2dae3fa941212661a1bd6505b313b2300c040")return fail(e,e.empty()?"Management original affordability body differs":e);
     struct Hook {uintptr_t rva;size_t size;const char* sha;void* entry;void** original;};
     const Hook hooks[]{
