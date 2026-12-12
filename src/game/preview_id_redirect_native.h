@@ -63,7 +63,7 @@ inline bool original_matches(uintptr_t image,const Body& body,std::string& error
     return true;
 }
 // Game thread. Installs once; a failure stays and is reported again on every later call.
-// Only a complete installation makes the object ID digest component end sessions.
+// Only a complete installation switches the object ID digest component to the shared count.
 inline bool install(std::string& error){
     if(installed){error.clear();return true;}
     if(attempted)return fail(error,failure.empty()?"Preview ID redirect earlier installation failed":failure);
@@ -88,9 +88,10 @@ inline bool install(std::string& error){
         return fail(error,"Preview ID redirect lookup hook enable failed status="+std::to_string(enabled_find)+" constructor hook disable status="+std::to_string(disabled));
     }
     installed=true;
-    // The counter now moves only for shared work, so a difference between peers is a divergence.
+    // The counter now moves only for work inside ordered ticks, so the digest sends that count.
     action_session::tick_commands::state_digest::mark_preview_id_redirect_installed();
     LOG_INFO("[PreviewIds] Redirected preview allocations to the local ID range 0x40000000-0x7fffffff");
+    LOG_INFO("[StateDigest] object_ids reports only; in-tick preview allocations are routed by tick phase in a later build");
     error.clear();return true;
 }
 }

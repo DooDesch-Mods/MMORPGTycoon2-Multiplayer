@@ -1,5 +1,6 @@
 #include "typed_action/original_go_scope.h"
 #include "typed_action/tick_authority.h"
+#include "typed_action/ordered_revision.h"
 #include "typed_action/place_trace.h"
 #include "typed_action/ordered_building_family.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
@@ -1842,6 +1843,7 @@ struct Runtime {
     std::unique_ptr<live_host_state::day::Sync> day_state;
     std::string live_error,live_publication_wait;
     bool live_failure_terminal=false;
+    bool bug_context_inactive_logged=false,bug_context_active_logged=false;
     toon_weapon_visual::Receipt weapon_receipt;
     uintptr_t weapon_toon=0;
     toon_weapon_visual::Receipt weapon_hook_receipt;
@@ -2353,18 +2355,39 @@ bool bug_parent_alive(const action::Context& expected,const action::Binding& bin
         error="Bug parent current Session/Controller Binding differs";return false;}
     return runtime->engine.bug_parent_alive(binding,context.snapshot_uuid,key,known,alive,error);
 }
+// Bug authority and the co-op cursor publish against the agreed tick of the ordered session, so
+// every peer sees the same context and revision at each tick boundary. No Runtime, a retiring
+// lobby, a Controller that has not started and the time before the first agreed tick are expected
+// states and read as inactive. Any other inactive state while the Controller runs stops both
+// consumers without a visible effect, so it is logged as an error once per session.
 bool bug_context(action::Context& context,action::Binding& binding,uint64_t& publication,bool& active,std::string& error){
     active=false;context={};binding={};publication=0;
     auto* runtime=published_runtime.load(std::memory_order_acquire);
-    if(!runtime||!runtime->live_state||runtime->lobby_retiring)return true;
+    if(!runtime||runtime->lobby_retiring)return true;
     if(runtime->thread!=GetCurrentThreadId()){error="Bug authority requires Controller Mainthread";return false;}
+    const auto status=runtime->controller.status();
+    if(!status.started)return true;
+    std::string inactive;uint64_t revision=0;
+    if(status.locked)inactive="Controller locked";
+    else if(!runtime->controller.ordered_mode())inactive="Controller runs without ordered mode";
+    else{
+        const auto state=runtime->controller.ordered_state();
+        if(state.locked)inactive="ordered queue locked";
+        else if(!(revision=action::ordered_revision::agreed(state)))return true;
+    }
+    if(!inactive.empty()){
+        if(!runtime->bug_context_inactive_logged){runtime->bug_context_inactive_logged=true;
+            LOG_ERROR("[Cursor] Bug authority and co-op cursor context inactive while the session runs: {}",inactive);}
+        return true;
+    }
     if(!runtime->session.current(context,error))return false;
-    if(context!=runtime->controller.bound_context()){error="Bug authority current Session differs from Controller";return false;}
+    if(context!=runtime->controller.bound_context()){error="Bug authority current Session differs from Controller";context={};return false;}
     binding=runtime->controller.bound_binding();
-    if(!runtime->engine.current(binding,context.snapshot_uuid,error))return false;
-    publication=runtime->live_state->next_publication_revision();
-    if(!publication){error="Bug authority publication revision overflow";return false;}
-    active=true;return true;
+    if(!runtime->engine.current(binding,context.snapshot_uuid,error)){context={};binding={};return false;}
+    publication=revision;active=true;
+    if(!runtime->bug_context_active_logged){runtime->bug_context_active_logged=true;
+        LOG_INFO("[Cursor] Bug authority and co-op cursor context active at agreed tick {}",revision);}
+    error.clear();return true;
 }
 bool held_tutorial_session_read(action::Session& session,action::Context& context,std::string& error){
     if(session.current(context,error))return true;
