@@ -171,7 +171,7 @@ bool enable(std::string& error){
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){fault=true;reject(error.empty()?"Gizmo captured world changed":error);return;}
     const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_gizmo(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditDungeonGizmo){error="Gizmo runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Gizmo already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Gizmo requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
@@ -180,7 +180,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     bool actual_door=false;if(is_door(before.target.object,actual_door)||(intent.edit==a::DungeonGizmoEdit::State&&actual_door!=intent.door)){error="Gizmo actual native Door feature changed";return a::Outcome::RejectedNoEffect;}
     if(prior!=intent.before_sha256){error="Gizmo captured prior scene/roster/protected state differs";return a::Outcome::RejectedNoEffect;}
     if(!a::dungeon_gizmo_wire_fits(request,before.value,before.dungeon.dungeon.dungeon.dungeon.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.global_random=authority->dungeon_gizmo_before.global_random;if(portable!=authority->dungeon_gizmo_before||before.dungeon.dungeon.dungeon.dungeon.money!=authority->before){error="Gizmo Client actual prior roster/owner/config/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     dungeon_gizmo_record::Window saved;if(!window(memory,saved,error))return a::Outcome::RejectedNoEffect;
     a::DungeonGizmoRecord restore_values;bool restore_door=false;
     if(saved.target&&(is_door(saved.target,restore_door)||!field(memory,saved.target,0x250,restore_values.triggered,error)||!field(memory,saved.target,0x254,restore_values.state,error)||!field(memory,saved.target,0x260,restore_values.gold,error)||!field(memory,saved.target,0x264,restore_values.loot,error)||!field(memory,saved.target,0x268,restore_values.vendor_trash,error)||!field(memory,saved.target,0x26c,restore_values.keys,error)||!field(memory,saved.target,0x270,restore_values.boss_keys,error)))return a::Outcome::RejectedNoEffect;
@@ -196,7 +195,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     dungeon_gizmo_record::Window prepared_window;if(!window(memory,prepared_window,error)||(intent.edit!=a::DungeonGizmoEdit::State&&!container(memory,prepared_window,error))||prepared_window.object!=saved.object||prepared_window.target!=before.target.object||prepared_window.uid!=before.target.uid)return unknown(error.empty()?"Gizmo original prepared owner differs":error);
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;portable.global_random=before.value.global_random;
     if(!same_local(before,prepared)||portable!=before.value||prepared.dungeon.dungeon.dungeon.dungeon.money!=before.dungeon.dungeon.dungeon.dungeon.money)return unknown("Gizmo original Window preparation changed gameplay");
-    const auto desired_rng=authority?authority->dungeon_gizmo_before.global_random:before.value.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Gizmo Host RNG adoption SEH="+std::to_string(seed));
+    const auto desired_rng=before.value.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Gizmo Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired_rng)return unknown(error.empty()?"Gizmo Host RNG readback differs":error);
     op.evidence.before=op.before.dungeon.dungeon.dungeon.dungeon.money;op.evidence.dungeon_gizmo_before=op.before.value;
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=saved.object;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
@@ -214,7 +213,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!restore(error))return unknown(error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||!a::dungeon_gizmo_transition(intent,op.before.value,op.after.value)||op.before.dungeon.dungeon.dungeon.dungeon.money!=op.after.dungeon.dungeon.dungeon.dungeon.money)return unknown(error.empty()?"Gizmo original result/scene/owner/config/ledger/Undo differs":error);
     op.evidence.after=op.after.dungeon.dungeon.dungeon.dungeon.money;op.evidence.dungeon_gizmo_after=op.after.value;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Gizmo Client original result differs from Host");}op.confirmed=true;return a::Outcome::Confirmed;
+    op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){reset_replay();error=std::string("Gizmo perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){reset_replay();error="Gizmo perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);if(found==operations.end()||found->second.binding!=binding||found->second.request!=request||!found->second.confirmed||!found->second.returned||found->second.calls!=1||!found->second.restored||!found->second.refreshed)return fail(error,"Gizmo observation lacks exact original-once/refreshed/restored receipt");const auto& op=found->second;Memory memory;Sample now;
     if(!sample(memory,binding,request.snapshot_uuid,request.dungeon_gizmo,now,error)||!same_local(op.after,now)||now.value!=op.after.value)return fail(error,error.empty()?"Gizmo current result differs before ACK":error);result=op.evidence;result.retirement_confirmed=op.retired;return true;}

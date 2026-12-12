@@ -2,8 +2,8 @@
 #include "vendor/nlohmann/json.hpp"
 #include "region_action.h"
 #include "region_property_action.h"
-#include "price_action.h"
-#include "management_action.h"
+#include "../families/prices/action.h"
+#include "../families/management/action.h"
 #include "network_remove_action.h"
 #include "network_history_action.h"
 #include "logo_action.h"
@@ -77,9 +77,11 @@ constexpr uint8_t channel=9;
 constexpr size_t max_payload=60000, max_transport_payload=65536, history_limit=64;
 enum class Role:uint8_t { Host,Client };
 enum class Action:uint8_t { RemoveSnapshotBuilding=1,PlaceBuilding,MoveBuilding,SetRegionPreset,TerrainStroke,SetRegionStyles=6,PlacePath=7,PlaceNetworkNode=8,PlaceNetworkPipe=9,UndoBuilding=10,RedoBuilding=11,EditRegionProperty=12,RemovePath=13,SetPrices=14,PlaceNPC=15,RemoveNPC=16,MoveNPC=17,CommitStartingpoint=18,StartStartingpoint=19,SetStartingpointWorkers=20,HireDeveloper=21,FireDeveloper=22,PlaceMonsterZone=23,SetBugFix=24,StartResearch=25,SetResearchWorkers=26,CommitResearch=27,PlaceMonster=28,MoveMonster=29,RemoveMonster=30,SetNpcQuestDestination=31,EditNpcProperty=40,EditPropText=41,ReorderBossPhase=42,EditServiceMembership=43,MoveSelection=44,EditDistrictText=45,MoveDistrictTitle=46,EditGroup=47,DuplicateSelection=48,SceneryBrushStroke=49,SceneryEraseStroke=50,MoveGroup=51,RemoveGroup=52,PlaceBoss=53,PlaceWall=54,PlacePass=55,RemoveWorldPath=56,DungeonInput=66,EditDistrict=57,EditZone=58,DistrictStroke=60,EditModularBuilding=59,ManagementCommand=128,RemoveNetworkObject=129,SetLogo=130,GeneralProject=133,TutorialAcknowledge=139,ReleaseEdit=134,ReleaseCycle=135,GmPolicy=136,GameRules=137,Intervention=138,SetNpcQuestList=32,EditNpcQuest=33,RenameCharacter=80,SetCharacterHealth=81,SetCharacterMana=82,SetCharacterRage=83,SetCharacterSpeed=84,EditCharacterAbility=85,EditCharacterCostume=86,EditCharacterMembership=87,EditAbilityMembership=88,SetBuildingStatus=100,ConfigureDungeonInstances=101,SetDungeonAtmosphere=103,SetDungeonPalette=104,EditDungeonGizmo=105,SetDungeonLighting=102 };
-enum class Kind:uint8_t { Request=1,HostResult,ApplyAck,Completion,RequestRejected };
+// Envelope kinds of the strict action codec. Ordered commands travel on the tick wire; this codec
+// only fixes the canonical evidence digest (HostResult) and the receipt size budgets (ApplyAck,
+// Completion) that admission checks before a native effect.
+enum class Kind:uint8_t { Request=1,HostResult,ApplyAck,Completion };
 enum class Outcome:uint8_t { Pending,Confirmed,RejectedNoEffect,Unknown };
-enum class AuthorityReadiness:uint8_t {Ready,Wait,Rejected};
 struct BuildingState {
     std::string type,variant;
     float x=0,y=0,z=0;
@@ -279,29 +281,18 @@ public:
     virtual bool ledger(const Binding&,Ledger&,std::string& cause)=0;
     // Return RejectedNoEffect only if no native effect was attempted.
     virtual Outcome execute_remove(const Binding&,const Request&,std::string& cause)=0;
-    // Host result is authority; independently computed client economy is never published.
-    virtual Outcome apply_remove(const Binding&,const Request&,const Evidence& host,std::string& cause)=0;
     // Read the native operation receipt and current ledger without replaying execution.
     virtual bool observe_remove(const Binding&,const Request&,Evidence&,std::string& cause)=0;
     // Existing Remove adapters keep their entry points. Place and Move adapters
-    // override these three methods and publish actual native object readback.
+    // override these two methods and publish actual native object readback.
     virtual Outcome execute_action(const Binding& b,const Request& r,std::string& cause) {
         if(r.action==Action::RemoveSnapshotBuilding)return execute_remove(b,r,cause);
         cause="native action execution unsupported";return Outcome::RejectedNoEffect;
-    }
-    virtual Outcome apply_action(const Binding& b,const Request& r,const Evidence& host,std::string& cause) {
-        if(r.action==Action::RemoveSnapshotBuilding)return apply_remove(b,r,host,cause);
-        cause="native action application unsupported";return Outcome::RejectedNoEffect;
     }
     virtual bool observe_action(const Binding& b,const Request& r,Evidence& out,std::string& cause) {
         if(r.action==Action::RemoveSnapshotBuilding)return observe_remove(b,r,out,cause);
         cause="native action observation unsupported";return false;
     }
-    virtual bool receive_authority_state(uint64_t,const uint8_t*,size_t,bool& handled,std::string&) {handled=false;return true;}
-    virtual bool capture_host_authority_before(const Binding&,const Request&,const Ledger&,uint64_t,std::string&) {return true;}
-    virtual bool publish_host_authority_before(const Message&,std::string&) {return true;}
-    virtual AuthorityReadiness client_authority_before_ready(const Message&,uint64_t,std::string&) {return AuthorityReadiness::Ready;}
-    virtual bool apply_client_authority_before(const Binding&,const Message&,uint64_t,std::string&) {return true;}
     // Retire retained operation bookkeeping without executing the action again.
     virtual bool retire(const Binding&,const Request&,std::string& cause)=0;
 };
@@ -440,7 +431,6 @@ public:
 
     Controller(const Controller&)=delete;
     Controller& operator=(const Controller&)=delete;
-    bool start(uint64_t now_ms,std::string& cause);
     bool submit_remove(const std::string& action_uuid,const std::string& canonical_record_key,uint64_t now_ms,std::string& cause);
     bool submit_place(const std::string& action_uuid,const BuildingState&,uint64_t now_ms,std::string& cause);
     bool submit_move(const std::string& action_uuid,const std::string& object_key,const BuildingState&,uint64_t now_ms,std::string& cause);
@@ -509,45 +499,25 @@ public:
 private:
     struct Ordered;
     std::unique_ptr<Ordered> ordered_;
+    // Binds the session, native world and transport; only start_ordered calls it.
+    bool start(uint64_t now_ms,std::string& cause);
     bool ordered_submit(tick_commands::Input,uint64_t,std::string&);
     bool ordered_receive(uint64_t,const uint8_t*,size_t,std::string&);
     bool ordered_send(uint64_t,const std::vector<uint8_t>&,std::string&);
     bool ordered_tick(std::string&);
     void ordered_status();
     bool ordered_capture(Request,uint64_t,std::string&);
-    struct Cached {
-        Message request,result,completion,ack;
-        bool has_result=false,has_completion=false,has_ack=false;
-        std::array<std::optional<Message>,5> peer_acks{};
-    };
     Session& session_;Engine& engine_;Transport& transport_;Logger logger_;Clock clock_;
     Context context_;Binding binding_;Status status_;
     std::thread::id thread_{};
-    uint64_t timeout_,now_=0,deadline_=0,local_deadline_=0,local_sequence_=0,last_result_revision_=0;
-    std::array<uint64_t,5> high_water_{};
-    std::map<std::string,Cached> history_;
-    std::deque<std::string> history_order_;
-    std::optional<Message> pending_;
-    std::optional<Message> authority_waiting_;
-    std::optional<Message> local_request_;
+    uint64_t timeout_,now_=0,local_sequence_=0;
     bool busy_=false,idle_lock_=false;
     std::string last_logged_error_;
     bool update_time(uint64_t,std::string&);
-    bool arm_deadline(uint64_t&,std::string&);
     bool ordered_seal_after_guard(tick_commands::Batch&,uint64_t,std::string&);
     bool guard(std::string&,const std::function<bool(std::string&)>* interruption=nullptr,bool* interrupted=nullptr);
     bool invoke(const std::function<bool()>&,std::string&);
     bool fail(const std::string&,std::string&,bool lock=false,bool local_intact=false);
-    bool send(uint64_t,const Message&,std::string&);
-    bool request(const Message&,uint64_t,std::string&);
-    bool result(const Message&,std::string&);
-    bool ack(const Message&,uint64_t,std::string&);
-    bool completion(const Message&,std::string&);
-    bool reject_request(const Message&,const std::string&,bool cache,std::string&);
-    bool rejection(const Message&,std::string&);
-    bool observe(const Request&,const Ledger&,Evidence&,std::string&);
-    bool finish(Outcome,const std::string&,std::string&);
     bool submit(Request,uint64_t,std::string&);
-    Cached& remember(const std::string&,const Message&);
 };
 }

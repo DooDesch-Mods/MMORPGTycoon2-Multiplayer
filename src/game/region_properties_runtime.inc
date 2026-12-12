@@ -37,7 +37,7 @@ bool appearance_capture(Runtime&,void*,void*,bool&,std::string&);
 uint32_t appearance_original(uintptr_t,uintptr_t,const action::RegionPropertyIntent&,bool&);
 bool level_state(Runtime&,const LocalView&,const std::array<int32_t,2>&,action::RegionLevelState&,uintptr_t&,std::string&);
 bool install_levels(Runtime&,std::string&);
-action::Outcome level_perform(Runtime&,const action::Binding&,const action::Request&,const action::Evidence*,std::string&);
+action::Outcome level_perform(Runtime&,const action::Binding&,const action::Request&,std::string&);
 bool level_ui(Runtime&,const std::string&,const action::RegionPropertyIntent&,json&,std::string&);
 uint32_t property_native_building_count(uintptr_t image,uintptr_t manager,int32_t& count) {
     __try{count=reinterpret_cast<int32_t(__fastcall*)(void*)>(image+0x250680)(reinterpret_cast<void*>(manager));return 0;}
@@ -129,9 +129,8 @@ bool property_scope(const action::Binding& binding,const action::Request& reques
         return fail(e,"Ordered Region property actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,e);
 }
-bool property_execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+bool property_execution_admission(const action::Binding& binding,const action::Request& request,std::string& e){
     if(action::tick_commands::authority::active()){
-        if(authority)return fail(e,"Ordered Region property execution forbids Host evidence adoption");
         return property_scope(binding,request,e);
     }
     return !property_ordered_mode()||fail(e,"Ordered Region property execution requires current consumed command scope");
@@ -283,11 +282,6 @@ uint32_t property_rename_call(RenameProperty fn,uintptr_t widget,const NativeStr
     __try{fn(reinterpret_cast<void*>(widget),value);returned=true;return 0;}
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-bool property_same_before(action::RegionPropertyState left,action::RegionPropertyState right) {
-    left.content.random={};right.content.random={};
-    left.type_random={};right.type_random={};
-    if(left.actors&&right.actors){left.actors->global_random={};right.actors->global_random={};}return left==right;
-}
 #include "region_sale_runtime.inc"
 #include "region_ownership_native.inc"
 bool property_receipt_begin(Runtime& r,PropertyOperation& op,std::string& e){
@@ -335,8 +329,7 @@ json property_last_receipt(){
 }
 
 
-action::Outcome property_perform(const action::Binding& binding,const action::Request& request,
-                                 const action::Evidence* authority,std::string& e) {
+action::Outcome property_perform(const action::Binding& binding,const action::Request& request,std::string& e) {
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||!properties.ready||GetCurrentThreadId()!=r->thread){e="region property runtime unavailable or off Mainthread";return action::Outcome::RejectedNoEffect;}
     if(properties.operations.contains(request.action_uuid)){e="region property native action already attempted; no replay";return action::Outcome::Unknown;}
@@ -345,8 +338,8 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
         e="region property operation lacks exact Controller request";return action::Outcome::RejectedNoEffect;
     }
     const bool ordered=action::tick_commands::authority::active();
-    if(!property_execution_admission(binding,request,authority,e))return action::Outcome::RejectedNoEffect;
-    if(request.region_property.kind==action::RegionPropertyKind::LevelRange)return level_perform(*r,binding,request,authority,e);
+    if(!property_execution_admission(binding,request,e))return action::Outcome::RejectedNoEffect;
+    if(request.region_property.kind==action::RegionPropertyKind::LevelRange)return level_perform(*r,binding,request,e);
     action::RegionPropertyState before;LocalView view;
     const bool sale=request.region_property.kind==action::RegionPropertyKind::Sale;
     const bool ownership=sale||request.region_property.kind==action::RegionPropertyKind::Purchase;
@@ -364,9 +357,6 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
     }
     if(sale||action::appearance_kind(request.region_property.kind)){action::RegionAppearance value;
         if(!appearance_read_native(*r,view.region,value,e))return action::Outcome::RejectedNoEffect;before.appearance=value;}
-    if(authority&&(authority->before!=money||!property_same_before(before,authority->property_before))){
-        e="region property client content/ledger differs from Host before state";return action::Outcome::RejectedNoEffect;
-    }
     const auto& intent=request.region_property;
     if(action::appearance_kind(intent.kind)&&action::appearance_matches(intent,*before.appearance)){
         e="Region appearance already equals requested value";return action::Outcome::RejectedNoEffect;}
@@ -383,7 +373,7 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
         if(seh||found!=view.region){e="region hit position resolves to another native region SEH="+std::to_string(seh);return action::Outcome::RejectedNoEffect;}
     }
     PropertyOperation operation;operation.binding=binding;operation.request=request;operation.ordered=ordered;operation.evidence.before=money;
-    operation.evidence.property_before=authority?authority->property_before:before;
+    operation.evidence.property_before=before;
     sale_native::UndoWitness ownership_undo;action::RegionPropertyState ownership_before;LocalView ownership_view;uintptr_t ownership_global=0;
     const std::array<int32_t,2> ownership_range=sale?std::array<int32_t,2>{0,0}:std::array<int32_t,2>{1,1};
     if(ownership){
@@ -409,11 +399,6 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
             saved.cause="region name widget owner or old label differs: "+e;return action::Outcome::RejectedNoEffect;
         }
         NativeString value{intent.name.data(),intent.name.size(),{}};
-        if(authority){
-            std::memcpy(reinterpret_cast<void*>(view.random),authority->property_before.content.random.data(),32);
-            std::memcpy(reinterpret_cast<void*>(view.region+0x268),authority->property_before.type_random.data(),32);
-            if(sale)std::memcpy(reinterpret_cast<void*>(sale_global),authority->property_before.actors->global_random.data(),32);
-        }
         properties.replaying=true;saved.attempted=true;
         const auto seh=property_rename_call(properties.rename.load(std::memory_order_acquire),widget,&value,saved.returned);
         properties.replaying=false;
@@ -438,11 +423,6 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
             if(seh||cleanup||!destroyed)return unknown("region native Press/readback or behavior cleanup failed SEH="+std::to_string(seh)+" cleanup="+std::to_string(cleanup)+" cause="+e);
             e=saved.cause="region native Press rejected hit/mode, valid="+std::to_string(valid)+" selected_match="+std::to_string(selected==view.region);
             return action::Outcome::RejectedNoEffect;
-        }
-        if(authority){
-            std::memcpy(reinterpret_cast<void*>(view.random),authority->property_before.content.random.data(),32);
-            std::memcpy(reinterpret_cast<void*>(view.region+0x268),authority->property_before.type_random.data(),32);
-            if(sale)std::memcpy(reinterpret_cast<void*>(sale_global),authority->property_before.actors->global_random.data(),32);
         }
         properties.replaying=true;saved.attempted=true;
         seh=property_cursor_call(release,object,intent.hit.data(),saved.returned);
@@ -508,9 +488,6 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
        !sha256(json(saved.retired_keys).dump(),saved.evidence.region_retired_sha256,e))return unknown("region property member retirement failed: "+e);
     saved.removed_lookup_absent=true;
     saved.removed_uids=removed;
-    if(authority&&(saved.evidence.property_after!=authority->property_after||saved.evidence.after!=authority->after||
-                   saved.evidence.region_retired_sha256!=authority->region_retired_sha256))
-        return unknown("region property result differs from Host authority");
     if(!property_receipt_end(*r,saved,e))return unknown(e);
     saved.confirmed=true;return action::Outcome::Confirmed;
 }
@@ -629,7 +606,7 @@ bool property_ui_impl(const std::string& token,const action::RegionPropertyInten
 #include "region_level_runtime.inc"
 #include "region_history_runtime.inc"
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){return region_history_perform(binding,request,authority,e);}
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& e){return region_history_perform(binding,request,e);}
 bool observe_history(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){return region_history_observe(binding,request,out,e);}
 bool retire_history(const action::Binding& binding,const action::Request& request,std::string& e){return region_history_retire(binding,request,e);}
 bool property_ui(const std::string& token,const action::RegionPropertyIntent& intent,json& out,std::string& e){

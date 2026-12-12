@@ -1,9 +1,6 @@
 namespace scenery_stroke {
 namespace {
 bool forward_action(action::Action value){return value==action::Action::SceneryBrushStroke||value==action::Action::SceneryEraseStroke;}
-bool content_equal(action::SceneryStrokeState actual,const action::SceneryStrokeState& required){
-    actual.random=required.random;actual.region_random=required.region_random;return actual==required;
-}
 bool current_graph(Runtime& r,Port& port,const Sample& current,std::string& e){
     if(!same_binding(port.after,current)||port.after.state!=current.state||port.after.props.money!=current.props.money||port.after.props.undo!=current.props.undo)
         return q::fail(e,"Scenery complete current result changed before ACK");
@@ -30,34 +27,27 @@ void tick(){
     auto value=std::move(*queued);queued.reset();
     if(!typed_action_runtime::submit_scenery_stroke(value.id,value.intent,e)){reject(e);return;}++submissions;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
     if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||!forward_action(request.action)||!action::valid_scenery_stroke(request.scenery_stroke)||
        request.snapshot_uuid!=net::current_snapshot_id()||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)||
-       !execution_admission(binding,request,authority,e)){if(e.empty())e="Scenery exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
+       !execution_admission(binding,request,e)){if(e.empty())e="Scenery exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){e="Scenery stroke already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_scenery_stroke_effect(request,*authority)){e="Scenery Host complete evidence is invalid";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!sample(*r,binding,request.scenery_stroke.region,{},before,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!content_equal(before.state,*authority->scenery_stroke_before)||before.props.money!=authority->before)){
-        e="Scenery Client complete objects/bugs/Release/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
     op.ordered=action::tick_commands::authority::active();
     op.port=std::make_shared<Port>(Port{*r,binding,request,std::move(before),{},op.native});auto& port=*op.port;
-    if(authority)port.authority_before=authority->scenery_stroke_before;
     const bool returned=scenery_stroke_native::execute(port,request.scenery_stroke,op.native,e);
     if(!returned){op.cause=e;
         if(port.no_effect&&op.native.cleanup_cause.empty()&&op.native.context_restored&&op.native.selection_restored&&op.native.cursor_destroyed&&op.native.resources_released){
             port.trim();return action::Outcome::RejectedNoEffect;
         }
-        return (op.native.attempted||port.rng_attempted)?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
+        return op.native.attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;
     }
     auto unknown=[&](){op.cause=e;return action::Outcome::Unknown;};
     port.evidence.selection_confirmed=op.native.selection_restored;op.evidence=port.evidence;
     if(!action::check_scenery_stroke_effect(request,op.evidence,e)||!action::scenery_stroke_wire_fits(request,op.evidence,e)){
         if(e.empty())e="Scenery complete native result fails its action contract";return unknown();}
-    if(authority&&(op.evidence.before!=authority->before||op.evidence.after!=authority->after||op.evidence.scenery_stroke_before!=authority->scenery_stroke_before||
-       op.evidence.scenery_stroke_after!=authority->scenery_stroke_after||op.evidence.scenery_stroke_result!=authority->scenery_stroke_result)){
-        e="Scenery actual original complete result differs from Host";return unknown();}
     std::set<std::string> expected;for(const auto& row:op.evidence.scenery_stroke_result->removed)expected.insert(row.key);
     if(std::set<std::string>(port.settled_aliases.retired.begin(),port.settled_aliases.retired.end())!=expected){e="Scenery original removed canonical aliases differ from actual result";return unknown();}
     for(const auto& row:op.evidence.scenery_stroke_result->created){const auto found=std::find_if(port.aliases.begin(),port.aliases.end(),[&](const auto& alias){return alias.second==row.key;});
@@ -91,7 +81,7 @@ void retire_session(){
     if(capture||queued)reject("Scenery captured stroke cancelled after session retirement");capture.reset();queued.reset();
     retire_histories();
     for(auto it=operations.begin();it!=operations.end();){
-        if(!it->second.confirmed&&(it->second.native.attempted||(it->second.port&&it->second.port->rng_attempted))){
+        if(!it->second.confirmed&&it->second.native.attempted){
             if(it->second.port){trim_sample(it->second.port->before);trim_sample(it->second.port->after);}
             auto node=operations.extract(it++);quarantined.insert(std::move(node));
         }else it=operations.erase(it);

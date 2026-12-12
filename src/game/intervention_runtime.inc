@@ -52,16 +52,15 @@ bool intervention_enable(Runtime& r,std::string& error){const intervention::nati
 void intervention_tick(Runtime& r){if(!interventions_runtime.pending)return;const auto pending=*interventions_runtime.pending;interventions_runtime.pending.reset();a::Context context;a::Binding binding;std::string error;
     if(!a::selected_session().current(context,error)||context!=pending.context||!typed_action_runtime::network_binding(context.snapshot_uuid,binding,error)||binding!=pending.binding||!typed_action_runtime::submit_intervention(pending.id,pending.intent,error)){reject(r,error.empty()?"Intervention captured normal Command binding changed":error);return;}++r.submitted;
 }
-a::Outcome intervention_perform(const a::Binding& binding,const a::Request& request,const a::Evidence* host,std::string& error){
+a::Outcome intervention_perform(const a::Binding& binding,const a::Request& request,std::string& error){
     auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||request.action!=a::Action::Intervention||!intervention::valid(request.intervention)){error="Intervention runtime/action unavailable";return a::Outcome::RejectedNoEffect;}
     if(interventions_runtime.operations.contains(request.action_uuid)){error="Intervention original token already attempted; no replay";return a::Outcome::Unknown;}
     if(interventions_runtime.operations.size()>=a::history_limit){auto oldest=interventions_runtime.operations.end();for(auto it=interventions_runtime.operations.begin();it!=interventions_runtime.operations.end();++it)if(it->second.retired&&(oldest==interventions_runtime.operations.end()||it->second.request.host_revision<oldest->second.request.host_revision))oldest=it;
         if(oldest==interventions_runtime.operations.end()){error="Intervention unretired original receipt capacity reached";return a::Outcome::RejectedNoEffect;}interventions_runtime.operations.erase(oldest);}
-    const auto controller=typed_action_runtime::controller_status();a::Context context;
-    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!a::selected_session().current(context,error)||context.snapshot_uuid!=request.snapshot_uuid||(context.role==a::Role::Client)!=(host!=nullptr)||!intervention_routes(*r,error)){if(error.empty())error="Intervention original requires exact pending Controller/Context/role";return a::Outcome::RejectedNoEffect;}
+    const auto controller=typed_action_runtime::controller_status();a::Context context;const bool ordered=a::tick_commands::authority::active();
+    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!a::selected_session().current(context,error)||context.snapshot_uuid!=request.snapshot_uuid||(!ordered&&context.role==a::Role::Client)||!intervention_routes(*r,error)){if(error.empty())error="Intervention original requires exact pending Controller/Context/role";return a::Outcome::RejectedNoEffect;}
     InterventionSample before;if(!intervention_sample(*r,context,binding,request.intervention.target,before,error))return a::Outcome::RejectedNoEffect;
     if(before.proof.actor.sha!=request.intervention.before_sha){error="Intervention current complete before Actor record differs from captured intent";return a::Outcome::RejectedNoEffect;}
-    if(host&&(!host->intervention_before||!host->intervention_after||*host->intervention_before!=before.proof||host->before!=before.money)){error="Intervention Client complete before original record/cascade/full Ledger differs from Host";return a::Outcome::RejectedNoEffect;}
     live::NativePort port(context,binding,nullptr);if(!port.current_owners(before.local.pin,error))return a::Outcome::RejectedNoEffect;
     auto& receipt=interventions_runtime.operations.emplace(request.action_uuid,Receipt{binding,request}).first->second;receipt.evidence.before=before.money;receipt.evidence.intervention_before=before.proof;
     r->replay=true;interventions_runtime.original_active=true;const auto native=intervention::native::execute(interventions_runtime.routes[request.intervention.target.family==intervention::Family::Toon?1:0].original,before.selected.object,request.intervention.command);interventions_runtime.original_active=false;r->replay=false;receipt.attempted=native.attempted;receipt.returned=native.returned;
@@ -69,7 +68,7 @@ a::Outcome intervention_perform(const a::Binding& binding,const a::Request& requ
     if(native.exception||!native.attempted||!native.returned||!native.result)return unknown("Intervention original Command failed or returned false SEH="+std::to_string(native.exception)+"; no replay");
     InterventionSample after;if(!intervention_sample(*r,context,binding,request.intervention.target,after,error))return unknown(error);
     receipt.evidence.after=after.money;receipt.evidence.intervention_after=after.proof;
-    if(before.selected!=after.selected||!intervention::effect(request.intervention,before.proof,after.proof)||(host&&(*host->intervention_after!=after.proof||host->after!=after.money)))return unknown("Intervention original complete Actor/Subscriber/cascade/full Ledger readback differs from Host");
+    if(before.selected!=after.selected||!intervention::effect(request.intervention,before.proof,after.proof))return unknown("Intervention original complete Actor/Subscriber/cascade/full Ledger readback differs from Host");
     receipt.confirmed=true;error.clear();return a::Outcome::Confirmed;
 }
 bool intervention_observe(const a::Binding& binding,const a::Request& request,a::Evidence& out,std::string& error){auto* r=published.load(std::memory_order_acquire);if(!r)return fail(error,"Intervention receipt owner absent");const auto found=interventions_runtime.operations.find(request.action_uuid);

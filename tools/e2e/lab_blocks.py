@@ -357,13 +357,14 @@ def expect_log(ctx, name, peer, pattern, timeout, since, forbid):
     return {'line': wait_log(ctx, name, peer, pattern, timeout, since, forbid).group(0)}
 
 
-@block('expect_no_log', 'Watch a peer plugin log for a time span and fail if a regex appears.',
-       peer=REQUIRED, pattern=REQUIRED, seconds=10)
-def expect_no_log(ctx, name, peer, pattern, seconds):
+@block('expect_no_log', 'Watch a peer plugin log for a time span and fail if a regex appears '
+       '(since: mark, previous, chain or run).',
+       peer=REQUIRED, pattern=REQUIRED, seconds=10, since='mark')
+def expect_no_log(ctx, name, peer, pattern, seconds, since):
     regex = re.compile(pattern)
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        hit = regex.search(ctx.log_text(peer, 'mark'))
+        hit = regex.search(ctx.log_text(peer, since))
         if hit:
             fail(name, 'postcondition', f'{peer} log has {hit.group(0)!r}')
         time.sleep(0.5)
@@ -626,6 +627,9 @@ def bootstrap_rng_match(ctx, name, timeout):
 
 
 DIGEST_COMPONENTS = re.compile(r'components=([\w,]+)')
+# The plugin's hook backend refuses a game function that has no name in the generated Framework catalog
+# (src/hooks/framework_catalog.inc). Such a hook never installs, so its feature silently falls back.
+CATALOG_GAPS = re.compile(r'.*(?:not in the pinned Framework EXE catalog|has no pinned catalog name).*')
 
 
 def status_digest(ctx, peer):
@@ -646,11 +650,21 @@ def digest_mismatches(name, source, digests):
         fail(name, 'postcondition', f'state digest differs ({source}): components {", ".join(parts) or "not named"}; {found}')
 
 
+def catalog_gaps(name, ctx):
+    """Fail when any peer log since the run started shows a hook target missing from the Framework catalog."""
+    found = {peer: hits for peer in ctx.peers if (hits := CATALOG_GAPS.findall(ctx.log_text(peer)))}
+    if found:
+        fail(name, 'postcondition', f'hook target without a Framework catalog name: {found}')
+
+
 @block('digest_equal', 'Check the per-tick world digest on every peer: the host agreed_tick advances by at least advance '
        'ticks and no peer reports a mismatch, in ordered_snapshot.state_digest of the status and in '
-       'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components.',
+       'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components. '
+       'It also fails when a peer log shows a hook the plugin could not install because its target has no '
+       'Framework catalog name.',
        advance=3, timeout=60)
 def digest_equal(ctx, name, advance, timeout):
+    catalog_gaps(name, ctx)
     deadline = time.monotonic() + timeout
     start = None
     while True:
@@ -674,16 +688,21 @@ def digest_equal(ctx, name, advance, timeout):
     digest_mismatches(name, 'read_ordered_world', live)
     ticks = {peer: value.get('tick') for peer, value in live.items()}
     components = {peer: value.get('components') or {} for peer, value in live.items()}
+    # Components the plugin names as report-only warn without ending the session; they are reported and do
+    # not fail the block.
+    report_only = {key for value in live.values() for key in value.get('report_only') or ()}
     if len(set(ticks.values())) == 1:
         # Peers that report the same tick must hold the same hash for every component both could read.
         host = components['host']
         differing = sorted({key for peer, values in components.items() for key, value in values.items()
-                            if value is not None and host.get(key) is not None and value != host[key]})
+                            if key not in report_only and value is not None and host.get(key) is not None
+                            and value != host[key]})
         if differing:
             fail(name, 'postcondition', f'state digest differs at tick {ticks["host"]}: components {", ".join(differing)}; {components}')
     unread = {peer: sorted(key for key, value in values.items() if value is None) for peer, values in components.items()}
+    reported = {peer: value['report'] for peer, value in live.items() if value.get('report')}
     return {'agreed_tick': [start, live['host'].get('agreed_tick')], 'ticks': ticks,
-            'unread': {peer: keys for peer, keys in unread.items() if keys}}
+            'unread': {peer: keys for peer, keys in unread.items() if keys}, 'reported': reported}
 
 
 @block('screenshot', 'Capture the client area of a peer window without focus (PrintWindow).',

@@ -39,23 +39,26 @@ bool enable(std::string& e) {
     if(path.attempted)return fail(e,"path hook installation already attempted");path.attempted=true;
     if(!native_error(enums(r->image,path.road,path.node),"canonical Road enum lookup",e)||path.road<0||path.road>=11||path.road==2||path.node<0||path.node>=6)return fail(e,"path canonical Road enum outside first-segment family: "+e);
     if(!terrain_settlement::enable(*r,e)||!code(*r,false,e))return false;
-    struct Hook{uintptr_t rva;void* entry;void** original;};
-    const Hook hooks[]{{0x5d2a00,reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&path.press)},{0x43ef90,reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&path.purchase)},{0x7b8750,reinterpret_cast<void*>(&remove_ui_entry),reinterpret_cast<void**>(&path.remove_ui)}};
-    for(const auto& h:hooks){auto s=MH_CreateHook(reinterpret_cast<void*>(r->image+h.rva),h.entry,h.original);if(s!=MH_OK||!*h.original)return fail(e,"path MH_CreateHook RVA="+std::to_string(h.rva)+" status="+std::to_string(s));}
-    if(!mt2mp::hooks::enable_prepared_routes(r->image,hooks,"path hook",e))return false;
+    namespace fam=families;
+    constexpr std::string_view actions="Path actions";
+    const fam::Hook routes[]{
+        {actions,{0x5d2a00,16,"4ce8bbd3ac8a4a7755ebc4d6f1fcbc14d687fc701b5509b77b76e0ec1e5258a2"},reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&path.press)},
+        {actions,{0x43ef90,16,"f663b8df2e655818f0934e5cb1c38fb263ef501d8db546f7580f9794e6c202c5"},reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&path.purchase)},
+        {actions,{0x7b8750,16,"89ede3f7976a33a11c77bd8dce80ef810b4c8aa47a02e78165a2e43fa878073a"},reinterpret_cast<void*>(&remove_ui_entry),reinterpret_cast<void**>(&path.remove_ui)}};
+    if(!fam::install(fam::paths::family,r->thread,r->image,{},routes,e))return false;
     if(!code(*r,true,e)||!world_path_runtime::enable(*r,e))return false;
     path.ready=true;return true;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e) {
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e) {
     if(request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath)
-        return world_path_runtime::perform(binding,request,authority,e);
-    if(request.action==action::Action::RemovePath)return perform_remove(binding,request,authority,e);
+        return world_path_runtime::perform(binding,request,e);
+    if(request.action==action::Action::RemovePath)return perform_remove(binding,request,e);
     auto* r=runtime(e);if(!r||!path.ready||request.action!=action::Action::PlacePath||!action::valid_path(request.path)){e="path runtime/intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
     if(path.operations.contains(request.action_uuid)){e="path original action already attempted; no replay";return action::Outcome::Unknown;}
     if(!code(*r,true,e))return action::Outcome::RejectedNoEffect;
     const auto controller=typed_action_runtime::status();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="path lacks exact Controller request";return action::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,e))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,e))return action::Outcome::RejectedNoEffect;
     region::LocalView before;Graph graph_before;action::TerrainState state;action::Ledger money;undo::UndoWitness undo_before;uintptr_t global=0;
     if(!region::read(*r,request.path.region,0,before,e)||!region::bound(before,binding,request.snapshot_uuid,e)||!region::ledger(money,e)||!graph(*r,before,graph_before,e)||
        !terrain::terrain_state(*r,before,state,global,e)||!undo::read_undo(r->memory,r->image,undo_before,e))return action::Outcome::RejectedNoEffect;
@@ -64,14 +67,12 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     uint8_t owned=0;if(!region::at(*r,before.region,0x850,owned,e)||owned!=1){e="path requires owned native region: "+e;return action::Outcome::RejectedNoEffect;}
     for(const auto& point:{request.path.start,request.path.end}){uintptr_t actual=0;const auto seh=terrain::point_region(r->image,before.world.root,point,actual);if(seh||actual!=before.region){e="path endpoint native region differs before effect, SEH="+std::to_string(seh);return action::Outcome::RejectedNoEffect;}}
     if(!money.record_present||!action::path_receipt_fits(request,money,before.state,e)){if(e.empty())e="path requires original current cash record";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(money!=authority->before||graph_before.state!=authority->path_before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(state,authority->terrain_before))){e="path client before content differs from Host";return action::Outcome::RejectedNoEffect;}
     const bool ordered=action::tick_commands::authority::active();
     world_path_runtime::Sample mixed_before;
     if(ordered&&!world_path_runtime::world_path_sample(*r,request.snapshot_uuid,request.path.region,request.path.region,mixed_before,e))return action::Outcome::RejectedNoEffect;
     auto& op=path.operations[request.action_uuid];op.ordered=ordered;op.binding=binding;op.request=request;op.evidence.before=money;
-    op.evidence.region_before=authority?authority->region_before:before.state;op.evidence.terrain_before=authority?authority->terrain_before:state;op.evidence.path_before=graph_before.state;
+    op.evidence.region_before=before.state;op.evidence.terrain_before=state;op.evidence.path_before=graph_before.state;
     op.attempted=true;auto unknown=[&]{op.cause=e;return action::Outcome::Unknown;};
-    if(authority&&!native_error(terrain::seed(before.random,global,*authority),"authority RNG seed",e))return unknown();
     if(!native_error(construct(r->image,op),"private cursor constructor",e))return unknown();
     path.replay=&op;struct Reset{~Reset(){path.replay=nullptr;}} reset;
     uintptr_t cursor=0;if(!region::at(*r,r->image,0x13eb9d0,cursor,e)||!cursor)return unknown();
@@ -107,7 +108,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         op.evidence.path_after=graph_after.state;op.evidence.path_after.cost=price;
     }
     if(!action::path_effect(request,op.evidence,e))return unknown();
-    if(authority&&(op.evidence.after!=authority->after||op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after||op.evidence.path_after!=authority->path_after)){e="path original commit readback differs from Host";return unknown();}
     if(op.ordered){
         mixed_path_native::Census current;uintptr_t map=0;std::vector<mixed_path_identity::Birth> births;
         if(!region::at(*r,r->image,0x13eb8c0,map,e)||

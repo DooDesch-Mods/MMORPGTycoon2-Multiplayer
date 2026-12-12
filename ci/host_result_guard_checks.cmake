@@ -1,0 +1,6 @@
+add_executable(test_host_result_guard "${MT2MP_SOURCE_ROOT}/test/test_host_result_guard.cpp")
+target_compile_features(test_host_result_guard PRIVATE cxx_std_20)
+if(MSVC)
+ target_compile_options(test_host_result_guard PRIVATE /W4 /WX /utf-8 /EHsc)
+endif()
+add_test(NAME host_result_guard COMMAND test_host_result_guard "${MT2MP_SOURCE_ROOT}/src/game" "${MT2MP_SOURCE_ROOT}/include")

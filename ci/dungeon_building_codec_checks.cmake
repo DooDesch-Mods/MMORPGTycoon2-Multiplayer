@@ -1,4 +1,4 @@
-foreach(family protocol controller)
+foreach(family protocol)
     set(target "test_dungeon_building_${family}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp"
         "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"

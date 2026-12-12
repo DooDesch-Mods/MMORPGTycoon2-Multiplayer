@@ -85,20 +85,14 @@ int main()try{
     int scene_mode=0;unsigned root_calls=0;owner::Scope scope;
     auto root_region=[&](int32_t id,uintptr_t& result,std::string&){++root_calls;need(id==7,"root resolver preserves saved ID");result=region;return true;};
     auto read_scenes=[&](auto& result,std::string& cause){if(scene_mode==1){cause="exact native Scene census cause";return false;}result=scenes;return true;};
-    auto held=[&](uintptr_t object,std::string& key,bool& matched,std::string& cause,std::string* scene){
-        need(object==parent,"held query exact original parent");if(scene_mode==2){cause="exact original held graph cause";return false;}
-        matched=scene_mode>=3;key=scene_mode==4?"foreign":parent_key;if(scene)*scene=scene_mode==5?parent_key+"/instance/2":building.scene;return true;};
-    auto scoped=[&]{return owner::scope(at,root_region,read_scenes,held,find,image,world_root,building,scope,error);};
+    auto scoped=[&]{return owner::scope(at,root_region,read_scenes,find,image,world_root,building,scope,error);};
     need(scoped()&&scope.root==root&&scope.region==region&&!root_calls,"actual template scope uses original scene, not root Region ID");
     scenes.push_back(active);need(!scoped(),"duplicate active scene rejected");scenes.resize(1);
     scene_mode=1;need(!scoped()&&error=="exact native Scene census cause","Scene failure cause preserved");scene_mode=0;
     registry[parent_uid]=0;need(!scoped()&&error.find("full UID registry")!=std::string::npos,"no retained parent dereference after full UID disappeared");registry[parent_uid]=parent;
-    scenes.clear();need(!scoped(),"absent active scene is not implicitly retired or held");
-    scene_mode=2;need(!scoped()&&error=="exact original held graph cause","held graph failure cause preserved");
-    scene_mode=3;need(scoped()&&scope.root==root,"exact original held scene remains visible without fake deletion");
-    scene_mode=4;need(!scoped(),"foreign held parent rejected");scene_mode=5;need(!scoped(),"foreign held scene rejected");
-    scene_mode=3;memory.put(region+0x70,world_root);need(!scoped(),"held scene reciprocal Region remains mandatory");memory.put(region+0x70,root);
-    memory.put(root+0x48,int32_t(2));need(!scoped(),"template cannot become Instance by retained key");memory.put(root+0x48,int32_t(1));
+    scenes.clear();need(!scoped()&&error.find("no exact retained graph owner")!=std::string::npos,"absent active scene is not implicitly retired");scenes={active};
+    memory.put(region+0x70,world_root);need(!scoped(),"active scene reciprocal Region remains mandatory");memory.put(region+0x70,root);
+    memory.put(root+0x48,int32_t(2));need(!scoped(),"template cannot become Instance");memory.put(root+0x48,int32_t(1));
     building.scene="world";need(scoped()&&scope.root==world_root&&root_calls==1,"legacy root Region resolution unchanged");
     auto scoped_npc=before.child;scoped_npc.native_shard=root;scoped_npc.native_region=region;scoped_npc.scene=parent_key+"/template";
     memory.put(npc+0x170,root);memory.put(npc+0x178,region);uintptr_t bound_region=0;

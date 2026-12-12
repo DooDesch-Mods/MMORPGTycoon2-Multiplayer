@@ -4,7 +4,7 @@
 #include "vip_transitions.h"
 #include "monster_state.h"
 #include "marketing_authority/state.h"
-#include "management_live_state.h"
+#include "../families/management/live_state.h"
 #include "release_cycle_state.h"
 #include "control_input/control_replica.h"
 #include "party_frame_state.h"
@@ -75,6 +75,4 @@ Admission admit(uint64_t sender,const Context& bound,uint64_t common_epoch,uint6
 action_session::Ledger ledger(const Values&);
 std::array<int32_t,scalar_count> scalars(const Values&);
 ApplyReceipt apply(Port&,const Pin& expected_local,const Frame& target);
-Admission admit_before_result(uint64_t sender,const Context&,uint64_t common_epoch,uint64_t source_generation,
-    const Frame*,const Frame&,const action_session::Message&,uint64_t previous_action_revision,uint64_t time_revision,std::string&);
 }

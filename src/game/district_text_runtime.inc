@@ -97,14 +97,14 @@ void tick(){
     if(!typed_action_runtime::network_binding(value.snapshot,binding,error)||binding!=value.binding){reject(error.empty()?"District pending native origin changed":error);return;}
     const auto id=uuid(error);if(id.empty()||!typed_action_runtime::submit_district_text(id,value.key,value.intent,error)){reject(error);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
-    auto* r=published.load(std::memory_order_acquire);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
+    auto* r=published.load(std::memory_order_acquire);const bool ordered=action::tick_commands::authority::active();
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditDistrictText||!action::valid_district_text(request.district_text)){
         error="District text runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District text already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||(!ordered&&!Config::instance().is_host)){
         error="District text exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     if(request.snapshot_uuid!=net::current_snapshot_id()){
         error="District text request snapshot differs from current session";return action::Outcome::RejectedNoEffect;}
@@ -114,8 +114,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!sample(*r,binding,target,before,money,undo,error))return action::Outcome::RejectedNoEffect;
     if((request.district_text.kind==action::DistrictTextKind::Name?before.name:before.description)==desired(request.district_text)){
         error="District text target already has requested value";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_district_effect(request,*authority)||authority->district_before!=before||authority->before!=money)){
-        error="District Client complete before state/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::district_wire_fits(request,before,money,error))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request,target}).first->second;
     op.evidence.before=money;op.evidence.district_before=before;op.undo=undo;
@@ -126,7 +124,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!sample(*r,binding,target,after,after_money,after_undo,error))return unknown(error);
     if(undo!=after_undo)return unknown("District original text changed native Undo");
     op.evidence.after=after_money;op.evidence.district_after=after;
-    if(!action::valid_district_effect(request,op.evidence)||(authority&&(authority->district_after!=after||authority->after!=after_money)))
+    if(!action::valid_district_effect(request,op.evidence))
         return unknown("District original complete after state differs from requested/Host result");
     op.confirmed=true;return action::Outcome::Confirmed;
 }

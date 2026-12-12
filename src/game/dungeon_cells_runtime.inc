@@ -146,7 +146,7 @@ bool retire_lobby(std::string& error){
         return fail(error,error.empty()?"Dungeon cell lobby retirement requires actual idle Title":error);
     collector.clear();pending.reset();operations.clear();clear_history();fault=false;cause.clear();last_action.clear();error.clear();return true;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::SetDungeonPalette||request.dungeon_palette.edit!=a::DungeonPaletteEdit::Cells){error="Dungeon cell runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Dungeon cell original operation already entered; replay forbidden";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Dungeon cell execution requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
@@ -155,13 +155,11 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !static_digest(before.palette,intent.stroke,prior,error)||!theme_colors(memory,before.palette,intent.stroke,packed,error))return a::Outcome::RejectedNoEffect;
     if(prior!=intent.before_sha256||packed!=intent.stroke.theme_packed){error="Dungeon cell captured prior layout/palette or selected Theme resource differs";return a::Outcome::RejectedNoEffect;}
     if(!a::dungeon_palette_wire_fits(request,before.value,before.palette.dungeon.dungeon.dungeon.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.protected_state.dungeon.global_random=authority->dungeon_palette_before.protected_state.dungeon.global_random;
-        if(portable!=authority->dungeon_palette_before||before.palette.dungeon.dungeon.dungeon.money!=authority->before){error="Dungeon cell Client complete original scenes/Quests/visitors/layout differs from Host";return a::Outcome::RejectedNoEffect;}}
     std::vector<dungeon_cells_native::Cell> cells;for(const auto index:intent.stroke.cells)cells.push_back({index,intent.stroke.mode==a::DungeonCellMode::Close?dungeon_cells_native::Edit::Close:dungeon_cells_native::Edit::Open,intent.stroke.theme});
     Port preview{memory,before,intent.stroke};if(!preview.ready(cells,error))return a::Outcome::RejectedNoEffect;
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){replaying=false;error=op.cause=why.empty()?"Dungeon cell original execution failed without cause":why;return a::Outcome::Unknown;};
-    const auto desired_rng=authority?authority->dungeon_palette_before.protected_state.dungeon.global_random:before.value.protected_state.dungeon.global_random;
+    const auto desired_rng=before.value.protected_state.dungeon.global_random;
     op.seed_attempted=true;if(!original_result(action_runtime::seed(state.image,desired_rng),"Host RNG adoption",error))return unknown(error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.protected_state.dungeon.global_random!=desired_rng)return unknown(error.empty()?"Dungeon cell Host RNG readback differs":error);
     op.evidence.before=op.before.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_palette_before=op.before.value;
@@ -181,7 +179,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!graph_capture(memory,op.before,op.after,op.native.graph,op.current_graph,error)||
        !building_history_slice::remember_dungeon_tiles(request.action_uuid,op.native.graph,error))return unknown(error);
     op.evidence.after=op.after.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_palette_after=op.after.value;op.evidence.undo_confirmed=true;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon cell Client actual complete original result differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;error=std::string("Dungeon cell perform boundary: ")+exception.what();return a::Outcome::Unknown;}
 catch(...){replaying=false;error="Dungeon cell perform non-standard exception";return a::Outcome::Unknown;}

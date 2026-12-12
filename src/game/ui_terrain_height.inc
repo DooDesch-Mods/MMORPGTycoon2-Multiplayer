@@ -74,20 +74,19 @@ bool height_state(region::Runtime& r,const region::LocalView& view,int32_t cell,
     if(!terrain_state(r,view,state,global,e)||!height_grid(r,view.region,grid,state.heights_sha256,e)||cell<0||size_t(cell)>=grid.values.size())return fail(e,e.empty()?"height native selected cell outside array":e);
     state.height_cell=cell;state.height_bits=std::bit_cast<uint32_t>(grid.values[size_t(cell)]);return true;
 }
-action::Outcome height_perform(const action::Binding& b,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome height_perform(const action::Binding& b,const action::Request& request,std::string& e){
     auto* r=runtime(e);if(!r||!terrain.ready||request.action!=action::Action::TerrainStroke||!request.terrain.height||!action::valid_terrain(request.terrain)){e="height native runtime/intent unavailable original="+e;return action::Outcome::RejectedNoEffect;}
     if(terrain.operations.contains(request.action_uuid)){e="height action already attempted; no replay";return action::Outcome::Unknown;}
     if(!height_code(*r,true,e))return action::Outcome::RejectedNoEffect;
     const auto controller=typed_action_runtime::status();if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="height lacks exact Controller request";return action::Outcome::RejectedNoEffect;}
-    bool ordered=false;if(!command_scope(b,request,authority,ordered,e))return action::Outcome::RejectedNoEffect;
+    bool ordered=false;if(!command_scope(b,request,ordered,e))return action::Outcome::RejectedNoEffect;
     const auto& h=*request.terrain.height;region::LocalView before;action::TerrainState state;action::Ledger money;terrain_height::Grid grid;uintptr_t global=0,cursor=0,model=0,receiver=0;undo::UndoWitness undo_before;int32_t cell=-1;
     if(!region::read(*r,request.terrain.id,0,before,e)||!region::bound(before,b,request.snapshot_uuid,e)||!region::ledger(money,e)||!height_state(*r,before,h.cell,state,grid,global,e)||!terrain_height::index(grid,h.picked,cell,e)||!height_cursor(*r,0,cursor,model,e)||!undo::read_undo(r->memory,r->image,undo_before,e))return action::Outcome::RejectedNoEffect;
     if(undo_before.active_graph||money.cash<100||!money.record_present||cell!=h.cell||state.heights_sha256!=h.before_sha256){e="height original idle graph/cash/cell/before digest differs";return action::Outcome::RejectedNoEffect;}
     if(!height_region_at(*r,h.hit,before.region,receiver,e))return action::Outcome::RejectedNoEffect;
     if(!action::terrain_receipt_fits(request,money,before.state,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(money!=authority->before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(state,authority->terrain_before))){e="height Client before content differs from Host";return action::Outcome::RejectedNoEffect;}
-    auto& op=terrain.operations[request.action_uuid];op.binding=b;op.request=request;op.ordered=ordered;op.native_cost=100;op.evidence.before=money;op.evidence.region_before=authority?authority->region_before:before.state;op.evidence.terrain_before=authority?authority->terrain_before:state;op.attempted=true;
-    auto unknown=[&]{op.cause=e;return action::Outcome::Unknown;};if(authority&&!native_error(seed(before.random,global,*authority),"height authority RNG seed",e))return unknown();
+    auto& op=terrain.operations[request.action_uuid];op.binding=b;op.request=request;op.ordered=ordered;op.native_cost=100;op.evidence.before=money;op.evidence.region_before=before.state;op.evidence.terrain_before=state;op.attempted=true;
+    auto unknown=[&]{op.cause=e;return action::Outcome::Unknown;};
     uint32_t restore=0;const auto original=height_original(op,r->image,cursor,model,restore);
     if(original||restore){e="height original Drag SEH="+std::to_string(original)+" input restoration SEH="+std::to_string(restore);return unknown();}
     undo::UndoWitness undo_after;region::LocalView after;terrain_height::Grid after_grid;uintptr_t after_global=0,actual_cursor=0,actual_model=0;
@@ -98,7 +97,6 @@ action::Outcome height_perform(const action::Binding& b,const action::Request& r
     op.evidence.region_after=after.state;op.evidence.undo_confirmed=true;
     if(!region::sha256(json::array().dump(),op.evidence.region_retired_sha256,e))return unknown();
     if(!action::terrain_height_effect(request,op.evidence,e))return unknown();
-    if(authority&&(op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after||op.evidence.after!=authority->after||op.evidence.region_retired_sha256!=authority->region_retired_sha256)){e="height original consequence differs from Host";return unknown();}
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool height_observe(const action::Binding& b,const action::Request& request,action::Evidence& out,std::string& e){

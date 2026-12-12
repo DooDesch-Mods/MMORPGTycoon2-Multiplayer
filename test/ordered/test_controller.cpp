@@ -33,10 +33,8 @@ struct E:Engine {
     bool current(const Binding&,const std::string&,std::string& cause)override{if(changed){cause="actual world changed";return false;}return true;}
     bool ledger(const Binding&,Ledger&,std::string&)override{++legacy;return false;}
     Outcome execute_remove(const Binding&,const Request&,std::string&)override{++legacy;return Outcome::Unknown;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string&)override{++legacy;return Outcome::Unknown;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string&)override{++legacy;return false;}
     bool retire(const Binding&,const Request&,std::string&)override{++legacy;return false;}
-    bool receive_authority_state(uint64_t,const uint8_t*,size_t,bool&,std::string&)override{++legacy;return false;}
 };
 struct T:Transport {
     Handler handler;bool failed=false;int claims=0;
@@ -172,8 +170,8 @@ void unshared(){
     need(!host->controller.submit_building_status(uuid,BuildingStatusIntent{},1,cause)&&!host->controller.status().locked&&
          host->controller.can_retire_lobby(),"Host unshared refusal blocked retirement");
     need(client->controller.submit_logo(uuid,logo(),2,cause),"shared action refused after unshared refusal");
-    need(tc::ordered_unshared_action(Action::PlaceBoss)&&!tc::ordered_unshared_action(Action::SetLogo)&&
-         !tc::ordered_unshared_action(Action::EditGroup),"ordered unshared action set differs");
+    need(!mt2mp::game::families::unshared(Action::PlaceBoss).empty()&&mt2mp::game::families::unshared(Action::SetLogo).empty()&&
+         mt2mp::game::families::unshared(Action::EditGroup).empty(),"ordered unshared action set differs");
     Request probe;
     for(const auto action:{Action::PlaceBoss,Action::EditModularBuilding,Action::DistrictStroke,Action::EditZone,Action::ReleaseCycle}){
         probe.action=action;std::string why;

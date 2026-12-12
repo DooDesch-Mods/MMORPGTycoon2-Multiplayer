@@ -23,7 +23,7 @@ bool fixture_read(Owner& o,FixtureState& s,std::string& e){
     if(!staff::authorize_ui_update(pin,e))return false;
     if(!mt2mp::lab::unlocked()||GetCurrentThreadId()!=o.thread||pin.image!=o.image||pin.thread!=o.thread)
         return fail(e,"BugButton fixture requires owned local GameUpdate/Mainthread/process");
-    if(!staff::bug_policy::ready_controller(typed_action_runtime::controller_status(),typed_action_runtime::live_state_active(),e)||
+    if(!staff::bug_policy::ready_controller(typed_action_runtime::controller_status(),e)||
        !action::selected_session().current(s.context,e)||!typed_action_runtime::network_binding(s.context.snapshot_uuid,s.binding,e))return false;
     if(s.binding.native_epoch!=pin.pin.origin.world_epoch||s.binding.native_generation!=pin.pin.origin.generation)
         return fail(e,"BugButton fixture Controller/native Origin differs");

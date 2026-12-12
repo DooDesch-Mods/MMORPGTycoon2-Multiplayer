@@ -166,8 +166,7 @@ void property_tick(){
     ++state.submits;state.last_action=id;
     if(!pending.token.empty()){auto& job=state.ui_jobs.at(pending.token);job["submitted"]=true;job["action_uuid"]=id;}
 }
-action::Outcome property_perform(const action::Binding& binding,const action::Request& request,
-                                 const action::Evidence* authority,std::string& error){
+action::Outcome property_perform(const action::Binding& binding,const action::Request& request,std::string& error){
     if(!state.ready||!property_installed||GetCurrentThreadId()!=state.thread||
        request.action!=action::Action::EditNpcProperty||!action::valid_npc_property(request.npc_property)||
        !npc_target_key::valid(request.canonical_record_key))
@@ -176,9 +175,9 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
        controller.value("action_uuid",std::string{})!=request.action_uuid||
-       (!action::tick_commands::authority::active()&&bool(authority)==Config::instance().is_host))
+       (!action::tick_commands::authority::active()&&!Config::instance().is_host))
         return fail(error,"NPC property exact pending Controller/role differs"),action::Outcome::RejectedNoEffect;
-    if(!execution_admission(binding,request,authority,error))return action::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
     Memory memory;ui::LocalBinding local;uintptr_t region=0;npc_census::State census;
     if(!target_binding(npc_target_key::argument(request.canonical_record_key),binding,request.snapshot_uuid,local,region,census,error))
         return action::Outcome::RejectedNoEffect;
@@ -193,21 +192,10 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
         if(!field(memory,state.image,intent.online==1?0x1651bc0:0x1651ba0,color,error)||
            !field(memory,color,0,expected_tint,error))return action::Outcome::RejectedNoEffect;
         for(float v:expected_tint)if(!std::isfinite(v))return fail(error,"NPC native online color invalid"),action::Outcome::RejectedNoEffect;}
-    if(authority){
-        if(!authority->npc_property_before||!authority->npc_property_after||!action::valid_npc_property_effect(request,*authority))
-            return fail(error,"NPC property Host evidence invalid"),action::Outcome::RejectedNoEffect;
-        auto comparable=before;comparable.actor.global_random=authority->npc_property_before->actor.global_random;
-        if(comparable!=*authority->npc_property_before||money!=authority->before)
-            return fail(error,"NPC property Client before actor/Quest/online/tint/Undo/Ledger differs"),action::Outcome::RejectedNoEffect;
-    }
     auto& op=state.operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
     op.ordered=action::tick_commands::authority::active();
     op.local_uid=local.uid;op.local_pointer=local.object;
     const auto unknown=[&](const std::string& cause){error=op.cause=cause;return action::Outcome::Unknown;};
-    if(authority){op.attempted|=2;const auto seh=seed(state.image,authority->npc_property_before->actor.global_random);
-        if(seh)return unknown("NPC property Host RNG bind SEH="+std::to_string(seh));op.returned|=2;
-        if(!property_read(memory,region,local.uid,local.object,before,money,undo_before,census,tasks,error)||
-           before!=*authority->npc_property_before)return unknown(error.empty()?"NPC property Host RNG readback differs":error);}
     op.evidence.npc_property_before=before;op.evidence.before=money;op.quest_tasks_before=tasks;
     op.attempted|=1;bool returned=false;const auto seh=property_call(intent,local.object,returned);
     if(seh||!returned)return unknown("NPC property original did not return SEH="+std::to_string(seh));op.returned|=1;
@@ -220,8 +208,7 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
     if(undo_before!=undo_after||op.quest_tasks_before!=op.quest_tasks_after||after.tint!=expected_tint)
         return unknown("NPC property original Undo/Quest tasks/native tint differs");
     op.evidence.npc_property_after=after;op.evidence.after=after_money;
-    if(!action::valid_npc_property_effect(request,op.evidence)||
-       (authority&&(op.evidence.npc_property_after!=authority->npc_property_after||op.evidence.after!=authority->after)))
+    if(!action::valid_npc_property_effect(request,op.evidence))
         return unknown("NPC property original full effect differs from requested/Host result");
     op.confirmed=true;return action::Outcome::Confirmed;
 }

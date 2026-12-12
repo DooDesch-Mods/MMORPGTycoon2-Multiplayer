@@ -373,7 +373,6 @@ OP_SCHEMAS = {
         "levels": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1, "maximum": 214748354}},
         "appearance_value": {"type": "array", "minItems": 16, "maxItems": 16, "items": FINITE_FLOAT}},
         ("diagnostic_uuid", "region_id", "kind", "name", "type", "hit")),
-    "start_typed_actions": EMPTY,
     "enable_ui_remove": EMPTY,
     "probe_remove_ui": object_schema({"diagnostic_uuid": TIME_TOKEN,"snapshot_uuid": TIME_TOKEN,
         "record_key": {"type": "string", "pattern": REMOVE_UI_KEY_PATTERN}}, ("diagnostic_uuid","snapshot_uuid","record_key")),
@@ -517,7 +516,6 @@ OP_DESCRIPTIONS = {
     "native_region_styles_ui": "Select the actual RegionWidget, set four original Terrain combo values and dispatch TerrainApply once. Observe ui_region.last_action_uuid for Host confirmation; never replay the diagnostic UUID.",
     "native_region_preset_ui": "Select the native RegionWidget, set the original preset selector and dispatch PresetApply once. Observe ui_region.last_action_uuid for Host confirmation; never replay the diagnostic UUID after failure.",
     "native_region_property_ui": "Trigger one original region Rename, Buy/Lift Press/Release, or actual SetRegionLevel toolbar/range/Press/Drag/Release UI sequence. The hook captures one Host-ordered intent; read ui_region.property_operations for confirmed readback. Never replay the diagnostic UUID.",
-    "start_typed_actions": "Bind the current actual native world to the authoritative action controller. Start once on every required peer before submitting actions.",
     "enable_ui_remove": "Install the current build's normal Remove UI capture after the actual Controller is started. One installation attempt per owned process; retain failed receipts.",
     "probe_remove_ui": "Invoke the original typed InfoWindow Destroy command once with a genuine native record. Network input is queued for actual OriginalGo; observe its retained action UUID for command completion. Never replay the diagnostic UUID after failure.",
     "request_snapshot_remove": "Submit one typed snapshot building removal to Host authority and wait for all native application and retirement acknowledgements. A queued request is not completion; preserve its UUID and never replay Unknown.",
@@ -772,8 +770,8 @@ def dispatch(runtime: Runtime, name: str, arguments: dict) -> dict:
             object_ui_ops.validate(op, arguments)
         if op in placement_ui_ops.SCHEMAS:
             placement_ui_ops.validate(op, arguments)
-        if op in {"start_typed_actions", "enable_ui_remove", "enable_ui_build", "enable_ui_move", "enable_ui_region", "enable_ui_terrain", "enable_ui_path", "enable_ui_network"} and (not isinstance(arguments, dict) or arguments):
-            raise RuntimeErrorDetail("invalid_args", "typed action start requires empty arguments")
+        if op in {"enable_ui_remove", "enable_ui_build", "enable_ui_move", "enable_ui_region", "enable_ui_terrain", "enable_ui_path", "enable_ui_network"} and (not isinstance(arguments, dict) or arguments):
+            raise RuntimeErrorDetail("invalid_args", "UI capture enable requires empty arguments")
         if op == "native_network_pipe":
             expected = {"token", "id", "start_node", "end_node", "end", "graph_sha256"}
             if not isinstance(arguments, dict) or set(arguments) != expected:

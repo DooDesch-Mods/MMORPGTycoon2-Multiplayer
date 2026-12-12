@@ -11,6 +11,7 @@
 #include "developer_staff/action_native.h"
 #include "developer_staff/construction_native.h"
 #include "typed_action_runtime.h"
+#include "typed_action/tick_authority.h"
 #include "session_provider.h"
 #include "mt2mp/core/hash.h"
 #include "mt2mp/core/logger.h"
@@ -114,13 +115,6 @@ bool ui_command(void* view,void* record){
     }catch(const std::exception& e){rejected(*o,std::string("BugButton capture failed; original suppressed: ")+e.what());return true;}
     catch(...){rejected(*o,"BugButton capture failed with nonstandard exception; original suppressed");return true;}
 }
-struct ClientCalls {
-    const action::Context& context;const action::Binding& binding;uint64_t publication;const State& target;const staff::PoolState& pool;
-    bool preflight(std::string& e){return preflight_frame(context,binding,publication,target,e,&*pool.construction->work)&&staff::action_runtime::preflight_frame(context,binding,pool,e);}
-    bool bugs(bool& attempted,std::string& e){bool unknown=false;return adopt_frame(context,binding,publication,target,attempted,unknown,e);}
-    bool developers(bool& attempted,std::string& e){bool unknown=false;return staff::action_runtime::adopt_frame(context,binding,pool,attempted,unknown,e);}
-    bool finish(bool& attempted,std::string& e){bool unknown=false;return finish_frame(context,binding,publication,target,attempted,unknown,e);}
-};
 }
 bool enable(std::string& e){
     static Owner state;auto* o=&state;owner.store(o,std::memory_order_release);
@@ -150,7 +144,7 @@ bool retire_lobby(std::string& e){auto* o=owner.load(std::memory_order_acquire);
     if(world.active_mode_index!=2||world.title_transition_pending||world.saves_in_progress>0)return fail(e,"BugButton lobby retirement requires idle Title");
     o->pending.reset();o->operations.clear();o->cause.clear();o->fixture_receipts.clear();o->fixture_locked=false;return true;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* o=owner.load(std::memory_order_acquire);
     if(!o||!o->ready||GetCurrentThreadId()!=o->thread||request.action!=action::Action::SetBugFix||!action::valid_bug_fix(request.bug_fix)){
         fail(e,"BugButton action requires ready Mainthread owner and valid intent");return action::Outcome::RejectedNoEffect;}
@@ -160,14 +154,11 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid||r.action!=request.action_uuid){
         fail(e,"BugButton action requires exact pending Controller/action birth scope");return action::Outcome::RejectedNoEffect;}
     action::Context context;staff::Capture before;State bugs;staff::PoolState pool;uintptr_t pointer=0;
-    if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid||(context.role==action::Role::Client)!=(host!=nullptr)||
+    const bool ordered=action::tick_commands::authority::active();
+    if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid||(!ordered&&context.role==action::Role::Client)||
        !read_state(*o,context,binding,before,bugs,pool,e)||!intent_now(request.bug_fix,bugs,pointer,e)){
         if(e.empty())e="BugButton action actual session/role differs";return action::Outcome::RejectedNoEffect;}
     const Row old=*selected(bugs,request.bug_fix);
-    if(host&&(!action::valid_bug_fix_effect(request,*host)||host->before!=before.pin.ledger||host->bug_before!=old||host->developers_before!=pool)){
-        fail(e,"BugButton exact Client BEFORE/effect differs from Host");return action::Outcome::RejectedNoEffect;}
-    if(host&&(!r.frame_publication||r.ordered_job_birth)){
-        fail(e,"BugButton Client requires completed authority-before frame and no nested birth");return action::Outcome::RejectedNoEffect;}
     // The Controller retains replay history. Old native receipts can leave once
     // its matching retirement readback was confirmed.
     for(auto it=o->operations.begin();it!=o->operations.end();)if(it->second.evidence.retirement_confirmed)it=o->operations.erase(it);else ++it;
@@ -176,34 +167,26 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     operation.evidence.bug_before=old;operation.evidence.developers_before=pool;
     auto failed=[&](){operation.attempted|=operation.native.attempted;operation.cause=e;return operation.attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;};
     try{
-        if(!host){
-            struct HostCalls {
-                Owner& owner;const action::Context& context;const action::Binding& binding;const action::Request& request;
-                const staff::Capture& before;const State& bugs;const staff::PoolState& pool;uintptr_t pointer;
-                bool pin(std::string& e){staff::Capture fresh;State actual;staff::PoolState state;uintptr_t receiver=0;
-                    return read_state(owner,context,binding,fresh,actual,state,e)&&intent_now(request.bug_fix,actual,receiver,e)&&
-                        ((receiver==pointer&&staff::same_origin(fresh.pin.origin,before.pin.origin)&&fresh.pin.ledger==before.pin.ledger&&actual==bugs&&state==pool)||fail(e,"BugButton native BEFORE changed before original call"));}
-                void job(JobCall& call){work_unary(owner.image+(request.bug_fix.schedule?0x592a0:0x59320),pointer,&call);}
-                bool after_job(std::string& e){
-                    if(runtime().locked)return fail(e,runtime().cause);
-                    uintptr_t job=0;if(!field(pointer,0x48,job,e))return false;
-                    if(!request.bug_fix.schedule)return !job||fail(e,"BugButton original Cancel retained Bug Job link");
-                    const auto* local=runtime().jobs.pointer(job);
-                    const Birth expected{BirthKind::Action,request.action_uuid,0,1};
-                    return (job&&local&&local->row.birth==expected&&local->row.bug==request.bug_fix.bug)||fail(e,"BugButton original Schedule birth/backlink differs");
-                }
-                void manual(JobCall& call){work_property(owner.image,owner.image+0x13c2820,0xd30f30,pointer,"manualJob true",&call);}
-                bool after_manual(std::string& e){uint8_t manual=0;if(!field(pointer,0x45,manual,e))return false;return manual==1||fail(e,"BugButton original manualJob readback differs");}
-            } calls{*o,context,binding,request,before,bugs,pool,pointer};
-            if(!execute_host(calls,operation.native,e))return failed();
-            operation.attempted=operation.native.attempted;
-        }else{
-            State target=bugs;for(auto& row:target.rows)if(bug_identity(row)==request.bug_fix.bug)row=*host->bug_after;
-            struct BirthScope {Runtime& runtime;~BirthScope(){runtime.ordered_job_birth.reset();}} scope{r};
-            if(request.bug_fix.schedule)r.ordered_job_birth=Birth{BirthKind::Action,request.action_uuid,0,1};
-            ClientCalls calls{context,binding,r.frame_publication,target,*host->developers_after};
-            if(!apply_client(calls,operation.attempted,e))return failed();
-        }
+        struct HostCalls {
+            Owner& owner;const action::Context& context;const action::Binding& binding;const action::Request& request;
+            const staff::Capture& before;const State& bugs;const staff::PoolState& pool;uintptr_t pointer;
+            bool pin(std::string& e){staff::Capture fresh;State actual;staff::PoolState state;uintptr_t receiver=0;
+                return read_state(owner,context,binding,fresh,actual,state,e)&&intent_now(request.bug_fix,actual,receiver,e)&&
+                    ((receiver==pointer&&staff::same_origin(fresh.pin.origin,before.pin.origin)&&fresh.pin.ledger==before.pin.ledger&&actual==bugs&&state==pool)||fail(e,"BugButton native BEFORE changed before original call"));}
+            void job(JobCall& call){work_unary(owner.image+(request.bug_fix.schedule?0x592a0:0x59320),pointer,&call);}
+            bool after_job(std::string& e){
+                if(runtime().locked)return fail(e,runtime().cause);
+                uintptr_t job=0;if(!field(pointer,0x48,job,e))return false;
+                if(!request.bug_fix.schedule)return !job||fail(e,"BugButton original Cancel retained Bug Job link");
+                const auto* local=runtime().jobs.pointer(job);
+                const Birth expected{BirthKind::Action,request.action_uuid,0,1};
+                return (job&&local&&local->row.birth==expected&&local->row.bug==request.bug_fix.bug)||fail(e,"BugButton original Schedule birth/backlink differs");
+            }
+            void manual(JobCall& call){work_property(owner.image,owner.image+0x13c2820,0xd30f30,pointer,"manualJob true",&call);}
+            bool after_manual(std::string& e){uint8_t manual=0;if(!field(pointer,0x45,manual,e))return false;return manual==1||fail(e,"BugButton original manualJob readback differs");}
+        } calls{*o,context,binding,request,before,bugs,pool,pointer};
+        if(!execute_host(calls,operation.native,e))return failed();
+        operation.attempted=operation.native.attempted;
         staff::Capture after;State actual;staff::PoolState result;
         if(!read_state(*o,context,binding,after,actual,result,e)||!staff::same_origin(before.pin.origin,after.pin.origin)||
            before.local!=after.local||before.state!=after.state||before.pin.time_scale!=after.pin.time_scale||before.pin.pause_scale!=after.pin.pause_scale){
@@ -212,8 +195,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         State expected=bugs;for(auto& row:expected.rows)if(bug_identity(row)==request.bug_fix.bug)row.value.manual=true;
         if(actual!=expected){e="BugButton action changed unrelated Bug values/identities";return failed();}
         operation.evidence.after=after.pin.ledger;operation.evidence.bug_after=*next;operation.evidence.developers_after=result;
-        if(!action::valid_bug_fix_effect(request,operation.evidence)||
-           (host&&(operation.evidence.after!=host->after||operation.evidence.bug_after!=host->bug_after||operation.evidence.developers_after!=host->developers_after))){
+        if(!action::valid_bug_fix_effect(request,operation.evidence)){
             e="BugButton complete native selected effect differs from original/Host contract";return failed();}
         operation.confirmed=true;e.clear();return action::Outcome::Confirmed;
     }catch(const std::exception& cause){if(e.empty())e=std::string("BugButton action exception: ")+cause.what();}

@@ -69,8 +69,8 @@ def main(argv=None):
         for peer in ('host', 'client-1'):
             prior = runner.inspect(peer + '-read-current-installation', peer) if args.reuse_installed else {}
             if not prior.get('typed_actions', {}).get('started'):
-                runner.single(peer + '-start-controller', peer, 'game_start_typed_actions')
-            elif prior['typed_actions'].get('pending') or prior['typed_actions'].get('locked') or prior['typed_actions'].get('failed') != 0:
+                raise AcceptanceError('ordered session has not started the Controller: ' + peer)
+            if prior['typed_actions'].get('pending') or prior['typed_actions'].get('locked') or prior['typed_actions'].get('failed') != 0:
                 raise AcceptanceError('reused Controller is not idle: ' + peer)
             if not prior.get('ui_build', {}).get('enabled'):
                 runner.single(peer + '-enable-build', peer, 'game_enable_ui_build')

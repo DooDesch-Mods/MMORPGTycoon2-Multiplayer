@@ -7,7 +7,7 @@ void tick();
 bool pending_ui();
 bool capture_variant(void* receiver,void* record,bool& handled,std::string&);
 nlohmann::json status();
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,const action_session::Evidence*,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
 bool retired_keys(const action_session::Binding&,const action_session::Request&,std::vector<std::string>&,std::string&);

@@ -21,19 +21,7 @@ bool intervention_sample(Runtime& r,const a::Context& context,const a::Binding& 
     for(const auto& zone:out.census.zones){npc_probe::character_actor_records::Result record;
         if(!intervention_records::zone(context,binding,zone.object,zone.uid,zone.key,external,record,error))return false;
         zones.push_back({{"key",zone.key},{"record",intervention::encode(record.portable)}});}
-    nlohmann::json economy,direct_monsters,marketing;
-    if(!typed_action_runtime::read_intervention_live(context,binding,economy,direct_monsters,marketing,error))return false;
-    // Native tags are local manager counters. Existing live Monster identity and
-    // all actual combat/lifecycle/animation values remain in this witness.
-    for(auto& row:direct_monsters.at("rows"))row.erase("tag");
-    gm_ticket::Publication gm;if(!gm_capture(r,context,binding,out.local,gm,error))return false;tutorial_replication::State tutorial;
-    if(!tutorial_replication::capture(context,binding,tutorial,error)||!intervention_digest({{"records",actors},{"direct_live",direct_monsters}},out.proof.actors_sha,error)||
-       !intervention_digest(zones,out.proof.zones_sha,error)||!intervention_digest(economy,out.proof.economy_sha,error)||!intervention_digest(gm_ticket::encode(gm),out.proof.gm_sha,error)||
-       !intervention_digest(marketing,out.proof.marketing_sha,error)||!intervention_digest(tutorial_replication::encode(tutorial),out.proof.tutorial_sha,error))return false;
-    management_simulation::LiveState final;Local current;if(!primary_read(r,context,binding,current,final,error))return false;
-    if(current.pin!=out.local.pin||current.software!=out.local.software||current.release!=out.local.release)return fail(error,"Intervention complete original capture changed native roots/Clock/full Ledger");
-    intervention::Census after;if(!intervention::census(context,binding,after,error))return false;
-    if(after.actors!=out.census.actors||after.zones!=out.census.zones)return fail(error,"Intervention complete original capture changed actual Actor/Zone identities");
-    out.money=live::ledger(current.pin.values);return intervention::valid(out.proof)||fail(error,"Intervention complete original native record/cascade proof invalid");
+    // Economy, Monster and Marketing values came from the removed state-copy providers.
+    error="Intervention current values require bound native providers and actual Frame lineage";return false;
 }
 }

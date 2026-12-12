@@ -21,9 +21,8 @@ bool ordered_scope(const a::Binding& binding,const a::Request& request,std::stri
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Dungeon config actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,error);
 }
-bool execution_admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error){
+bool execution_admission(const a::Binding& binding,const a::Request& request,std::string& error){
     if(a::tick_commands::authority::active()){
-        if(authority)return fail(error,"Ordered Dungeon config execution forbids Host result state and RNG adoption");
         return ordered_scope(binding,request,error);
     }
     return !typed_action_runtime::controller_status().value("ordered",false)||fail(error,"Ordered Dungeon config execution requires current consumed command scope");
@@ -135,16 +134,15 @@ void tick(){tick_ui();if(fault||!pending)return;const auto saved=*pending;pendin
     const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_config(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
     if(!saved.token.empty()){auto& job=ui_jobs.at(saved.token);job["submitted"]=true;job["action_uuid"]=id;}
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::ConfigureDungeonInstances){error="Dungeon config edit runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Dungeon config edit already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Dungeon config edit requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
-    if(!execution_admission(binding,request,authority,error))return a::Outcome::RejectedNoEffect;
+    if(!execution_admission(binding,request,error))return a::Outcome::RejectedNoEffect;
     Memory memory;Sample before;const auto& intent=request.dungeon_config;
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error))return a::Outcome::RejectedNoEffect;
     if(before.value.desired!=intent.before){error="Dungeon config actual prior desired count differs";return a::Outcome::RejectedNoEffect;}
     if(!a::dungeon_config_wire_fits(request,before.value,before.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.global_random=authority->dungeon_config_before.global_random;if(portable!=authority->dungeon_config_before||before.money!=authority->before){error="Dungeon config Client actual prior owner/census/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.ordered=a::tick_commands::authority::active();
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;error=op.cause=why.empty()?"Dungeon config edit failed without cause":why;return a::Outcome::Unknown;};
     uintptr_t outer=0,owner=0;int32_t desired=0,cost=0;if(!window(memory,outer,owner,desired,cost,error))return unknown(error);
@@ -155,14 +153,14 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     uintptr_t prepared_spinner=0;if(!input_guard(memory,outer,prepared_spinner,error)||prepared_spinner!=spinner)return unknown(error.empty()?"Dungeon config actual Spinner changed during original preparation":error);
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;if(!op.ordered)portable.global_random=before.value.global_random;
     if(!same_local(before,prepared)||portable!=before.value||prepared.money!=before.money)return unknown("Dungeon config local UI preparation changed gameplay");
-    const auto desired_rng=authority?authority->dungeon_config_before.global_random:before.value.global_random;if(!op.ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon config Host RNG adoption SEH="+std::to_string(seed));}
+    const auto desired_rng=before.value.global_random;if(!op.ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon config Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired_rng)return unknown(error.empty()?"Dungeon config Host RNG readback differs":error);
     op.evidence.before=op.before.money;op.evidence.dungeon_config_before=op.before.value;
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Accept";
     a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Dungeon config original transaction lacks exact once/cleanup receipt":error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||(!a::dungeon_config_transition(intent,op.before.value,op.after.value)||!a::dungeon_config_effect(request,op.evidence.before,op.after.money,op.before.value)))return unknown(error.empty()?"Dungeon config original effect/owner/census/ledger/Undo differs":error);
-    op.evidence.after=op.after.money;op.evidence.dungeon_config_after=op.after.value;if(authority){auto host_expected=*authority;host_expected.retirement_confirmed=false;if(op.evidence!=host_expected)return unknown("Dungeon config Client original result differs from Host");}
+    op.evidence.after=op.after.money;op.evidence.dungeon_config_after=op.after.value;
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;replay_receiver=0;error=std::string("Dungeon config perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){replaying=false;replay_receiver=0;error="Dungeon config perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);

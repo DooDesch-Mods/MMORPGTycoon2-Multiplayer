@@ -111,7 +111,7 @@ bool cleanup(Runtime& runtime,Operation& value,std::string& error){
         step("shape",[&](auto& cause){return fault(scenery_stroke_calls::shape_destroy(runtime.image,shape->value),"PolyShape destruction",cause);});}
     return okay;
 }
-bool after_original(Runtime& runtime,Operation& value,const action::Evidence* authority,uintptr_t inverse_pointer,
+bool after_original(Runtime& runtime,Operation& value,uintptr_t inverse_pointer,
                     const std::map<int32_t,std::map<uint64_t,std::string>>& restored,std::string& error,const inverse::Graph* consumed=nullptr){
     if(!identity::preview_edit(value.edit,restored,value.preview,error)||!snapshot(runtime,value.binding,value.after,error,&value.preview))return false;
     if(!host::same_world(value.before.world.origin,value.after.world.origin)||value.before.world.root!=value.after.world.root||
@@ -130,8 +130,7 @@ bool after_original(Runtime& runtime,Operation& value,const action::Evidence* au
     if(!digest(value.canonical_graph,effect.inverse_sha,error))return false;
     value.evidence.before=value.before.money;value.evidence.after=value.after.money;
     value.evidence.undo_confirmed=true;value.evidence.district_stroke=effect;
-    if(!action::valid_district_stroke_effect(value.request,value.evidence)||
-       (authority&&(authority->district_stroke!=value.evidence.district_stroke||authority->after!=value.evidence.after)))
+    if(!action::valid_district_stroke_effect(value.request,value.evidence))
         return q::fail(error,"District original complete effect/inverse differs from request/Host");
     std::map<uint64_t,std::string> retired;
     for(const auto& [uid,key]:value.before.keys)if(!value.after.keys.contains(uid))retired.emplace(uid,key);
@@ -154,10 +153,10 @@ json operation_status(){json out=json::object();
     append(operations);append(history_operations);return out;
 }
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
-    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
+    auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;const bool ordered=action::tick_commands::authority::active();
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.action!=action::Action::DistrictStroke||
-       request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||!state::intent(request.district_stroke)||
+       request.snapshot_uuid!=net::current_snapshot_id()||(!ordered&&!Config::instance().is_host)||!state::intent(request.district_stroke)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!code(*runtime,error)){
         if(error.empty())error="District stroke exact Controller/input/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District original stroke already attempted; no replay";return action::Outcome::Unknown;}
@@ -166,8 +165,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     uintptr_t region_pointer=0;
     if(!resolve_region(*runtime,before,request.district_stroke.region,region_pointer,error))return action::Outcome::RejectedNoEffect;
     before.regions.emplace(region_pointer,request.district_stroke.region);
-    if(authority&&(!action::valid_district_stroke_effect(request,*authority)||authority->district_stroke->before!=before.wire||authority->before!=before.money)){
-        error="District Client complete current state/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::district_stroke_wire_fits(request,before.money,before.wire,error))return action::Outcome::RejectedNoEffect;
     auto& value=operations.try_emplace(request.action_uuid).first->second;
     value.binding=binding;value.request=request;value.before=std::move(before);value.region=request.district_stroke.region;
@@ -183,7 +180,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!witness::read_undo(runtime->memory.process,runtime->image,undo,error))return failed();
     if(undo==value.before.undo){
         if(!identity::preview_edit(value.edit,{},value.preview,error)||!snapshot(*runtime,binding,value.after,error,&value.preview)||
-           !same(value.before,value.after)||authority||!value.selection.restore(*runtime,value.before.world.selection,{},error)||
+           !same(value.before,value.after)||!value.selection.restore(*runtime,value.before.world.selection,{},error)||
            !identity::cancel_edit(value.edit,error)){
             if(error.empty())error="District original omitted its graph but changed state or differs from confirmed Host";return failed();}
         value.cause=error="District original stroke produced no World or history effect";return action::Outcome::RejectedNoEffect;
@@ -191,7 +188,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(undo.undo.empty()||
        !witness::read_graph(runtime->memory.process,runtime->image,undo.undo.back(),graph,error)||
        !witness::validate_undo_commit(value.before.undo,undo,graph,error)||
-       !after_original(*runtime,value,authority,undo.undo.back(),{},error))return failed();
+       !after_original(*runtime,value,undo.undo.back(),{},error))return failed();
     return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error){
