@@ -1,7 +1,7 @@
-"""The next object ID may only be report-only while there is no preview-ID redirect.
+"""A preview-ID redirect switches the object_ids digest component to the shared count.
 
 A redirect has to touch the native allocator or its counter. Source that does so must also
-call the marker, which makes the object_ids digest component end the session.
+call the marker, so object_ids counts only the IDs that ordered ticks took.
 """
 import re
 import unittest
@@ -47,7 +47,7 @@ class PreviewIdRedirectTest(unittest.TestCase):
         self.assertRegex(text, ALLOCATOR)
         self.assertIn(MARKER, text)
         self.assertGreater(text.index(MARKER), text.rindex("MH_EnableHook("),
-                           "the digest may only become fatal once the hooks are enabled")
+                           "the digest may only switch to the shared count once the hooks are enabled")
 
     def test_every_ordered_session_installs_the_redirect(self):
         text = sources()[RUNTIME]
