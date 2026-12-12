@@ -158,7 +158,7 @@ void unanswered_hello(){
     require(world.at(1).state()==State::Handshaking,"handshake still open after 19 s");
     world.advance(2000);
     require(world.at(1).state()==State::Ended&&world.at(1).failure().cause==Cause::HandshakeTimeout,"handshake ends after 20 s");
-    require(world.at(1).failure().detail.find("acknowledged mask=1 required=3")!=std::string::npos&&world.logs[1].has(LogLevel::Error,"Ended"),"timeout names the missing acknowledgements");
+    require(world.at(1).failure().detail.find("ACK mask=1 required=3")!=std::string::npos&&world.logs[1].has(LogLevel::Error,"Ended"),"timeout names the missing acknowledgements");
     require(world.at(1).service(world.now)==State::Ended,"an ended session stays ended");
     std::string error;const auto a=text("x");
     require(!world.at(1).send(4,a.data(),1,0,error),"an ended session sends nothing");

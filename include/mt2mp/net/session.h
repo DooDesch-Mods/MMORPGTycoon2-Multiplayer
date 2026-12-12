@@ -52,6 +52,8 @@ struct Identity {
     // hello, and a lost one returns only as a restarted process. Steam fixes its members from the lobby and
     // leaves this 0; the relay admits whoever connects.
     uint8_t optional=0;
+    // How long the handshake may stay open; the relay, whose Clients may start before the Host, allows more.
+    std::chrono::seconds handshake_limit=handshake_timeout;
     uint64_t instance=0; // random per process; a peer that restarts shows a new one
     session_binding::Build build;
 };

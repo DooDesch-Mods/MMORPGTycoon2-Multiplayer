@@ -323,8 +323,8 @@ State Session::service(Clock::time_point now){
             lose(slot,"frame sequence gap open for "+std::to_string(std::chrono::duration_cast<std::chrono::seconds>(link::ReceiveStream::gap_timeout).count())+" s");
             if(state_==State::Ended)return state_;
         }
-    if(state_==State::Handshaking&&now-handshake_started_>handshake_timeout){
-        end(Cause::HandshakeTimeout,"acknowledged mask="+std::to_string(unsigned(acked_))+" required="+std::to_string(unsigned(id_.members&~id_.optional&~departed_)));
+    if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit){
+        end(Cause::HandshakeTimeout,"ACK mask="+std::to_string(unsigned(acked_))+" required="+std::to_string(unsigned(id_.members&~id_.optional&~departed_)));
         return state_;
     }
     repeat_hello(now);
