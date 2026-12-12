@@ -194,15 +194,6 @@ bool complete_dungeon_local_ui(const action::Request&,uintptr_t object,uint64_t 
     return fixture::step("local-ui",error);
 }
 }
-struct Party {
-    bool begin_dungeon_building(const action::Request&,std::string& error){return fixture::step("begin",error);}
-    bool cancel_dungeon_building(const action::Request&,std::string& error){return fixture::step("cancel",error);}
-    bool finish_dungeon_building(const action::Request&,const mt2mp::game::scene_clone::Mapping* authority,
-         mt2mp::game::scene_clone::Mapping& out,bool& attempted,std::string& error,uintptr_t held){
-        fixture::need(held==0&&((authority!=nullptr)==fixture::client),"Engine lost exact Party authority");
-        attempted=true;if(!fixture::step("mapping",error))return false;out=fixture::effect.mapping;return true;
-    }
-};
 struct OrderedScenes {
     bool bind(const action::Context&,const action::Binding&,std::string& error){return fixture::step("ordered-bind",error);}
     bool prepare(const action::Context&,const action::Binding&,std::string& error){return fixture::step("begin",error);}
@@ -229,13 +220,13 @@ struct NativeEngine {
     std::map<std::string,Building> buildings_;
     std::map<std::string,Removed> operations_;
     std::map<std::string,History> history_;
-    world_state::Table world_;Party party;Party* live_state_=&party;OrderedScenes ordered_dungeon_scenes_;
+    world_state::Table world_;OrderedScenes ordered_dungeon_scenes_;
     const action::Request* active_dungeon_building_=nullptr;
     bool current(const action::Binding&,const std::string&,std::string& error){return fixture::step("current",error);}
     bool read_ledger(action::Ledger& value,std::string& error){
         if(!fixture::step(fixture::phase?"ledger-after":"ledger-before",error))return false;value=fixture::ledger;return true;
     }
-    action::Outcome perform_place(const action::Binding&,const action::Request& request,const action::Evidence*,std::string& error){
+    action::Outcome perform_place(const action::Binding&,const action::Request& request,std::string& error){
         fixture::need(active_dungeon_building_&&*active_dungeon_building_==request,"Original ran outside exact prepared scope");
         if(fixture::fail_at=="reject-original"){error="original rejected before effect";return action::Outcome::RejectedNoEffect;}
         ++fixture::originals;fixture::calls.push_back("original");fixture::phase=1;
@@ -244,9 +235,9 @@ struct NativeEngine {
         if(fixture::fail_at=="original"){error="original partial effect";return action::Outcome::Unknown;}
         return action::Outcome::Confirmed;
     }
-    action::Outcome perform_move(const action::Binding&,const action::Request& request,const action::Evidence* authority,std::string& error){
-        fixture::need(fixture::contained&&fixture::ordered&&!authority&&active_dungeon_building_&&*active_dungeon_building_==request,
-            "Portal Move lost exact consumed scope or adopted Host state");
+    action::Outcome perform_move(const action::Binding&,const action::Request& request,std::string& error){
+        fixture::need(fixture::contained&&fixture::ordered&&active_dungeon_building_&&*active_dungeon_building_==request,
+            "Portal Move lost exact consumed scope");
         if(fixture::fail_at=="reject-original"){error="original rejected before effect";return action::Outcome::RejectedNoEffect;}
         ++fixture::originals;fixture::calls.push_back("original");fixture::phase=1;
         buildings_[request.action_uuid]={fixture::dto::object(false),request.building};
@@ -273,17 +264,14 @@ struct NativeEngine {
         if(fixture::fail_at=="original"){error="original partial contained effect";return action::Outcome::Unknown;}
         return action::Outcome::Confirmed;
     }
-    action::Outcome perform_remove(const action::Binding&,const action::Request& request,action::ui_capture::ReplayPurpose purpose,
-        const action::Evidence* authority,std::string& error){
+    action::Outcome perform_remove(const action::Binding&,const action::Request& request,std::string& error){
         if(!fixture::contained)throw std::runtime_error("unexpected Remove");
-        fixture::need(purpose==(fixture::ordered?action::ui_capture::ReplayPurpose::OrderedExecution:
-            fixture::client?action::ui_capture::ReplayPurpose::ConfirmedHostApplication:action::ui_capture::ReplayPurpose::HostExecution)&&
-            ((authority!=nullptr)==(fixture::client&&!fixture::ordered)),"Contained Remove lost actual consumed/Host/Client original purpose");
+        fixture::need(fixture::ordered,"Contained Remove ran outside its consumed ordered command");
         return contained_original(request,false,error);
     }
-    action::Outcome perform_building_history(const action::Binding&,const action::Request& request,const action::Evidence* authority,std::string& error){
+    action::Outcome perform_building_history(const action::Binding&,const action::Request& request,std::string& error){
         if(!fixture::contained)throw std::runtime_error("unexpected history");
-        fixture::need(((authority!=nullptr)==fixture::client)&&request.target_action_uuid==fixture::dto::action_id,
+        fixture::need(request.target_action_uuid==fixture::dto::action_id,
             "Contained history lost original Remove action source");
         return contained_original(request,request.action==action::Action::UndoBuilding,error);
     }
@@ -306,10 +294,6 @@ std::unique_ptr<NativeEngine> setup(bool peer){
     const world_state::Origin origin{dto::snapshot_id,std::string(64,'a'),1,2};
     need(engine->world_.bind_snapshot(origin,{{std::string("action:")+dto::source_id,origin.sha256+":world:building:1",dto::object(true)}},0,error),error);
     return engine;
-}
-std::unique_ptr<action::Evidence> authority(){
-    auto value=std::make_unique<action::Evidence>();value->before=dto::money();value->after=value->before;
-    value->after.cash-=50;value->after.record_cash-=50;value->dungeon_building_effect=effect;return value;
 }
 void contained_request(action::Action kind){
     request=dto::request(kind,false);request.canonical_record_key=contained_key;
@@ -341,94 +325,9 @@ std::unique_ptr<NativeEngine> setup_contained(bool peer){
         {contained_key,origin.sha256+":world:building:inline:region{1}/buildingManager/building[0]/template/buildingManager/building[0]",dto::object(false)}},0,error),error);
     return engine;
 }
-std::unique_ptr<action::Evidence> contained_authority(){
-    auto out=std::make_unique<action::Evidence>();out->before=out->after=ledger;
-    const int32_t delta=request.action==action::Action::UndoBuilding?-25:25;
-    out->after.cash+=delta;out->after.record_cash+=delta;out->after.record_income+=delta;
-    ++out->after.line_counts[6];out->after.line_income[6]+=delta;out->dungeon_building_effect=effect;return out;
-}
 void consume(NativeEngine& engine,const std::string& source){expected_consumed=engine.dungeon_buildings_.at(source)->inverse_sample.local.get();}
-void contained_cases(){
-    for(bool peer:{false,true}){
-        auto engine=setup_contained(peer);std::string error;
-        const auto initial_ledger=ledger;
-        for(auto kind:{action::Action::RemoveSnapshotBuilding,action::Action::UndoBuilding,action::Action::RedoBuilding}){
-            if(kind!=action::Action::RemoveSnapshotBuilding){contained_request(kind);
-                consume(*engine,kind==action::Action::UndoBuilding?dto::action_id:"55555555-5555-4555-8555-555555555555");}
-            const auto original_count=originals,seed_count=history_seed_calls,publication_count=child_publications;
-            auto host=contained_authority();error.clear();
-            need(engine->perform_dungeon_building({1,2},request,peer?host.get():nullptr,error)==action::Outcome::Confirmed,error);
-            need(originals==original_count+1&&child_publications==publication_count+1&&!engine->active_dungeon_building_,
-                "contained original or child publication did not occur exactly once");
-            const bool restoring=kind==action::Action::UndoBuilding;
-            need(engine->world_.revision()==requested_revision&&engine->world_.rows().size()==2&&
-                 engine->world_.rows().at(contained_key).state.alive==restoring&&
-                 engine->world_.rows().at(std::string("action:")+dto::source_id).state==dto::object(true),
-                 "complete World census lost target tombstone/restoration or unrelated exterior");
-            need(ledger==host->after,"full signed category6 and all other Ledger values differ");
-            need(history_seed_calls==seed_count+(kind==action::Action::RemoveSnapshotBuilding?0:1),
-                "history did not consume exactly one retained child/Quest seed");
-            const auto at=[&](const char* name){return std::find(calls.begin(),calls.end(),name)-calls.begin();};
-            need(at("prepare-children")<at("capture-before")&&at("capture-before")<at("begin")&&
-                 at("begin")<at("original")&&at("original")<at("mapping")&&at("mapping")<at("publish-children")&&
-                 at("publish-children")<at("capture-after"),"contained complete original/alias/Quest ordering differs");
-            if(kind!=action::Action::RemoveSnapshotBuilding)need(at("inverse")<at("history-seed")&&at("history-seed")<at("prepare-children"),
-                "consumed graph was not proved before preparing its current Quest seed");
-            if(restoring)need(target_pointer==0x3000&&engine->dungeon_buildings_.at(request.action_uuid)->after.local->owners.back().object==0x3000,
-                "restoration reused old receiver instead of original new receiver/same saved UID");
-            auto observed=std::make_unique<action::Evidence>();error.clear();
-            need(engine->observe_dungeon_building({1,2},request,*observed,error)&&observed->dungeon_building_effect==effect&&
-                 observed->before==host->before&&observed->after==host->after,error);
-            const auto retired_before=retirements;
-            need(engine->retire_dungeon_building({1,2},request,error)&&retirements==retired_before+(kind==action::Action::RemoveSnapshotBuilding?0:1),
-                 "normal Remove base retirement replayed or history retirement missing");
-            need(engine->observe_dungeon_building({1,2},request,*observed,error)&&observed->retirement_confirmed,error);
-            const auto retired_once=retirements;
-            need(!engine->retire_dungeon_building({1,2},request,error)&&retirements==retired_once,"contained original retirement replayed");
-            need(engine->perform_dungeon_building({1,2},request,peer?host.get():nullptr,error)==action::Outcome::Unknown&&originals==original_count+1,
-                 "confirmed contained original replayed");
-            if(kind==action::Action::UndoBuilding)need(engine->dungeon_buildings_.at(dto::action_id)->inverse_graph==0,"Undo retained consumed stale original graph");
-            if(kind==action::Action::RedoBuilding)need(engine->dungeon_buildings_.at("55555555-5555-4555-8555-555555555555")->inverse_graph==0,
-                "Redo retained consumed stale Undo graph");
-        }
-        need(originals==3&&retirements==3&&ledger.cash==initial_ledger.cash+25&&ledger.line_counts[6]==3&&ledger.line_income[6]==25,
-            "Remove/Undo/Redo did not retain exact original count and signed full accounting");
-    }
-    for(const std::string failure:{"history-seed","prepare-children","publish-children"}){
-        auto engine=setup_contained(false);std::string error;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Confirmed,error);
-        need(engine->retire_dungeon_building({1,2},request,error),error);
-        contained_request(action::Action::UndoBuilding);consume(*engine,dto::action_id);fail_at=failure;error.clear();
-        const bool partial=failure=="publish-children";
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==(partial?action::Outcome::Unknown:action::Outcome::RejectedNoEffect)&&
-             originals==(partial?2u:1u)&&engine->world_.revision()==1&&error=="original fixture failure: "+failure,
-             "history child failure lost exact cause or published wrong outcome");
-        if(partial){fail_at.clear();need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==2,
-            "partially restored contained original retried");}
-    }
-    {
-        auto engine=setup_contained(true);auto host=contained_authority();++host->before.line_counts[19];std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::RejectedNoEffect&&originals==0,
-            "contained Client ignored untouched complete BEFORE Ledger field");
-    }
-    {
-        auto engine=setup_contained(true);auto host=contained_authority();++host->after.line_income[19];std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::Unknown&&originals==1&&engine->world_.revision()==0,
-            "contained Client published mismatching complete AFTER Ledger");
-    }
-    {
-        auto engine=setup_contained(false);bad_census=true;std::string error;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1&&engine->world_.revision()==0,
-            "contained action published changed unrelated World object");
-    }
-    {
-        auto engine=setup_contained(true);auto host=contained_authority();host->dungeon_building_effect->after.references=std::string(64,'0');std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::Unknown&&originals==1&&engine->world_.revision()==0,
-            "contained Client published different complete active Quest references");
-    }
-}
 std::unique_ptr<NativeEngine> setup_edit(bool peer,bool move){
-    auto engine=setup_contained(peer);ordered=true;engine->live_state_=nullptr;
+    auto engine=setup_contained(peer);ordered=true;
     if(move){request=dto::request(action::Action::MoveBuilding,false);request.canonical_record_key=contained_key;
         request.building.x+=3;request.building.z+=2;effect=dto::effect(request);}
     return engine;
@@ -436,7 +335,7 @@ std::unique_ptr<NativeEngine> setup_edit(bool peer,bool move){
 void ordered_edit_cases(){
     for(bool move:{false,true})for(bool peer:{false,true}){
         auto engine=setup_edit(peer,move);std::string error;const auto before=ledger;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Confirmed,error);
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Confirmed,error);
         const auto& saved=*engine->dungeon_buildings_.at(request.action_uuid);
         need(originals==1&&saved.ordered&&saved.confirmed&&engine->world_.revision()==1&&
              std::count(calls.begin(),calls.end(),"seed")==0&&child_publications==1,
@@ -449,29 +348,29 @@ void ordered_edit_cases(){
         need(engine->observe_dungeon_building({1,2},request,*evidence,error)&&evidence->dungeon_building_effect==effect,error);
         need(engine->retire_dungeon_building({1,2},request,error)&&retirements==1,error);
         need(!engine->retire_dungeon_building({1,2},request,error)&&retirements==1,"Portal edit retired twice");
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1,"Portal edit replayed");
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Unknown&&originals==1,"Portal edit replayed");
     }
-    for(bool move:{false,true})for(int mode=0;mode<6;++mode){
-        auto engine=setup_edit(true,move);std::string error;auto host=contained_authority();
+    for(bool move:{false,true})for(int mode=0;mode<5;++mode){
+        auto engine=setup_edit(true,move);std::string error;
         if(mode==0)wrong_portal=true;if(mode==1)live_instances=true;if(mode==2)scope_valid=false;
         if(mode==3)request.dungeon_scene=std::string("action:")+dto::source_id+"/instance/0";
         if(mode==4)request.canonical_record_key="action:77777777-7777-4777-8777-777777777777";
-        need(engine->perform_dungeon_building({1,2},request,mode==5?host.get():nullptr,error)==action::Outcome::RejectedNoEffect&&originals==0,
-             "Foreign Portal type/scene/owner/instance/scope/Host state reached original");
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::RejectedNoEffect&&originals==0,
+             "Foreign Portal type/scene/owner/instance/scope reached original");
     }
     for(bool move:{false,true})for(const std::string failure:{"ordered-bind","original","mapping","publish-children","capture-after","inverse","ledger-after"}){
         auto engine=setup_edit(true,move);fail_at=failure;std::string error;const bool before=failure=="ordered-bind";
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==(before?action::Outcome::RejectedNoEffect:action::Outcome::Unknown)&&
+        need(engine->perform_dungeon_building({1,2},request,error)==(before?action::Outcome::RejectedNoEffect:action::Outcome::Unknown)&&
             originals==(before?0u:1u)&&engine->world_.revision()==0&&!error.empty(),"Failed Portal edit published or lost cause");
-        if(!before){fail_at.clear();need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1,"Unknown Portal edit replayed");}
+        if(!before){fail_at.clear();need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Unknown&&originals==1,"Unknown Portal edit replayed");}
     }
     ordered=false;
 }
 void ordered_cases(){
     for(bool portal:{false,true})for(bool peer:{false,true}){
-        auto engine=setup(peer);ordered=true;engine->live_state_=nullptr;std::string error;
+        auto engine=setup(peer);ordered=true;std::string error;
         if(portal){request=dto::request(action::Action::PlaceBuilding,false);effect=dto::effect(request);}
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Confirmed,error);
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Confirmed,error);
         need(originals==1&&engine->world_.revision()==1&&engine->world_.rows().size()==2&&
              std::count(calls.begin(),calls.end(),"seed")==0&&engine->dungeon_buildings_.at(request.action_uuid)->ordered,
              "Ordered placement lost full World publication, original-once receipt or adopted RNG");
@@ -489,11 +388,11 @@ void ordered_cases(){
         auto observed=std::make_unique<action::Evidence>();
         need(engine->observe_dungeon_building({1,2},request,*observed,error)&&observed->dungeon_building_effect==effect,error);
         need(engine->retire_dungeon_building({1,2},request,error)&&retirements==1,error);
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1,"Ordered original creation replayed");
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Unknown&&originals==1,"Ordered original creation replayed");
         scope_valid=false;need(!engine->observe_dungeon_building({1,2},request,*observed,error),"Ordered creation observation escaped consumed scope");
     }
-    for(int mode=0;mode<9;++mode){
-        auto engine=setup(mode==1);ordered=true;engine->live_state_=nullptr;auto host=authority();std::string error;
+    for(int mode:{0,1,2,3,5,6,7,8}){
+        auto engine=setup(mode==1);ordered=true;std::string error;
         if(mode==0)scope_valid=false;if(mode==1)Config::instance().is_host=true;
         if(mode==2)request.dungeon_scene="foreign/template";if(mode==3)request.building.type="DungeonPortal";
         if(mode>=5){request=dto::request(action::Action::PlaceBuilding,false);
@@ -501,76 +400,31 @@ void ordered_cases(){
             if(mode==6)request.building.type="StartingPoint";
             if(mode==7)request.action=action::Action::MoveBuilding;
             if(mode==8)request.dungeon_scene="foreign/template";}
-        need(engine->perform_dungeon_building({1,2},request,mode==4?host.get():nullptr,error)==action::Outcome::RejectedNoEffect&&originals==0,
-             "Foreign ordered creation Context/family/Host evidence executed");
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::RejectedNoEffect&&originals==0,
+             "Foreign ordered creation Context/family executed");
     }
     for(bool portal:{false,true})for(const std::string failure:{"ordered-bind","begin","original","mapping","inverse-operations","publish-children","capture-after","inverse","ledger-after"}){
-        auto engine=setup(true);ordered=true;engine->live_state_=nullptr;fail_at=failure;std::string error;
+        auto engine=setup(true);ordered=true;fail_at=failure;std::string error;
         if(portal){request=dto::request(action::Action::PlaceBuilding,false);effect=dto::effect(request);}
         const bool before=failure=="ordered-bind"||failure=="begin";
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==(before?action::Outcome::RejectedNoEffect:action::Outcome::Unknown)&&
+        need(engine->perform_dungeon_building({1,2},request,error)==(before?action::Outcome::RejectedNoEffect:action::Outcome::Unknown)&&
              originals==(before?0u:1u)&&engine->world_.revision()==0&&error==(failure=="original"?"original partial effect":"original fixture failure: "+failure),
              "Ordered creation failure lost cause or published partial World: "+failure);
-        if(!before){fail_at.clear();need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1,"Unknown ordered creation replayed");}
+        if(!before){fail_at.clear();need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Unknown&&originals==1,"Unknown ordered creation replayed");}
     }
-    auto engine=setup(true);ordered=true;engine->live_state_=nullptr;fail_at="reject-original";std::string error;
-    need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::RejectedNoEffect&&originals==0&&
+    auto engine=setup(true);ordered=true;fail_at="reject-original";std::string error;
+    need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::RejectedNoEffect&&originals==0&&
          std::count(calls.begin(),calls.end(),"cancel")==1&&std::count(calls.begin(),calls.end(),"seed")==0,
          "Ordered no-effect rejection lost prepared Scene cancellation or seeded RNG");
     ordered=false;
 }
 void cases(){
     ordered_edit_cases();
-    for(bool peer:{false,true}){
-        auto engine=setup(peer);auto host=authority();std::string error;
-        need(engine->perform_dungeon_building({1,2},request,peer?host.get():nullptr,error)==action::Outcome::Confirmed,error);
-        need(originals==1&&engine->world_.revision()==1&&engine->world_.rows().size()==2&&!engine->active_dungeon_building_,"complete native action did not publish exactly once");
-        const auto at=[&](const char* name){return std::find(calls.begin(),calls.end(),name)-calls.begin();};
-        need(at("prepare-children")<at("capture-before")&&at("capture-before")<at("begin")&&at("begin")<at("original")&&
-             at("original")<at("mapping")&&at("mapping")<at("publish-children")&&at("publish-children")<at("capture-after")&&
-             at("capture-after")<at("inverse"),"complete original/aliases/child/Quest/inverse ordering differs");
-        need(engine->perform_dungeon_building({1,2},request,peer?host.get():nullptr,error)==action::Outcome::Unknown&&originals==1,"confirmed original replayed");
-        auto observed=std::make_unique<action::Evidence>();
-        need(engine->observe_dungeon_building({1,2},request,*observed,error)&&observed->dungeon_building_effect==effect&&!observed->retirement_confirmed,error);
-        need(engine->retire_dungeon_building({1,2},request,error)&&retirements==1,error);
-        need(engine->observe_dungeon_building({1,2},request,*observed,error)&&observed->retirement_confirmed,error);
-        need(!engine->retire_dungeon_building({1,2},request,error)&&retirements==1,"retirement original replayed");
-    }
-    for(const std::string failure:{"session","pending","ledger-before","prepare-children","capture-before","begin"}){
-        auto engine=setup(false);fail_at=failure;std::string error;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::RejectedNoEffect&&originals==0&&
-             engine->world_.revision()==0&&error=="original fixture failure: "+failure,"pre-effect failure changed world or lost cause: "+failure);
-    }
-    for(const std::string failure:{"original","graph","mapping","inverse-operations","publish-children","capture-after","inverse","ledger-after"}){
-        auto engine=setup(false);fail_at=failure;std::string error;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1&&
-             engine->world_.revision()==0&&!engine->active_dungeon_building_&&!error.empty(),"partial native effect published or lost scope: "+failure);
-        fail_at.clear();need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Unknown&&originals==1,
-                            "partial original retried: "+failure);
-    }
-    {
-        auto engine=setup(true);auto host=authority();host->dungeon_building_effect->before.references=std::string(64,'f');std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::RejectedNoEffect&&originals==0,
-             "Client accepted different complete Quest reference BEFORE");
-    }
-    {
-        auto engine=setup(true);auto host=authority();host->dungeon_building_effect->after.quests=std::string(64,'f');std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::Unknown&&originals==1&&engine->world_.revision()==0,
-             "Client published a different complete original result");
-    }
-    {
-        auto engine=setup(true);auto host=authority();fail_at="reject-original";std::string error;
-        need(engine->perform_dungeon_building({1,2},request,host.get(),error)==action::Outcome::RejectedNoEffect&&originals==0&&
-             std::count(calls.begin(),calls.end(),"cancel")==1&&std::count(calls.begin(),calls.end(),"seed")==2,
-             "No-effect rejection lost prepared scope or Client RNG restoration");
-    }
-    {
-        auto engine=setup(false);std::string error;
-        need(engine->perform_dungeon_building({1,2},request,nullptr,error)==action::Outcome::Confirmed,error);
-        bad_after=true;auto observed=std::make_unique<action::Evidence>();
-        need(!engine->observe_dungeon_building({1,2},request,*observed,error)&&originals==1,"stale complete after state ACKed");
-    }
+    // Without a consumed ordered command no Dungeon Building original runs.
+    auto engine=setup(false);std::string error;
+    need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::RejectedNoEffect&&originals==0&&
+         error=="Ordered Dungeon action requires current consumed command scope","Dungeon Building ran outside the ordered command");
 }
 }
-int main()try{fixture::cases();fixture::contained_cases();fixture::ordered_cases();std::cout<<fixture::checks<<" actual Dungeon Engine boundary checks passed\n";return 0;}
+int main()try{fixture::cases();fixture::ordered_cases();std::cout<<fixture::checks<<" actual Dungeon Engine boundary checks passed\n";return 0;}
 catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

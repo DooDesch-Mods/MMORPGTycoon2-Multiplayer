@@ -33,10 +33,8 @@ struct E:Engine {
     bool current(const Binding&,const std::string&,std::string& cause)override{if(changed){cause="actual world changed";return false;}return true;}
     bool ledger(const Binding&,Ledger&,std::string&)override{++legacy;return false;}
     Outcome execute_remove(const Binding&,const Request&,std::string&)override{++legacy;return Outcome::Unknown;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string&)override{++legacy;return Outcome::Unknown;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string&)override{++legacy;return false;}
     bool retire(const Binding&,const Request&,std::string&)override{++legacy;return false;}
-    bool receive_authority_state(uint64_t,const uint8_t*,size_t,bool&,std::string&)override{++legacy;return false;}
 };
 struct T:Transport {
     Handler handler;bool failed=false;int claims=0;

@@ -3,7 +3,8 @@
 #include <iostream>
 #include <limits>
 #include "gizmo_state_protocol_cases.inc"
-int main()try{size_t checks=0;std::string error;std::vector<uint8_t> bytes;const auto check=[&](bool value,const std::string& cause){++checks;need(value,cause);};
+#include "gizmo_network_manager_cases.inc"
+int main()try{gizmo_network_fixture::run();size_t checks=0;std::string error;std::vector<uint8_t> bytes;const auto check=[&](bool value,const std::string& cause){++checks;need(value,cause);};
     for(unsigned edit=0;edit<5;++edit)for(bool saved:{false,true})for(bool instance:{false,true})for(bool equal:{false,true})for(int32_t desired:{0,5}){
         gizmo_edit=DungeonGizmoEdit(edit);saved_key=saved;instance_scene=instance;equal_apply=equal;desired_value=desired;
         auto decoded=std::make_unique<Message>();auto capture=std::make_unique<Message>(request());check(encode(*capture,bytes,error),error);check(decode(bytes.data(),bytes.size(),*decoded,error)&&*decoded==*capture,error);

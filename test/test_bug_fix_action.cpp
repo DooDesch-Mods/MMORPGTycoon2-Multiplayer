@@ -82,38 +82,18 @@ struct EngineFixture:Engine{
     bool current(const Binding&,const std::string&,std::string&)override{return true;}
     bool ledger(const Binding&,Ledger& l,std::string&)override{l={};return true;}
     Outcome execute_remove(const Binding&,const Request&,std::string& e)override{e="unexpected remove";return Outcome::RejectedNoEffect;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string& e)override{e="unexpected remove";return Outcome::RejectedNoEffect;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string&)override{return false;}
     Outcome execute_action(const Binding&,const Request& r,std::string& e)override{
         need(r.action==Action::SetBugFix&&r.bug_fix==intent(schedule),"wrong ordered Bug action");
         if(reject){e="exact stale Job";return Outcome::RejectedNoEffect;}++executed;receipt=evidence(schedule,assigned);return Outcome::Confirmed;}
-    Outcome apply_action(const Binding&,const Request&,const Evidence& host,std::string& e)override{
-        ++applied;receipt=host;receipt.retirement_confirmed=false;if(partial){e="exact partial Abort";return Outcome::Unknown;}return Outcome::Confirmed;}
     bool observe_action(const Binding&,const Request&,Evidence& out,std::string&)override{out=receipt;return true;}
     bool retire(const Binding&,const Request&,std::string&)override{receipt.retirement_confirmed=true;if(corrupt)receipt.bug_after->value.variant=1;return true;}
-    AuthorityReadiness client_authority_before_ready(const Message&,uint64_t,std::string& e)override{if(wait){e="BEFORE pending";return AuthorityReadiness::Wait;}return AuthorityReadiness::Ready;}
 };
 struct Packet{uint64_t from,to;std::vector<uint8_t> bytes;};
 struct Wire:Transport{uint64_t peer;std::deque<Packet>& q;Wire(uint64_t p,std::deque<Packet>& packets):peer(p),q(packets){}
     bool claim(Handler,std::string&)override{return true;}
     bool send(uint64_t target,const std::vector<uint8_t>& b,std::string&)override{q.push_back({peer,target,b});return true;}};
-void flow(bool schedule,int mode){SessionFixture hs(1),cs(2);EngineFixture he,ce;he.schedule=ce.schedule=schedule;he.assigned=ce.assigned=!schedule&&mode==6;
-    he.reject=mode==1;ce.partial=mode==2;ce.wait=mode==3;he.corrupt=mode==4;
-    std::deque<Packet> q;Wire hw(1,q),cw(2,q);Controller host(hs,he,hw,{}),client(cs,ce,cw,{});std::string e;
-    need(host.start(0,e)&&client.start(0,e),e);need(client.submit_bug_fix(action_id,intent(schedule),0,e),e);
-    need(!he.executed&&!ce.applied,"submit performed native effect");const auto request=q.front();
-    const auto deliver=[&]{auto p=q.front();q.pop_front();return(p.to==1?host:client).receive(p.from,p.bytes.data(),p.bytes.size(),1,e);};
-    const auto accepted=deliver();if(mode==4){need(host.status().locked&&he.executed==1&&host.status().cause.find("retirement")!=std::string::npos,"Bug retirement drift confirmed");return;}need(accepted,e);
-    if(mode==1){need(deliver(),e);need(!he.executed&&!ce.applied&&client.status().outcome==Outcome::RejectedNoEffect&&client.status().cause.find("exact stale Job")!=std::string::npos,"stale request cause lost");return;}
-    const auto result=q.front();const auto applied=deliver();
-    if(mode==2){need(!applied&&client.status().locked&&ce.applied==1,"partial Client failure did not lock");need(deliver(),e);need(host.status().locked&&!host.status().confirmed,"Unknown confirmed");return;}need(applied,e);
-    if(mode==3){need(!ce.applied&&q.empty(),"applied before BEFORE authority");ce.wait=false;need(client.tick(2,e),e);}
-    if(mode==5){q.clear();host.tick(60000,e);need(host.status().locked&&host.status().outcome==Outcome::Unknown&&he.executed==1&&ce.applied==1,"lost ACK replayed/confirmed");return;}
-    need(deliver()&&deliver(),e);need(host.status().confirmed==1&&client.status().confirmed==1&&host.status().ack_mask==3,"once ordered ACK3 missing");
-    need(host.receive(request.from,request.bytes.data(),request.bytes.size(),3,e)&&client.receive(result.from,result.bytes.data(),result.bytes.size(),3,e),e);
-    need(he.executed==1&&ce.applied==1&&!client.submit_bug_fix(action_id,intent(schedule),4,e),"duplicate action replayed");
 }
-}
-int main(){try{codec();for(bool schedule:{true,false})for(int mode=0;mode<7;++mode)flow(schedule,mode);
+int main(){try{codec();
     std::cout<<checks<<" actual Bug Fix codec/Controller checks passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

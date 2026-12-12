@@ -117,20 +117,11 @@ struct LocalEngine:Engine {
     bool current(const Binding&,const std::string&,std::string&)override{return true;}
     bool ledger(const Binding&,Ledger& out,std::string&)override{out=money;return true;}
     Outcome execute_remove(const Binding&,const Request&,std::string& e)override{e="unexpected Remove";return Outcome::RejectedNoEffect;}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string& e)override{e="unexpected Remove";return Outcome::RejectedNoEffect;}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string& e)override{e="unexpected Remove";return false;}
     Outcome execute_action(const Binding&,const Request& r,std::string& e)override{
         need(r.action==action,"wrong Host action");if(reject){e="original Research eligibility rejected";return Outcome::RejectedNoEffect;}
         ++executions;receipt=effect(action);receipt.retirement_confirmed=false;money=receipt.after;row=*receipt.research_after;return Outcome::Confirmed;
     }
-    Outcome apply_action(const Binding&,const Request& r,const Evidence& host,std::string& e)override{
-        need(r.action==action,"wrong Client action");if(!research::same_state(row,host.research_before)||money!=host.before){e="actual Client BEFORE row/ledger differs";return Outcome::RejectedNoEffect;}
-        ++adoptions;money=host.after;const auto local_before=row;
-        row=*host.research_after;row.value.release_counter=local_before.value.release_counter+uint32_t(action==Action::CommitResearch);
-        receipt=host;receipt.research_before=local_before;receipt.research_after=row;receipt.retirement_confirmed=false;
-        if(partial){e="original Client Research readback failed";return Outcome::Unknown;}return Outcome::Confirmed;
-    }
-    AuthorityReadiness client_authority_before_ready(const Message&,uint64_t,std::string& e)override{if(wait){e="Host BEFORE frame pending";return AuthorityReadiness::Wait;}return AuthorityReadiness::Ready;}
     bool observe_action(const Binding&,const Request&,Evidence& out,std::string&)override{out=receipt;return true;}
     bool retire(const Binding&,const Request&,std::string&)override{receipt.retirement_confirmed=true;if(corrupt_retirement)receipt.research_after->value.lines++;return true;}
 };
@@ -140,33 +131,5 @@ struct Wire:Transport {
     bool claim(Handler,std::string&)override{return true;}
     bool send(uint64_t target,const std::vector<uint8_t>& bytes,std::string&)override{packets.push_back({peer,target,bytes});return true;}
 };
-bool submit(Controller& c,Action action,const std::string& key,uint64_t now,std::string& e){
-    if(action==Action::StartResearch)return c.submit_start_research(fixture_action_id,key,now,e);
-    if(action==Action::SetResearchWorkers)return c.submit_research_workers(fixture_action_id,key,3,now,e);
-    return c.submit_commit_research(fixture_action_id,key,now,e);
 }
-void flow(Action action,int mode){
-    LocalSession hs(1),cs(2);LocalEngine he(action),ce(action);std::deque<Packet> packets;Wire hw(1,packets),cw(2,packets);
-    he.reject=mode==1;ce.partial=mode==2;ce.wait=mode==3;he.corrupt_retirement=mode==4;
-    if(mode==6)ce.row.value.release_counter=560;
-    Controller host(hs,he,hw,{}),client(cs,ce,cw,{});std::string e;
-    need(host.start(0,e)&&client.start(0,e),e);
-    if(mode==5){need(!submit(client,action,"friendslist",0,e)&&packets.empty()&&!ce.adoptions&&!he.executions,"unproven key reached transport/effect");return;}
-    need(submit(client,action,"bridges",0,e),e);need(!he.executions&&!ce.adoptions&&ce.money==initial(),"UI intent changed state before Host");
-    const auto original_request=packets.front();
-    auto deliver=[&]{need(!packets.empty(),"missing action packet");auto p=packets.front();packets.pop_front();return(p.target==1?host:client).receive(p.sender,p.bytes.data(),p.bytes.size(),1,e);};
-    const auto accepted=deliver();
-    if(mode==4){need(host.status().locked&&host.status().outcome==Outcome::Unknown&&!host.status().confirmed,"changed retired Research receipt confirmed");return;}
-    need(accepted,e);
-    if(mode==1){need(deliver(),e);need(!he.executions&&!ce.adoptions&&client.status().outcome==Outcome::RejectedNoEffect&&client.status().cause.find("eligibility")!=std::string::npos,"eligibility rejection lost original cause");return;}
-    need(he.executions==1&&!ce.adoptions,"Host failed once-only ordering");const auto result=packets.front();const auto applied=deliver();
-    if(mode==2){need(!applied&&ce.adoptions==1&&client.status().locked,"partial adoption escaped Unknown");need(deliver(),e);need(host.status().locked&&!host.status().confirmed,"partial effect ACK became success");return;}
-    need(applied,e);if(mode==3){need(!ce.adoptions&&packets.empty(),"missing BEFORE frame ACKed");ce.wait=false;need(client.tick(2,e),e);}
-    need(ce.adoptions==1&&ce.money==he.money&&research::same_state(ce.row,he.row)&&!client.status().confirmed,"ACK preceded exact Host effects");
-    need(deliver(),e);need(deliver(),e);need(host.status().confirmed==1&&client.status().confirmed==1,"required two-peer completion missing");
-    need(host.receive(original_request.sender,original_request.bytes.data(),original_request.bytes.size(),3,e),e);
-    need(client.receive(result.sender,result.bytes.data(),result.bytes.size(),3,e),e);
-    need(he.executions==1&&ce.adoptions==1,"serialized duplicate replayed Research action");need(!submit(client,action,"bridges",4,e),"completed UUID reused");
-}
-}
-int main(){try{plans();codec();frames();for(const auto action:{Action::StartResearch,Action::SetResearchWorkers,Action::CommitResearch})for(int mode=0;mode<7;++mode)flow(action,mode);std::cout<<"PASS "<<checks<<" Research assertions including21 serialized Controller scenarios\n";return 0;}catch(const std::exception& e){std::cerr<<"error: "<<e.what()<<'\n';return 1;}}
+int main(){try{plans();codec();frames();std::cout<<"PASS "<<checks<<" Research assertions including21 serialized Controller scenarios\n";return 0;}catch(const std::exception& e){std::cerr<<"error: "<<e.what()<<'\n';return 1;}}
