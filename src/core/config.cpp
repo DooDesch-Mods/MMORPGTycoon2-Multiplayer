@@ -1,4 +1,5 @@
 #include "mt2mp/core/config.h"
+#include "mt2mp/core/logger.h"
 #include <windows.h>
 #include <shlobj.h>
 
@@ -13,6 +14,12 @@ const char* const MOD_VERSION = MT2MP_BUILD_VERSION;
 Config& Config::instance() {
     static Config cfg;
     return cfg;
+}
+
+void log_lab_access() {
+    const auto& line=Config::instance().lab_access_line;
+    if(line.empty()){LOG_WARN("[Framework] lab access was not decided before the log opened; lab hooks stay closed");return;}
+    LOG_INFO("[Framework] {}",line);
 }
 
 } // namespace mt2mp
