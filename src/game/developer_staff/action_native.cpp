@@ -244,17 +244,16 @@ void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||
     if(!read(*r,pending.context,pending.binding,actual,state,e,nullptr,true,nullptr,&ordered)||ordered!=pending.ordered||!same_origin(actual.pin.origin,pending.origin)||!full_code(*r,e)){rejected(*r,e.empty()?"Developer pending UI native Origin or mode changed":e);return;}
     if(!typed_action_runtime::submit_developer(pending.hire,pending.id,e)){rejected(*r,e);return;}++r->submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* host,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||(request.action!=action::Action::HireDeveloper&&request.action!=action::Action::FireDeveloper)){e="Developer native action owner or type unavailable";return action::Outcome::RejectedNoEffect;}
     if(r->operations.contains(request.action_uuid)){e="Developer native action UUID consumed; no replay";return action::Outcome::Unknown;}
     if(r->operations.size()>=action::history_limit){e="Developer retained action capacity reached";return action::Outcome::RejectedNoEffect;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="Developer action requires exact Controller pending UUID";return action::Outcome::RejectedNoEffect;}
     action::Context context;if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid){if(e.empty())e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
     if(action::tick_commands::authority::active()){
-        if(host){e="Ordered Developer execution must not adopt Host result state";return action::Outcome::RejectedNoEffect;}
         if(!action::tick_commands::authority::matches(context,binding,request,e))return action::Outcome::RejectedNoEffect;
     }else if(controller.value("ordered",false)){e="Ordered Developer execution requires current consumed command scope";return action::Outcome::RejectedNoEffect;}
-    else if((context.role==action::Role::Client)!=(host!=nullptr)){e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
+    else if(!action::tick_commands::authority::active()&&context.role==action::Role::Client){e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
     job_census::Census before_jobs;
     Capture before;PoolState state;if(!read(*r,context,binding,before,state,e,&request,false,&before_jobs)||!full_code(*r,e))return action::Outcome::RejectedNoEffect;
     const bool hire=request.action==action::Action::HireDeveloper;
@@ -264,7 +263,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     action::Ledger expected_ledger;if(!expected_payment(hire,before.pin.ledger,expected_ledger,e))return action::Outcome::RejectedNoEffect;
     const auto affected=size_t(hire?state.count:state.count-1);
     if(state.rows[affected].job_link&&!state.construction&&!ordered_count){e="Developer affected native JobQueue occurrence is not bound";return action::Outcome::RejectedNoEffect;}
-    if(host&&(host->before!=before.pin.ledger||host->developers_before!=state||!host->developers_after)){e="Developer Client native BEFORE differs from Host";return action::Outcome::RejectedNoEffect;}
     uintptr_t window=0;if(!read_window([&](auto p,auto out,auto n,auto& error){return r->memory.copy(p,out,n,error);},before,window,e))return action::Outcome::RejectedNoEffect;
     auto& op=r->operations.emplace(request.action_uuid,Operation{binding,request}).first->second;op.ordered=action::tick_commands::authority::active();op.evidence.before=before.pin.ledger;op.evidence.developers_before=state;
     op.native.seh_code=invoke_ui(r->original.load(std::memory_order_acquire),r->image,window,hire,&op.native);
@@ -282,7 +280,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         op.count_jobs=std::move(after_jobs);
     }
     op.evidence.after=after.pin.ledger;op.evidence.developers_after=result;
-    if(host&&(host->after!=op.evidence.after||host->developers_after!=op.evidence.developers_after)){e=op.cause="Developer Client native AFTER differs from Host";return action::Outcome::Unknown;}
     if(!tutorial_replication::invalidate_developer_pool(context,binding,e,&request)){op.cause=e;return action::Outcome::Unknown;}
     op.confirmed=true;e.clear();return action::Outcome::Confirmed;
 }

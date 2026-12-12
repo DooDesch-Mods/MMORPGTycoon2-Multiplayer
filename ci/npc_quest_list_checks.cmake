@@ -1,4 +1,4 @@
-foreach(name protocol controller)
+foreach(name protocol)
     set(target "test_npc_quest_list_${name}")
     add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp"
         "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"

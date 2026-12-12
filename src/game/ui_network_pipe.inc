@@ -114,8 +114,8 @@ bool inverse(region::Runtime& r,const undo::UndoWitness& before,const undo::Undo
     if(actual!=position||op.inverse_cost<0||op.inverse_cost!=expected_cost)return fail(e,"network Pipe Undo native cash/position differs from original Cost");
     return removed(op.uid);
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    bool ordered=false;if(!execution_admission(binding,request,authority,ordered,e))return action::Outcome::RejectedNoEffect;
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
+    bool ordered=false;if(!execution_admission(binding,request,ordered,e))return action::Outcome::RejectedNoEffect;
     auto* r=runtime(e);if(!r||!state.ready||!action::valid_network_pipe(request.network_pipe)){e="network Pipe runtime/intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
     if(state.operations.contains(request.action_uuid)){e="network Pipe action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::status();if(!ordered&&(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid)){e="network Pipe requires exact pending Controller action";return action::Outcome::RejectedNoEffect;}
@@ -123,7 +123,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!code(*r,true,e)||!region::identity(*r,intent.region,0,view,e)||!region::bound(view,binding,request.snapshot_uuid,e)||!graph(*r,view,before,network,e)||
        !region::ledger(money,e)||!undo::read_undo(r->memory,r->image,before_undo,e)||!region::at(*r,r->image,0x13eb9d0,cursor,e)||!reader::read::ap(r->memory,cursor,r->image,0x178d170,e))return action::Outcome::RejectedNoEffect;
     if(network.graph_sha256!=intent.graph_before_sha256||before_undo.active_graph||!money.record_present||money.cash<intent.quoted_cost){e="network Pipe before digest/Undo/cash admission differs";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(money!=authority->before||network!=authority->network_before)){e="network Pipe Client before differs from Host";return action::Outcome::RejectedNoEffect;}
     uintptr_t shards=0,active_shard=0;if(!region::at(*r,r->image,0x13eb440,shards,e)||!reader::read::ap(r->memory,shards,r->image,0x1708ea0,e)||!region::at(*r,shards,0x60,active_shard,e))return action::Outcome::RejectedNoEffect;
     if(active_shard!=view.world.root){e="network Pipe original Purchase requires actual root view shard";return action::Outcome::RejectedNoEffect;}
     auto settled=intent;
@@ -145,7 +144,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        !region::ledger(op.evidence.after,e)||!undo::read_undo(r->memory,r->image,after_undo,e)||!inverse(*r,before_undo,after_undo,op,e)){if(e.empty())e="network Pipe original Finish did not release preview";return unknown();}
     op.evidence.undo_confirmed=true;
     if(!action::network_pipe_effect(request,op.evidence,e))return unknown();
-    if(authority&&(op.evidence.after!=authority->after||op.evidence.network_after!=authority->network_after)){e="network Pipe actual Client result differs from Host";return unknown();}
     std::map<uint64_t,std::string> born{{op.uid,network_object_identity::birth(request.action_uuid,network_object_identity::Kind::Pipe)}};
     if(op.new_uid)born.emplace(op.new_uid,network_object_identity::birth(request.action_uuid,network_object_identity::Kind::Node));
     network_history_runtime::Snapshot history_after;if(!network_history_runtime::capture(after,born,history_after,e)||!network_history_runtime::record(binding,request,history_before,history_after,after_undo.undo.back(),op.inverse_cost,e))return unknown();

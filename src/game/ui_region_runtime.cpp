@@ -1,4 +1,5 @@
 #include "ui_region_runtime.h"
+#include "families/runtime.h"
 #include "typed_action/tick_authority.h"
 #include "session_provider.h"
 #include "building_history_slice/native_bridge.h"
@@ -51,7 +52,6 @@ namespace place=build_actions::private_native::place;
 using json=nlohmann::json;
 using UICommand=bool(__fastcall*)(void*,void*);
 using SetPreset=void(__fastcall*)(void*,const void*);
-constexpr const char* exact_exe="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb";
 struct NativeString {const char* data;size_t length;unsigned char rest[16]{};};
 struct LocalView {
     host::WorldState world;
@@ -217,9 +217,8 @@ bool expected_styles(Runtime& r,const action::RegionIntent& intent,const LocalVi
     if(!data||count!=4||capacity<count)return fail(e,"region preset catalog requires four styles");
     for(size_t i=0;i<4;++i)if(!text(r,data+i*32,styles[i],e))return false;return true;
 }
-uint32_t invoke(SetPreset fn,uintptr_t region,const NativeString* string,uintptr_t random,const uint64_t* authority_random,bool& returned) {
+uint32_t invoke(SetPreset fn,uintptr_t region,const NativeString* string,bool& returned) {
     __try {
-        if(authority_random)std::memcpy(reinterpret_cast<void*>(random),authority_random,32);
         fn(reinterpret_cast<void*>(region),string);returned=true;return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
@@ -286,19 +285,18 @@ bool enable(std::string& e) {
     auto* r=published.load(std::memory_order_acquire);
     if(!r){r=new Runtime;published.store(r,std::memory_order_release);}
     if(r->install_attempted||GetCurrentThreadId()!=r->thread)return fail(e,"region hook installation already attempted or wrong thread");
-    r->install_attempted=true;uint32_t thread=0;std::string hash;
-    if(!native::read_resolver_receipt(r->image,thread,hash,e)||hash!=exact_exe||thread!=r->thread)return fail(e,"region hook exact EXE or Mainthread differs: "+e);
-    if(!host::resolve_lookup(r->memory,r->image,hash,r->api,e))return false;
-    constexpr unsigned char start[]{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x55,0x57,0x56,0x53};
-    constexpr unsigned char call[]{0x48,0x89,0xd9,0x48,0x89,0xc2,0xe8,0x92,0xbf,0xbb,0xff};
-    std::array<unsigned char,sizeof start> a{};std::array<unsigned char,sizeof call> b{};
-    if(!r->memory.copy(r->image+0x35bdf0,a.data(),a.size(),e)||!r->memory.copy(r->image+0x79fe53,b.data(),b.size(),e))return false;
-    if(std::memcmp(a.data(),start,a.size())||std::memcmp(b.data(),call,b.size()))return fail(e,"region original SetPreset/UI callsite bytes differ");
-    SetPreset original=nullptr;const auto created=MH_CreateHook(reinterpret_cast<void*>(r->image+0x35bdf0),reinterpret_cast<void*>(&preset_entry),reinterpret_cast<void**>(&original));
-    if(created!=MH_OK||!original)return fail(e,"region MinHook create status="+std::to_string(created));
-    r->hook_created=true;r->original.store(original,std::memory_order_release);
-    const auto enabled=MH_EnableHook(reinterpret_cast<void*>(r->image+0x35bdf0));
-    if(enabled!=MH_OK)return fail(e,"region MinHook enable status="+std::to_string(enabled));
+    r->install_attempted=true;
+    namespace fam=families;
+    // The Region window call site that makes SetPreset a player edit.
+    constexpr fam::CodeProof call_site[]{{0x79fe53,11,"708894547caf2e06f91fa038cacf8c3973c667d0008f549a368e89b3ed8b97b1"}};
+    SetPreset original=nullptr;
+    const fam::Hook routes[]{{"Region SetPreset",{0x35bdf0,12,"d393681b03ebd1e4c31723a459806587cc83999615196cd82855d0e8e01c075e"},
+        reinterpret_cast<void*>(&preset_entry),reinterpret_cast<void**>(&original)}};
+    if(!fam::prove(fam::region::family,r->thread,r->image,call_site,routes,e))return false;
+    if(!host::resolve_lookup(r->memory,r->image,std::string(fam::game_sha256),r->api,e))return false;
+    const bool attached=fam::attach(fam::region::family,r->image,routes,e);
+    r->hook_created=original!=nullptr;r->original.store(original,std::memory_order_release);
+    if(!attached)return false;
     if(!install_styles(*r,e))return false;
     if(!install_properties(*r,e))return false;
     r->ready.store(true,std::memory_order_release);return true;
@@ -327,8 +325,8 @@ void tick() {
     r->last_action=id;
     if(!typed_action_runtime::submit_region(id,intent,e)){rejected(*r,e);return;}++r->submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e) {
-    if(request.action==action::Action::EditRegionProperty)return property_perform(binding,request,authority,e);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e) {
+    if(request.action==action::Action::EditRegionProperty)return property_perform(binding,request,e);
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||(request.action!=action::Action::SetRegionPreset&&request.action!=action::Action::SetRegionStyles)){e="region native runtime unavailable or action differs";return action::Outcome::RejectedNoEffect;}
     if(r->operations.contains(request.action_uuid)){e="region native action already attempted; no replay";return action::Outcome::Unknown;}
@@ -336,7 +334,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="region operation lacks exact Controller request";return action::Outcome::RejectedNoEffect;}
     const bool ordered=action::tick_commands::authority::active();
     if(ordered){
-        if(authority){e="Ordered Region styles forbid Host result state";return action::Outcome::RejectedNoEffect;}
         if(!styles_scope(binding,request,e))return action::Outcome::RejectedNoEffect;
     }else if(typed_action_runtime::controller_status().value("ordered",false)){
         e="Ordered Region styles require current consumed command scope";return action::Outcome::RejectedNoEffect;
@@ -344,25 +341,21 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     LocalView before;if(!read(*r,request.region.id,0,before,e)||!bound(before,binding,request.snapshot_uuid,e))return action::Outcome::RejectedNoEffect;
     action::Ledger money;if(!ledger(money,e))return action::Outcome::RejectedNoEffect;
     json known_bindings;if(!world_targets::bindings(known_bindings,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(authority->before!=money||!action::same_region_content(before.state,authority->region_before))){e="region client content differs from Host before state";return action::Outcome::RejectedNoEffect;}
     std::array<std::string,4> expected;
     const bool styles_action=request.action==action::Action::SetRegionStyles;
     const auto expected_preset=styles_action?before.state.preset:request.region.preset;
     if(styles_action){expected=request.region.styles;if(!validate_styles(*r,expected,e))return action::Outcome::RejectedNoEffect;}
     else if(!expected_styles(*r,request.region,before,expected,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(authority->region_after.preset!=expected_preset||authority->region_after.styles!=expected)){e="region client preset catalog differs from Host";return action::Outcome::RejectedNoEffect;}
     Operation operation;operation.binding=binding;operation.request=request;operation.ordered=ordered;operation.evidence.before=money;
-    operation.evidence.region_before=authority?authority->region_before:before.state;
+    operation.evidence.region_before=before.state;
     auto& saved=r->operations.emplace(request.action_uuid,std::move(operation)).first->second;
     NativeString string{request.region.preset.data(),request.region.preset.size(),{}};
     std::array<NativeString,4> style_values{};
     for(size_t i=0;i<4;++i)style_values[i]={expected[i].data(),expected[i].size(),{}};
     if(styles_action&&!at(*r,r->image,0x13cada0,saved.edit_depth_before,e)){saved.cause=e;return action::Outcome::RejectedNoEffect;}
     saved.attempted=true;
-    const auto seh=styles_action?invoke_styles(r->image,before.region,style_values.data(),before.random,
-        authority?authority->region_before.random.data():nullptr,saved):
-        invoke(r->original.load(std::memory_order_acquire),before.region,&string,before.random,
-        authority?authority->region_before.random.data():nullptr,saved.returned);
+    const auto seh=styles_action?invoke_styles(r->image,before.region,style_values.data(),saved):
+        invoke(r->original.load(std::memory_order_acquire),before.region,&string,saved.returned);
     if(seh){e=saved.cause="region original execution SEH="+std::to_string(seh)+" edit_cleanup_exception="+std::to_string(saved.edit_cleanup_exception);return action::Outcome::Unknown;}
     if(styles_action&&(!at(*r,r->image,0x13cada0,saved.edit_depth_after,e)||saved.edit_depth_after!=saved.edit_depth_before||saved.style_calls!=4||saved.edit_opened!=saved.edit_ended)){
         e=saved.cause="region original TerrainApply scope differs depth_before="+std::to_string(saved.edit_depth_before)+" depth_after="+std::to_string(saved.edit_depth_after)+" style_calls="+std::to_string(saved.style_calls)+" cause="+e;return action::Outcome::Unknown;
@@ -374,8 +367,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     std::set_difference(before.scenery_uids.begin(),before.scenery_uids.end(),after.scenery_uids.begin(),after.scenery_uids.end(),std::back_inserter(saved.removed_scenery_uids));
     if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,saved.removed_scenery_uids,saved.retired_keys,e)||
        !sha256(json(saved.retired_keys).dump(),saved.evidence.region_retired_sha256,e)){saved.cause=e;return action::Outcome::Unknown;}
-    if(saved.evidence.after!=money||after.state.preset!=expected_preset||after.state.styles!=expected||after.state.grid_sha256!=before.state.grid_sha256||
-       (authority&&(after.state!=authority->region_after||saved.evidence.region_retired_sha256!=authority->region_retired_sha256))) {
+    if(saved.evidence.after!=money||after.state.preset!=expected_preset||after.state.styles!=expected||after.state.grid_sha256!=before.state.grid_sha256) {
         e=saved.cause="region original result/ledger/scenery differs from expected authority";return action::Outcome::Unknown;
     }
     saved.confirmed=true;return action::Outcome::Confirmed;

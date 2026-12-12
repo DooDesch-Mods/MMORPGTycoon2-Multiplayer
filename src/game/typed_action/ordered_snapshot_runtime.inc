@@ -22,7 +22,7 @@ public:
     void snapshot_native_pending(std::function<bool(bool&,std::string&)> read){snapshot_native_pending_=std::move(read);}
     bool request_snapshot(const std::string& nonce,SnapshotCapture capture,std::string& error,bool manage_clock=false,bool asynchronous=false,bool periodic=false){
         if(!current(error))return false;
-        if((!save_queued_nonce_.empty()&&save_queued_nonce_!=nonce)||context_.role!=Role::Host||reload_held_||(!reload_token_.empty()&&(manage_clock||asynchronous))||snapshot_active()||!capture||!snapshot_witness_||!snapshot_completion_timeout_||snapshot_nonces_.contains(nonce)){
+        if((!save_.queued().empty()&&save_.queued()!=nonce)||context_.role!=Role::Host||reload_held_||(!reload_token_.empty()&&(manage_clock||asynchronous))||snapshot_active()||!capture||!snapshot_witness_||!snapshot_completion_timeout_||snapshot_nonces_.contains(nonce)){
             error="Snapshot request requires idle Host, fresh nonce and owned capture/witness";return false;
         }
         snapshot_requested_=nonce;snapshot_periodic_=periodic;snapshot_capture_=std::move(capture);snapshot_nonces_.insert(nonce);

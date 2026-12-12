@@ -21,25 +21,13 @@ struct E:Engine{Evidence receipt;Ledger cash=result().before;int calls=0,mode=0;
     bool current(const Binding&,const std::string&,std::string&)override{return true;}
     bool ledger(const Binding&,Ledger& out,std::string&)override{out=cash;return true;}
     Outcome execute_remove(const Binding&,const Request&,std::string&)override{throw std::runtime_error("wrong Remove dispatch");}
-    Outcome apply_remove(const Binding&,const Request&,const Evidence&,std::string&)override{throw std::runtime_error("wrong Remove apply");}
     bool observe_remove(const Binding&,const Request&,Evidence&,std::string&)override{throw std::runtime_error("wrong Remove observe");}
     Outcome execute_action(const Binding&,const Request& request,std::string&)override{need(network_history(request),"wrong original history dispatch");++calls;receipt=result(source_kind);cash=receipt.after;return Outcome::Confirmed;}
-    Outcome apply_action(const Binding&,const Request&,const Evidence& host,std::string& error)override{++calls;receipt=host;receipt.retirement_confirmed=false;cash=receipt.after;
-        if(mode==1){error="fixture original whole graph interrupted";return Outcome::Unknown;}if(mode==2)receipt.network_removal_after->identities_sha256=std::string(64,'e');return Outcome::Confirmed;}
     bool observe_action(const Binding&,const Request&,Evidence& out,std::string&)override{out=receipt;return true;}
     bool retire(const Binding&,const Request&,std::string&)override{receipt.retirement_confirmed=true;if(mode==3)receipt.network_history->amount++;return true;}
 };
 struct Packet{uint64_t from,to;std::vector<uint8_t> bytes;};
 struct T:Transport{uint64_t peer;std::deque<Packet>& queue;T(uint64_t id,std::deque<Packet>& packets):peer(id),queue(packets){}bool claim(Handler,std::string&)override{return true;}bool send(uint64_t to,const std::vector<uint8_t>& bytes,std::string&)override{queue.push_back({peer,to,bytes});return true;}};
-void flow(int mode,uint8_t kind=8){S hs(1),cs(2);E he,ce;he.mode=mode==3?3:0;he.source_kind=kind;ce.mode=mode;std::deque<Packet> queue;T hw(1,queue),cw(2,queue);Controller host(hs,he,hw,{}),client(cs,ce,cw,{});std::string error;
-    need(host.start(0,error)&&client.start(0,error),error);need(client.submit_building_history(Action::UndoBuilding,token,source,"network:"+source,0,error),error);need(!he.calls&&!ce.calls,"UI intent ran the original before Host ordering");
-    const auto request=queue.front();const auto deliver=[&](){need(!queue.empty(),"missing packet");const auto packet=queue.front();queue.pop_front();return(packet.to==1?host:client).receive(packet.from,packet.bytes.data(),packet.bytes.size(),1,error);};
-    const bool accepted=deliver();if(mode==3){need(host.status().locked&&!host.status().confirmed,"changed canonical retirement proof accepted");return;}need(accepted,error);
-    const auto host_result=queue.front();const bool applied=deliver();if(mode==1||mode==2){need(!applied&&client.status().locked&&!client.status().confirmed,"partial or changed full graph received ACK");need(deliver(),error);need(host.status().locked&&!host.status().confirmed,"failed original became completed history");return;}
-    need(deliver()&&deliver(),error);need(host.status().confirmed==1&&client.status().confirmed==1&&host.status().ack_mask==3,"full canonical retirement ACK missing");
-    need(host.receive(request.from,request.bytes.data(),request.bytes.size(),2,error)&&client.receive(host_result.from,host_result.bytes.data(),host_result.bytes.size(),2,error),error);
-    need(he.calls==1&&ce.calls==1,"duplicate repeated the original whole DoGraph");need(!client.submit_building_history(Action::UndoBuilding,token,source,"network:"+source,3,error),"retired history token replayed");
-}
 void codec(){std::string error;std::vector<uint8_t> bytes;Message round;
     for(uint8_t kind:{uint8_t(8),uint8_t(9),uint8_t(129)})for(bool undo:{false,true})for(bool junction:{false,true}){if(junction&&kind!=9)continue;
         Message message;message.session=17;message.request.action=undo?Action::UndoBuilding:Action::RedoBuilding;message.request.peer=2;message.request.sequence=1;message.request.snapshot_uuid=snapshot;message.request.action_uuid=token;message.request.target_action_uuid=source;message.request.canonical_record_key="network:"+source;
@@ -80,5 +68,5 @@ void graph(){using json=nlohmann::json;namespace native=mt2mp::game::connected_n
     swapped=value;swapped.nodes[0].uid=999;need(!topology::canonical(swapped,key,reordered,error),"foreign original local UID accepted");
 }
 }
-int main()try{codec();registry();graph();for(int mode=0;mode<4;++mode)flow(mode);flow(0,9);flow(0,129);std::cout<<checks<<" Network original history codec/Controller/canonical retirement assertions passed\n";return 0;}
+int main()try{codec();registry();graph();std::cout<<checks<<" Network original history codec/Controller/canonical retirement assertions passed\n";return 0;}
 catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

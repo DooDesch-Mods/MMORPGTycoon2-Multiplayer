@@ -95,7 +95,10 @@ Every chain that ends in a shared world runs `digest_equal` last; the leave
 chains run it before the leave. It passes when the host `agreed_tick` of the
 per-tick world digest advances (default 3 ticks within 60 s) and no peer
 reports a `mismatch`, in the status file and in `read_ordered_world`. A
-failure names the differing digest components.
+failure names the differing digest components. It also fails when a peer log
+shows a hook the plugin refused because its target has no name in the
+generated Framework catalog (`src/hooks/framework_catalog.inc`); that covers
+every hook the chain's features install, not hooks of features it never starts.
 
 The typed lab API addresses the game by UI element and reads its state without
 logs. `ui_list` returns the native UI tree (action bars, tabs, content, controls)

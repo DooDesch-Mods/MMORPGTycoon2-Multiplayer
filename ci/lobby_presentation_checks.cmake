@@ -1,5 +1,5 @@
 add_executable(test_lobby_presentation ../test/test_lobby_presentation.cpp)
-target_include_directories(test_lobby_presentation PRIVATE ../src/game)
+target_include_directories(test_lobby_presentation PRIVATE ../src/game ../include)
 if(MSVC)
     target_compile_options(test_lobby_presentation PRIVATE /utf-8)
 endif()

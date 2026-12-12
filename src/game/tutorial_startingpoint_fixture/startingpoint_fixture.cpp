@@ -97,9 +97,10 @@ bool pin(const Request& request,Pin& p,std::string& e,bool client=false,const st
         if(!pending_id.empty()){
             if(!client||!submitted_context||!submitted_binding||context!=*submitted_context)
                 return fail(e,"startingpoint submitted readback requires original Client Context/binding");
-            if(!typed_action_runtime::observe_startingpoint_submission(*submitted_context,*submitted_binding,pending_id,e))return false;
-            binding=*submitted_binding;
-        }else if(!typed_action_runtime::network_binding(context.snapshot_uuid,binding,e))return false;
+            // Submitted readback needed the live authority of the removed state-copy session.
+            return fail(e,"startingpoint submission observation live authority unavailable");
+        }
+        if(!typed_action_runtime::network_binding(context.snapshot_uuid,binding,e))return false;
         if(context.role!=(client?action_session::Role::Client:action_session::Role::Host)||binding.native_epoch!=p.world.world_epoch||binding.native_generation!=p.world.generation)
             return fail(e,client?"startingpoint fixture actual Client session binding differs from native Origin":"startingpoint fixture actual Host session binding differs from native Origin");
     }

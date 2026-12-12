@@ -91,23 +91,18 @@ bool proof(const a::MonsterHistoryOrigin& origin,const qr::Witness& before,const
         quest_bridge::sha256(refs_before.rows.dump(),out.references_before,error)&&quest_bridge::sha256(refs_after.rows.dump(),out.references_after,error)&&
         (a::valid_monster_history(out)||fail(error,"Monster history complete actual proof invalid"));
 }
-bool parity(const a::Evidence& local,const a::Evidence& authority){
-    if(!a::monster_shared_state(local.monster_before,authority.monster_before)||!a::monster_shared_state(local.monster_after,authority.monster_after))return false;
-    auto actual=local,expected=authority;actual.monster_before={};actual.monster_after={};expected.monster_before={};expected.monster_after={};
-    actual.retirement_confirmed=expected.retirement_confirmed=false;return actual==expected;
 }
-}
-bool admission(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error){
-    if(!execution_admission(binding,request,authority,error))return false;
+bool admission(const a::Binding& binding,const a::Request& request,std::string& error){
+    if(!execution_admission(binding,request,error))return false;
     uint64_t revision=0;
     if(!state.ready||GetCurrentThreadId()!=state.thread||!a::monster_history(request)||request.snapshot_uuid!=net::current_snapshot_id()||
-       (!a::tick_commands::authority::active()&&bool(authority)==Config::instance().is_host)||
+       (!a::tick_commands::authority::active()&&!Config::instance().is_host)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error))
         return fail(error,error.empty()?"Monster history requires its exact pending current Mainthread/authority":error);
     return true;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
-    if(!admission(binding,request,authority,error))return a::Outcome::RejectedNoEffect;
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
+    if(!admission(binding,request,error))return a::Outcome::RejectedNoEffect;
     if(operations.contains(request.action_uuid)){error="Monster history already entered; replay forbidden";return a::Outcome::Unknown;}
     const auto placed=state.operations.find(request.target_action_uuid);
     const auto moved=moves.find(request.target_action_uuid);const auto removed=removals.find(request.target_action_uuid);
@@ -150,10 +145,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
        !quest_list::references(memory,binding,request.snapshot_uuid,quests,refs,error))return a::Outcome::RejectedNoEffect;
     a::MonsterHistoryOrigin origin{uint8_t(original.action),key,pin.scene,region,evidence.monster_before.actor,evidence.monster_after.actor};
     a::MonsterHistoryProof current;if(!proof(origin,quests,quests,refs,refs,current,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=value;portable.roster.global_random=authority->monster_before.roster.global_random;
-        if(!authority->monster_history_proof||authority->monster_history_proof->origin!=current.origin||
-           authority->monster_history_proof->quests_before!=current.quests_before||authority->monster_history_proof->references_before!=current.references_before||
-           !a::monster_shared_state(portable,authority->monster_before)||ledger(before.money)!=authority->before){error="Monster history Client source/before/Quest/reference/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     identity::Entry place_birth;
     if(placing&&removing&&(!identity::registry.lookup(argument,scope(pin,before),place_birth,error)||place_birth.uid!=uid||place_birth.pointer!=actor.pointer)){
         if(error.empty())error="Monster Place Undo birth differs from exact current actor";return a::Outcome::RejectedNoEffect;}
@@ -161,9 +152,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
         error="Monster Place Redo birth tombstone changed";return a::Outcome::RejectedNoEffect;}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.pin=pin;op.uid=uid;op.ordered=ordered;
     const auto unknown=[&](const std::string& cause){error=op.cause=cause.empty()?"Monster history failed without original cause":cause;return a::Outcome::Unknown;};
-    if(authority){op.attempted=true;const auto seh=action_runtime::seed(state.image,authority->monster_before.roster.global_random);
-        if(seh)return unknown("Monster history Host RNG adoption SEH="+std::to_string(seh));
-        if(!effect(memory,pin,before,value,error,restoring?0:uid)||!a::monster_shared_state(value,authority->monster_before))return unknown(error.empty()?"Monster history adopted RNG before proof differs":error);}
     op.before=before;op.quests_before=quests;op.refs_before=refs;op.evidence.before=ledger(before.money);op.evidence.monster_before=value;
     if(placing&&removing)placed_sources[request.target_action_uuid]={place_birth,quests};
     // SpawnNewMonsterHere_UID owns its counter at +0x1a37b74; ordinary Place uses +0x1a37b70.
@@ -207,7 +195,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(const auto* cause=a::monster_history_transition_error(undo,final,op.evidence.monster_before,op.evidence.monster_after))
         return unknown(std::string("Monster history original transition: ")+cause);
     if(op.evidence.before!=op.evidence.after)return unknown("Monster history original ledger changed");
-    if(authority&&!parity(op.evidence,*authority))return unknown("Monster history Client full original result differs from Host");
     retained[request.target_action_uuid]=op.inverse;op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){error=std::string("Monster history original boundary: ")+exception.what();auto found=operations.find(request.action_uuid);if(found!=operations.end())found->second.cause=error;return a::Outcome::Unknown;}
 catch(...){error="Monster history non-standard original boundary exception";auto found=operations.find(request.action_uuid);if(found!=operations.end())found->second.cause=error;return a::Outcome::Unknown;}

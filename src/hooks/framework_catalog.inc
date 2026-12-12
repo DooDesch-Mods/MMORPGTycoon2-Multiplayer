@@ -344,3 +344,5 @@
 {"framework.step.resume",0x52c760,true},
 {"framework.step.region-rng-constructor",0xa06400,true},
 {"framework.step.region-finish",0x3588f0,true},
+{"mp.preview-id-redirect.construct.4821c0",0x4821c0,false},
+{"mp.preview-id-redirect.find.481f60",0x481f60,false},

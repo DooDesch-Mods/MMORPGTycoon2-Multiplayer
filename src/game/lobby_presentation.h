@@ -1,15 +1,18 @@
 #pragma once
+#include "mt2mp/net/lobby.h"
 #include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace mt2mp::game::lobby_presentation {
-inline std::string lobby_state(bool leaving,bool playing,bool load_attempted,int preparation) {
-    if(leaving)return "leaving";
-    if(playing)return "playing";
-    // Transport admission can finish while the host is still choosing a world.
-    // Only the world preparation flow closes an otherwise open lobby.
-    return load_attempted||preparation!=0?"preparing":"open";
+// What the lobby model needs from the pre-world flow. Transport admission can finish while the host is
+// still choosing a world; only the world preparation flow closes an otherwise open lobby.
+inline net::lobby::Progress lobby_progress(bool playing,bool load_attempted,int preparation,bool world_chosen) {
+    net::lobby::Progress progress;
+    progress.playing=playing;
+    progress.preparing=load_attempted||preparation!=0;
+    progress.world_chosen=world_chosen;
+    return progress;
 }
 enum class Phase : uint8_t { Choosing, Selected, Loading, Preparing, Sending, ClientLoading, Starting, Playing, Leaving, Failed, Creating };
 inline bool parse_phase(std::string_view value,Phase& phase){

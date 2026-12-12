@@ -1,0 +1,8 @@
+{
+  "name": "digest-only",
+  "description": "Lab: check that the per-tick world digest of all peers stays equal, for example after a survey chain without its own check.",
+  "steps": [
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 5},
+    {"block": "digest_equal"}
+  ]
+}

@@ -105,10 +105,10 @@ bool reconcile_history(Memory& memory,const a::Binding& binding,const a::Request
 }
 json history_status(){json out=json::object();for(const auto& [id,op]:history_operations)out[id]={{"attempted",op.attempted},{"confirmed",op.confirmed},{"retired",op.retired},{"cause",op.cause}};return out;}
 }
-a::Outcome perform_history(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
-    uint64_t revision=0;
+a::Outcome perform_history(const a::Binding& binding,const a::Request& request,std::string& error)try{
+    uint64_t revision=0;const bool ordered=a::tick_commands::authority::active();
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||request.canonical_record_key!="dungeon-tiles:"+request.target_action_uuid||
+       (!ordered&&!Config::instance().is_host)||request.canonical_record_key!="dungeon-tiles:"+request.target_action_uuid||
        (request.action!=a::Action::UndoBuilding&&request.action!=a::Action::RedoBuilding)||
        !ui_move_runtime::contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="Dungeon cell history requires exact pending Mainthread world and authority";return a::Outcome::RejectedNoEffect;}
@@ -122,12 +122,8 @@ a::Outcome perform_history(const a::Binding& binding,const a::Request& request,c
        !graph_ready(memory,source.current_graph,api,error)||!prepare_creating(source.current_graph,context,error)){
         if(error.empty())error="Dungeon cell retained original stack graph differs";return a::Outcome::RejectedNoEffect;}
     if(!a::dungeon_palette_wire_fits(request,before.value,before.palette.dungeon.dungeon.dungeon.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.protected_state.dungeon.global_random=authority->dungeon_palette_before.protected_state.dungeon.global_random;
-        if(portable!=authority->dungeon_palette_before||before.palette.dungeon.dungeon.dungeon.money!=authority->before){error="Dungeon cell history Client complete before differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=history_operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){creating=nullptr;replaying=false;error=op.cause=why.empty()?"Dungeon original cell history failed without cause":why;return a::Outcome::Unknown;};
-    if(authority){if(!original_result(action_runtime::seed(state.image,authority->dungeon_palette_before.protected_state.dungeon.global_random),"history Host RNG adoption",error)||
-           !sample(memory,binding,request.snapshot_uuid,intent,before,error,&source.current_graph.quests)||before.value!=authority->dungeon_palette_before)return unknown(error.empty()?"Dungeon history Host RNG readback differs":error);}
     op.before=std::move(before);op.evidence.before=op.before.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_palette_before=op.before.value;
     if(!npc_quest_target_runtime::prepare_dungeon_cells(binding,request,op.zones,error))return unknown(error);
     op.attempted=true;creating=&context;replaying=true;
@@ -140,7 +136,6 @@ a::Outcome perform_history(const a::Binding& binding,const a::Request& request,c
     const auto opposite=request.action==a::Action::UndoBuilding?a::Action::RedoBuilding:a::Action::UndoBuilding;uintptr_t inverse=0;
     if(!building_history_slice::graph_for(opposite,request.target_action_uuid,inverse,error)||!graph_capture(memory,op.before,op.after,inverse,op.inverse,error))return unknown(error);
     op.evidence.after=op.after.palette.dungeon.dungeon.dungeon.money;op.evidence.dungeon_palette_after=op.after.value;op.evidence.undo_confirmed=true;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon history Client complete native result differs from Host");}
     source.current_graph=op.inverse;op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){creating=nullptr;replaying=false;error=std::string("Dungeon cell history boundary: ")+exception.what();return a::Outcome::Unknown;}
 catch(...){creating=nullptr;replaying=false;error="Dungeon cell history non-standard exception";return a::Outcome::Unknown;}

@@ -11,7 +11,7 @@ struct Operation {a::Binding binding;a::Request request;Sample before,after;a::E
     uint32_t calls=0;int32_t ordinal=-1;uintptr_t initiating_view=0;std::string cause;};
 std::optional<Pending> pending;std::map<std::string,Operation> operations;std::map<std::string,uintptr_t> local_views;
 void confirm_entry(void*);
-a::Outcome perform_import(Memory&,const a::Binding&,const a::Request&,const a::Evidence*,const Sample&,std::string&);
+a::Outcome perform_import(Memory&,const a::Binding&,const a::Request&,const Sample&,std::string&);
 bool reject(const std::string& error){++rejected;if(cause!=error){cause=error;LOG_ERROR("[CharacterMembership] {}",error);}return false;}
 bool code(Memory& memory,std::string& error){
     for(const auto& pin:character_membership_codes::helpers){std::vector<unsigned char> bytes(pin.bytes);
@@ -186,7 +186,7 @@ void tick(){if(!pending)return;const auto captured=*pending;pending.reset();a::B
     local_views.emplace(id,captured.view);
     if(!typed_action_runtime::submit_character_membership(id,captured.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterMembership){error="Character membership runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Character membership original already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
@@ -197,12 +197,10 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!a::character_membership_wire_fits(request,before.value,before.money,error))return a::Outcome::RejectedNoEffect;
     if(intent.command==a::CharacterMembershipCommand::CreateVariant){std::string expected;
         if(before.value.selected.parent>=0||!next_name(before.manager,before.value.selected.name,expected,error)||expected!=intent.name){if(error.empty())error="Character original next unused variant name differs";return a::Outcome::RejectedNoEffect;}}
-    if(authority){auto portable=before.value;portable.global_random=authority->character_membership_before.global_random;
-        if(portable!=authority->character_membership_before||before.money!=authority->before){error="Character membership Client current complete prior state differs from Host";return a::Outcome::RejectedNoEffect;}}
-    if(intent.command==a::CharacterMembershipCommand::Import)return perform_import(memory,binding,request,authority,before,error);
+    if(intent.command==a::CharacterMembershipCommand::Import)return perform_import(memory,binding,request,before,error);
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){executing=false;error=op.cause=why.empty()?"Character membership original failed without cause":why;return a::Outcome::Unknown;};
-    op.seed_attempted=true;const auto desired=authority?authority->character_membership_before.global_random:before.value.global_random;
+    op.seed_attempted=true;const auto desired=before.value.global_random;
     const auto seed=action_runtime::seed(state.image,desired);if(seed)return unknown("Character membership Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error,nullptr,&request)||op.before.value.global_random!=desired||op.before.value.manager_sha!=intent.before_sha)return unknown(error.empty()?"Character membership prepared current state differs":error);
     op.evidence.before=op.before.money;op.evidence.character_membership_before=op.before.value;
@@ -228,7 +226,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
             if(created==op.after.definitions.definitions.end())return unknown("Character original new global slot absent before native UI selection");
             const auto ui_seh=show_created(view->second,created->object);if(ui_seh)return unknown("Character native initiating variant selection/Rename SEH="+std::to_string(ui_seh));}}
     op.evidence.after=op.after.money;op.evidence.character_membership_after=op.after.value;
-    if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Character membership Client original complete result differs from Host");}
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){executing=false;error=std::string("Character membership perform boundary: ")+exception.what();return a::Outcome::Unknown;}
 catch(...){executing=false;error="Character membership perform non-standard exception";return a::Outcome::Unknown;}
