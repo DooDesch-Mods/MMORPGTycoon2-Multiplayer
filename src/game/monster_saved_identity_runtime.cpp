@@ -263,11 +263,11 @@ bool seal_world(const opened::CurrentWorld& world, bool, std::string& error) {
         }
     }
     if(observer().scene_census){
-        if(host_active){if(!remove_diagnostics::scene_scenery::capture_saved(*observer().scene_census,records.scene_scenery,error))return reject(error,error);}
+        if(host_active){if(!world_targets::scene_scenery::capture_saved(*observer().scene_census,records.scene_scenery,error))return reject(error,error);}
         else if(prepared_present&&prepared.scene_scenery.present)records.scene_scenery=prepared.scene_scenery;
         else {records.scene_scenery.present=true;records.scene_scenery.root_present=true;for(const auto& row:observer().scene_census->scenery_saved)records.scene_scenery.rows.push_back({row.record,row.record});
             std::sort(records.scene_scenery.rows.begin(),records.scene_scenery.rows.end(),[](const auto& first,const auto& second){return first.record<second.record;});}
-        if(!remove_diagnostics::scene_scenery::prepare_saved(*observer().scene_census,records.scene_scenery,error,!export_mode))return reject(error,error);
+        if(!world_targets::scene_scenery::prepare_saved(*observer().scene_census,records.scene_scenery,error,!export_mode))return reject(error,error);
     }
     std::sort(records.rows.begin(),records.rows.end(),[](const auto& a,const auto& b){return a.record<b.record;});
     if(!host_active&&prepared_present&&records.rows!=prepared.rows)return reject(error,"Monster companion complete direct-record set differs");

@@ -4,7 +4,7 @@
 #include "typed_action_runtime.h"
 #include "session_provider.h"
 #include "live_host_state/economic_fence.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/game/native_engine.h"
 #ifndef WIN32_LEAN_AND_MEAN
@@ -18,7 +18,7 @@
 #include <set>
 namespace mt2mp::game::loan_diagnostics {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& why){e=why;return false;}
 template<class T>bool at(uintptr_t p,size_t offset,T& out,std::string& e){if(!p||p>UINTPTR_MAX-offset)return fail(e,"loan native address extent invalid");return memory.copy(p+offset,&out,sizeof out,e);}
 bool ap(uintptr_t p,uintptr_t image,uintptr_t expected,std::string& e){uintptr_t got=0;return at(p,0,got,e)&&(got==image+expected||fail(e,"loan actual native class differs expected="+std::to_string(expected)));}

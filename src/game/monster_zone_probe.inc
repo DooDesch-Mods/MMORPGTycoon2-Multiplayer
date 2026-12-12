@@ -4,10 +4,10 @@ namespace zone_probe_detail {
 bool shared_admission(const json& controller,bool input,const std::string& snapshot,
                       action_session::Binding& binding,std::optional<action_session::Context>& context,std::string& e){
     context.reset();const auto& config=Config::instance();
-    if(!controller.value("ordered",false))return monster_zone_shared_ui::admit(controller,config.local_test,
+    if(!controller.value("ordered",false))return monster_zone_shared_ui::admit(controller,mt2mp::lab::unlocked(),
         zone_action_runtime::pending_ui(),snapshot,binding,typed_action_runtime::network_binding,e);
     bool inside=false;action_session::Context actual;
-    if(!config.local_test||!controller.value("started",false)||controller.value("locked",true)||zone_action_runtime::pending_ui())
+    if(!mt2mp::lab::unlocked()||!controller.value("started",false)||controller.value("locked",true)||zone_action_runtime::pending_ui())
         return fail(e,"Ordered Zone UI requires ready owned Controller without pending capture");
     if(!typed_action_runtime::original_go_admission(inside,e))return false;
     if(input&&!inside)return fail(e,"Ordered Zone native input requires actual OriginalGo");
@@ -192,7 +192,7 @@ bool monster_zone_probe_impl(const json& args,json& result,std::string& error,bo
     if(phase!="state"&&!d::fault.empty())return fail(error,"zone probe previous Unknown blocks new input: "+d::fault);
     if(d::attempts.size()>=64)return fail(error,"zone probe token limit reached");
     const auto& config=Config::instance();const auto controller=typed_action_runtime::controller_status();
-    if(!config.local_test||(!shared&&(!config.is_host||!controller.contains("initialized")||controller.at("initialized")!=false||net::session_wire::peers()>1)))
+    if(!mt2mp::lab::unlocked()||(!shared&&(!config.is_host||!controller.contains("initialized")||controller.at("initialized")!=false||net::session_wire::peers()>1)))
         return fail(error,"zone probe requires isolated local-test Host with uninitialized Controller");
     action_session::Binding action_binding;std::optional<action_session::Context> action_context;const auto common_snapshot=net::current_snapshot_id();
     if(shared&&!d::shared_admission(controller,phase!="state",common_snapshot,action_binding,action_context,error))return false;
@@ -260,11 +260,11 @@ bool monster_zone_probe_impl(const json& args,json& result,std::string& error,bo
         if(receipt.attempted)d::attempts.at(token)=result;
         return ok;
     }
-    placement_ui_probe::Binding binding;std::vector<Option> available;json selected;
+    placement_tool::Binding binding;std::vector<Option> available;json selected;
     if(phase=="open"){
-        placement_ui_probe::Request request;request.family=placement_ui_probe::Family::MonsterZone;request.type="MonsterZone";
-        placement_ui_probe::Context context{image,uintptr_t(before_world.origin.state),before_world.origin.world_epoch,before_world.origin.generation,thread};placement_ui_probe::ProcessMemory ui_memory;
-        if(!placement_ui_probe::read_existing_tool(ui_memory,context,request,binding,error)||binding.behaviour!=brush)return fail(error,error.empty()?"zone probe original ItemButton binding differs":error);
+        placement_tool::Request request;request.family=placement_tool::Family::MonsterZone;request.type="MonsterZone";
+        placement_tool::Context context{image,uintptr_t(before_world.origin.state),before_world.origin.world_epoch,before_world.origin.generation,thread};native_memory::ProcessMemory ui_memory;
+        if(!placement_tool::read_existing_tool(ui_memory,context,request,binding,error)||binding.behaviour!=brush)return fail(error,error.empty()?"zone probe original ItemButton binding differs":error);
     }else{
         uintptr_t active=0;if(!field(memory,cursor,0x190,active,error))return false;
         result["tool_active"]=active==brush;

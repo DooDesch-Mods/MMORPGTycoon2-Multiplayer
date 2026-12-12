@@ -4,7 +4,7 @@
 #include "day_guards.h"
 #include "pointer_store.h"
 #include "live_host_state/scalar_store.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "live_host_state/native_bulk_read.h"
 #include "typed_action/sidecar_adapter.h"
 #include "session_provider.h"
@@ -21,7 +21,7 @@
 #include <cstring>
 namespace mt2mp::game::live_host_state::day {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool originals_prepared=false;
 bool fail(std::string& e,const std::string& s){e=s;return false;}
 template<class T>bool at(uintptr_t p,size_t offset,T& value,std::string& e){if(!p||p>UINTPTR_MAX-offset)return fail(e,"Day native address extent invalid");return memory.copy(p+offset,&value,sizeof value,e);}

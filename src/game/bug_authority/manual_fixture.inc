@@ -21,7 +21,7 @@ bool fixture_code(Owner& o,std::string& e){
 bool fixture_read(Owner& o,FixtureState& s,std::string& e){
     staff::Capture pin;
     if(!staff::authorize_ui_update(pin,e))return false;
-    if(!Config::instance().local_test||GetCurrentThreadId()!=o.thread||pin.image!=o.image||pin.thread!=o.thread)
+    if(!mt2mp::lab::unlocked()||GetCurrentThreadId()!=o.thread||pin.image!=o.image||pin.thread!=o.thread)
         return fail(e,"BugButton fixture requires owned local GameUpdate/Mainthread/process");
     if(!staff::bug_policy::ready_controller(typed_action_runtime::controller_status(),typed_action_runtime::live_state_active(),e)||
        !action::selected_session().current(s.context,e)||!typed_action_runtime::network_binding(s.context.snapshot_uuid,s.binding,e))return false;

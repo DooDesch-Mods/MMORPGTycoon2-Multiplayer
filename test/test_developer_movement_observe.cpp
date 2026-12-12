@@ -7,7 +7,7 @@
 using namespace mt2mp::game;
 namespace {
 std::map<uintptr_t,unsigned char> fixture_bytes;
-remove_diagnostics::LocalTarget bound;
+world_targets::LocalTarget bound;
 developer_staff::Capture capture;
 developer_staff::job_census::Census census;
 std::string resolver_error;
@@ -46,7 +46,7 @@ void root_region(){const uintptr_t root=map+0x1c0;
     put(actor+0x170,root);put(actor+0x178,fixture_region);
 }
 }
-namespace mt2mp::game::remove_diagnostics {
+namespace mt2mp::game::world_targets {
 bool resolve_local_target(uintptr_t,uintptr_t,LocalTarget& out,std::string& error){
     ++resolves;if(!resolver_error.empty()){error=resolver_error;return false;}out=bound;
     if(change_binding&&resolves==2)out.record_key="action:changed";

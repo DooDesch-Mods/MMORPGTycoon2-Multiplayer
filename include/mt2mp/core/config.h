@@ -34,6 +34,9 @@ struct Config {
     bool framework_profile_verified = false;
     std::string framework_profile_directory;
     bool diagnostic_mailbox_enabled = false;
+    // The lab gate decision of framework_profile::configure, logged by log_lab_access() once the
+    // log file is open; configure runs before Logger::init.
+    std::string lab_access_line;
     std::string runtime_root;
     std::string run_id;
     uint64_t peer_id = 0;
@@ -50,5 +53,16 @@ struct Config {
 private:
     Config() = default;
 };
+
+namespace lab {
+// The one gate for every test hook: diagnostic mailbox, probe and fixture operations, lab evidence,
+// pointer input and lab window setup. Only the launcher test profile opens it (lab_access.h).
+// Config::local_test only selects the loopback transport and never stands in for this gate.
+inline bool unlocked() { return Config::instance().diagnostic_mailbox_enabled; }
+}
+
+// Writes Config::lab_access_line to the log at info level. Call it right after Logger::init, on every
+// profile, so the log shows whether the lab hooks are open or closed.
+void log_lab_access();
 
 } // namespace mt2mp

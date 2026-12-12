@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 namespace mt2mp::action_session {struct Binding;struct Request;}
-namespace mt2mp::game::remove_diagnostics {
+namespace mt2mp::game::world_targets {
 struct CharacterBossRetirement {
     uint64_t ticket=0;
     std::vector<std::string> retired_keys;

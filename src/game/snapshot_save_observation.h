@@ -6,6 +6,7 @@
 #include <bcrypt.h>
 #include "npc_probe.h"
 #include "snapshot_construction.h"
+#include "preview_id_space.h"
 
 namespace mt2mp::game::snapshot_save_observation {
 using Json=nlohmann::json;
@@ -61,6 +62,7 @@ inline Json read(bool shared=false,bool initial=false){
         Json rows=Json::array();
         std::sort(census.rows.begin(),census.rows.end(),[](const auto& a,const auto& b){return a.local_uid<b.local_uid;});
         for(const auto& row:census.rows){std::array<uint32_t,10> pose{};size_t slot=0;
+            require(preview_ids::space().require_shared(row.local_uid,"the saved NPCs"),preview_ids::describe(preview_ids::space().leaked()));
             for(float f:row.rotation)pose[slot++]=std::bit_cast<uint32_t>(f);
             for(float f:row.position)pose[slot++]=std::bit_cast<uint32_t>(f);
             for(float f:row.scale)pose[slot++]=std::bit_cast<uint32_t>(f);

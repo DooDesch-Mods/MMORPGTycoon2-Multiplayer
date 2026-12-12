@@ -35,7 +35,7 @@ Fence fence;
 mt2mp::game::building_mixed_identity::opened_file::CurrentWorld world;
 float scale=0;unsigned refresh_calls=0,world_reads=0,clock_reads=0;bool world_ok=true,clock_ok=true;unsigned throw_provider=0;uintptr_t unreadable=0;
 }
-namespace placement_ui_probe {
+namespace native_memory {
 bool ProcessMemory::copy(uintptr_t address,void* out,size_t size,std::string& error){if(address==fixture::unreadable){error="exact AP read failure";return false;}std::memcpy(out,reinterpret_cast<const void*>(address),size);return true;}
 }
 namespace mt2mp::game::native_open_runtime {bool read_current_world(building_mixed_identity::opened_file::CurrentWorld& out,std::string& error){if(fixture::throw_provider==2)throw std::runtime_error("exact NativeOpen exception");if(!fixture::world_ok){error="exact world unavailable";return false;}++fixture::world_reads;out=fixture::world;return true;}}
@@ -43,8 +43,9 @@ namespace mt2mp::game::native {bool read_clock(ClockState& out,std::string& erro
 namespace mt2mp::net {uint64_t current_world_epoch(){return 7;}}
 namespace mt2mp::game::live_host_state {fixture::Fence& economic_fence(){return fixture::fence;}}
 
+namespace mt2mp::lab {inline bool unlocked(){return false;}}
 namespace mt2mp::game::typed_action_runtime {
-struct Config {bool local_test=false;static Config& instance(){static Config value;return value;}};
+struct Config {static Config& instance(){static Config value;return value;}};
 struct MT2FW_MT2_StepReceipt {uint64_t tick=0,completed_tick=0,lease=0,generation=0,session=0,world_epoch=0;uint32_t phase=0;};
 struct OrderedSteps {bool diagnostic_read(MT2FW_MT2_StepReceipt&,std::string& error){error="fixture diagnostic unavailable";return false;}};
 struct Runtime {
@@ -57,7 +58,7 @@ struct Runtime {
     std::unique_ptr<OrderedSteps> ordered_steps;
 };
 std::atomic<Runtime*> published_runtime=nullptr;
-placement_ui_probe::ProcessMemory weapon_memory;
+native_memory::ProcessMemory weapon_memory;
 uintptr_t weapon_image=0x140000000;
 #include "toon_time_fence/runtime.inc"
 }

@@ -51,6 +51,7 @@
 #include "duplicate_runtime.h"
 #include "scenery_stroke_runtime.h"
 #include "scenery_gesture.h"
+#include "placement_tool/tool_reader.h"
 #include "placement_ui_probe/ui_probe.h"
 #include "scenery_gesture_code.h"
 #include "building_clearance_runtime.h"
@@ -99,7 +100,7 @@
 #include "boss_phase_reader.h"
 #include "boss_phase_property.h"
 #include "prop_text_dungeon.h"
-#include "ui_remove/diagnostic/ui_diagnostic.h"
+#include "ui_remove/native_call/ui_native_call.h"
 #include "mt2mp/core/config.h"
 #include "scenery_kiss/native_catalog.h"
 #include "scenery_kiss/ui_contract.h"
@@ -110,13 +111,13 @@
 #include "move_widget_refresh.h"
 #include "mt2mp/core/hash.h"
 #include "move_ui_probe/contract.h"
-#include "move_ui_probe/native_guards.h"
+#include "move_ui/native_guards.h"
 #include "object_ui_probe/contract.h"
 #include "object_ui_probe/native_guards.h"
 #include "typed_action_runtime.h"
 #include "npc_probe.h"
 #include "monster_action_runtime.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "multiplayer_world/native_binding_adapter.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
 #include "object_identity/remove_runtime/copy/undo_witness.h"
@@ -180,14 +181,14 @@ bool world(Runtime& r,host::WorldState& out,std::string& e){
     if(!host::resolve_lookup(r.memory.process,r.image,"7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",api,e))return false;
     host::Reader reader(r.memory.process,origin,r.image,r.thread,api);return reader.current(out,true,e);
 }
-bool current_prop(Runtime& r,const remove_diagnostics::LocalTarget& target,host::WorldState& w,native::BuildingState& building,std::string& e){
+bool current_prop(Runtime& r,const world_targets::LocalTarget& target,host::WorldState& w,native::BuildingState& building,std::string& e){
     host::NativeOrigin origin;host::LookupApi api;
     if(!host::resolve_lookup(r.memory.process,r.image,"7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",api,e))return false;
     host::Reader reader(r.memory.process,origin,r.image,r.thread,api);prop_lease::Prop prop;
     if(!reader.current(w,true,e)||!reader.prop(reinterpret_cast<void*>(target.object),target.uid,prop,e)||!scenery_kiss::read_action_prop(target.uid,building,e))return false;
     if(w.origin.world_epoch!=target.world_epoch||w.origin.generation!=target.world_generation||building.prop.uid!=target.uid||building.type!=target.type||building.variant!=target.variant){e="move native World, UID or type/variant changed";return false;}
     std::string dungeon_scene;bool dungeon=false;
-    if(!remove_diagnostics::dungeon_building_scene(target,dungeon_scene,dungeon,e))return false;
+    if(!world_targets::dungeon_building_scene(target,dungeon_scene,dungeon,e))return false;
     if(!target.normal_building&&!target.normal_scenery&&!dungeon){e=target.kind_cause.empty()?"move target is not a supported current Building":target.kind_cause;return false;}
     if(target.normal_scenery&&!scenery_kiss::move_code(r.memory.process,r.image,e))return false;
     host::WorldState after;
@@ -237,12 +238,12 @@ bool Services::bind_target(const move_kiss::Origin& o,uintptr_t ghost,uintptr_t 
     }
     family=move_kiss::Family::Prop;
     host::WorldState w;if(!world(runtime,w,e))return false;
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_local_target(w.selection,object,target,e)||target.uid!=uid||target.snapshot_id!=o.snapshot_uuid||
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_local_target(w.selection,object,target,e)||target.uid!=uid||target.snapshot_id!=o.snapshot_uuid||
        target.world_epoch!=o.world_epoch||target.world_generation!=o.generation){if(e.empty())e="move UI native target differs from snapshot";return false;}
     native::BuildingState actual;if(!current_prop(runtime,target,w,actual,e))return false;
     std::string dungeon_scene;bool dungeon=false;
-    if(!remove_diagnostics::dungeon_building_scene(target,dungeon_scene,dungeon,e))return false;
+    if(!world_targets::dungeon_building_scene(target,dungeon_scene,dungeon,e))return false;
     if(!target.normal_building&&!target.normal_scenery&&!dungeon){e=target.kind_cause.empty()?"move target is not a supported current Building":target.kind_cause;return false;}
     uintptr_t ghost_blueprint=0,ap=0,shard=0;bool movable=false;
     const auto exception=can_move(runtime.image,object,movable);
@@ -337,14 +338,14 @@ bool hook_route(Runtime& r,std::string& e){
 #include "move_selection_refresh.inc"
 #include "move_widget_refresh.inc"
 struct ExecuteServices final:move_kiss::ExecutionServices {
-    Runtime& runtime;remove_diagnostics::LocalTarget target;
+    Runtime& runtime;world_targets::LocalTarget target;
     host::WorldState before_world;witness::UndoWitness undo_before;action::Request request;
     witness::SelectionWitness selection_before;move_selection_refresh::Receipt outline_refresh;
     move_widget_refresh::Receipt widget_refresh;
     explicit ExecuteServices(Runtime& r):runtime(r){}
     bool prepare(const action::Request& req,move_kiss::LocalBinding& b,std::string& e)override{
         request=req;uint64_t revision=0;
-        if(!contract::pending(typed_action_runtime::status(),req,revision,e)||!remove_diagnostics::resolve_record_target(req.snapshot_uuid,req.canonical_record_key,target,e))return false;
+        if(!contract::pending(typed_action_runtime::status(),req,revision,e)||!world_targets::resolve_record_target(req.snapshot_uuid,req.canonical_record_key,target,e))return false;
         native::BuildingState actual;
         if(!current_prop(runtime,target,before_world,actual,e)||!ledger(b.ledger,e)||!witness::read_undo(runtime.memory.process,runtime.image,undo_before,e))return false;
         if(undo_before.active_graph){e="move native Undo graph already active";return false;}
@@ -355,7 +356,7 @@ struct ExecuteServices final:move_kiss::ExecutionServices {
         bool movable=false;const auto exception=can_move(runtime.image,target.object,movable);
         if(exception||!movable){e="move native CanMove rejected SEH="+std::to_string(exception);return false;}
         if(req.dungeon_building){
-            if(!remove_diagnostics::is_dungeon_building_target(target,req.dungeon_scene,e))return false;
+            if(!world_targets::is_dungeon_building_target(target,req.dungeon_scene,e))return false;
             if(req.dungeon_scene!="world"){
                 uintptr_t shard=0,dungeon=0;int32_t instances=-1;
                 if(!runtime.memory.read(target.object+0x170,&shard,sizeof shard,e)||!shard||
@@ -528,7 +529,7 @@ void tick_core_capture(){
     scenery_stroke::tick();
     auto* r=published.load(std::memory_order_acquire);if(!r||!enabled()||!r->pending)return;
     const auto intent=*r->pending;const auto id=r->pending_id;r->pending.reset();r->pending_id.clear();std::string e;
-    move_kiss::Origin fresh;remove_diagnostics::LocalTarget target;native::BuildingState actual;
+    move_kiss::Origin fresh;world_targets::LocalTarget target;native::BuildingState actual;
     const bool npc=npc_intent(intent),monster=intent.family==move_kiss::Family::DirectMonster;
     action::BuildingState npc_before;std::string npc_key;
     if(!cleanup(*r,intent,e)||!r->services.active(fresh,e)||fresh!=intent.origin||
@@ -538,7 +539,7 @@ void tick_core_capture(){
          npc?!npc_probe::action_runtime::move_capture_binding(intent.origin.snapshot_uuid,
                  intent.origin.world_epoch,intent.origin.generation,intent.target,intent.local_uid,
                  npc_before,npc_key,e)||npc_key!=intent.object_key||npc_before!=intent.before:
-            !remove_diagnostics::resolve_record_target(intent.origin.snapshot_uuid,intent.object_key,target,e)||
+            !world_targets::resolve_record_target(intent.origin.snapshot_uuid,intent.object_key,target,e)||
                  target.object!=intent.target||target.uid!=intent.local_uid||
                  !scenery_kiss::read_action_prop(target.uid,actual,e)||
                  world_state::building_state(actual)!=intent.before)){

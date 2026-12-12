@@ -1,13 +1,13 @@
 #include "retire.h"
 #include "developer_staff/probe.h"
 #include "developer_staff/entry_fingerprints.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "mt2mp/core/hash.h"
 #include <map>
 #include <cmath>
 namespace mt2mp::game::developer_staff::retirement {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 std::map<std::string,nlohmann::json> receipts;
 bool locked=false;
 bool fail(std::string& e,const std::string& why){e=why;return false;}

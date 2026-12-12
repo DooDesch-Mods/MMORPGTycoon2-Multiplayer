@@ -19,7 +19,7 @@ bool capture_loaded(const std::string& snapshot,const action_session::Binding& b
         LocalJob link;link.job=job.pointer;link.building=job.building;link.building_proxy=job.building_proxy;link.region=job.region;
         if(!link.building||!link.building_proxy||!link.region||!at(link.building,0x18,link.building_uid,e)||!link.building_uid)
             return fail(e,e.empty()?"Loaded construction Building/full UID/weak proxy/Region absent":e);
-        if(!remove_diagnostics::resolve_current_building_key(snapshot,link.building,link.building_uid,link.building_key,e))return false;
+        if(!world_targets::resolve_current_building_key(snapshot,link.building,link.building_uid,link.building_key,e))return false;
         if(!keys.insert(link.building_key).second)return fail(e,"Loaded construction has two Jobs for one canonical Building");
         Target target;if(!building(before,link,target,e))return false;
         if(target.binding.snapshot_id!=snapshot||!occurrence(link,job,target.binding.object,target.region,copy,e))

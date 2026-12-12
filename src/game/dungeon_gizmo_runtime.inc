@@ -1,6 +1,6 @@
 namespace dungeon_gizmo {
 namespace {
-using Command=a::ui_diagnostic::UiCommand;
+using Command=a::ui_native_call::UiCommand;
 Command original=nullptr;uint64_t generation=0,captures=0,submitted=0,rejected=0;
 bool installed=false,ready=false,fault=false,replaying=false,callback_failed=false;std::string cause,last_action;
 uintptr_t replay_receiver=0;uint32_t original_calls=0;a::DungeonGizmoEdit replay_edit=a::DungeonGizmoEdit::Gold;int32_t replay_value=0;
@@ -96,7 +96,7 @@ bool replay_record_equals(const void* record,const char*){
 }
 bool entry(void* receiver,void* record)try{
     if(!original){fault=true;return reject("Gizmo original unavailable");}if(!net::session_wire::connected()&&!replaying)return original(receiver,record);
-    Memory memory;std::string error;a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
+    Memory memory;std::string error;a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error)){fault=true;return reject(error);}
     int edit=-1;for(size_t i=0;i<dungeon_gizmo_record::labels.size();++i){bool match=false;
         if(!command_token_label::read(memory,record,dungeon_gizmo_record::labels[i],match,error)){fault=true;return reject(error);}if(match){edit=int(i);break;}}
     if(edit<0){bool destroy=false;
@@ -199,10 +199,10 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     const auto desired_rng=authority?authority->dungeon_gizmo_before.global_random:before.value.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Gizmo Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired_rng)return unknown(error.empty()?"Gizmo Host RNG readback differs":error);
     op.evidence.before=op.before.dungeon.dungeon.dungeon.dungeon.money;op.evidence.dungeon_gizmo_before=op.before.value;
-    a::ui_diagnostic::Api api;a::ui_diagnostic::Window command_window;command_window.window=saved.object;if(!a::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
+    a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=saved.object;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
     const auto command=std::string(dungeon_gizmo_record::labels[size_t(intent.edit)])+" "+std::to_string(intent.value);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label=command.c_str();api.label_equals=&replay_record_equals;
-    a::ui_diagnostic::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=saved.object;replay_edit=intent.edit;replay_value=intent.value;original_calls=0;state_callback_target=op.before.target;
-    const bool returned=a::ui_diagnostic::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;const bool ui_callback_failed=callback_failed;reset_replay();
+    a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=saved.object;replay_edit=intent.edit;replay_value=intent.value;original_calls=0;state_callback_target=op.before.target;
+    const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;const bool ui_callback_failed=callback_failed;reset_replay();
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed||ui_callback_failed||fault)return unknown(error.empty()?(cause.empty()?"Gizmo original transaction lacks exact once/record cleanup":cause):error);
     a::DungeonGizmoState projected;if(!a::dungeon_gizmo_project(intent,op.before.value,projected))return unknown("Gizmo original result projection missing");
     const auto* refreshed=selected(projected,intent.key);if(!refreshed)return unknown("Gizmo original result target missing");auto refreshed_values=*refreshed;

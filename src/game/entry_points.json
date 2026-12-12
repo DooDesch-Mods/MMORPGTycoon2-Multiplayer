@@ -1,0 +1,802 @@
+{
+ "format": 1,
+ "description": "Entry point table. Every plugin route of the Framework catalog (adapters/mt2/multiplayer-catalog.json, names starting with mp.) and every tool class of the game has one class. The table feeds isolation and the state digest. It never blocks a player. tools/entry_table.py reads and checks it.",
+ "classes": {
+  "shared_world": "The hooked original changes state every peer must hold identically.",
+  "local_only": "The original changes state only this peer holds (editor windows, cursor, selection, caches); nothing replays it.",
+  "presentation_only": "The original only draws, animates or plays sound; nothing a later tick reads."
+ },
+ "preview_ids": {
+  "redirected": "Takes object IDs on the game thread outside the ordered tick; the preview-ID redirect keeps them out of the shared counter.",
+  "none_found": "Static analysis of the game build found no path that builds an mmoObject; not run in game.",
+  "unverified": "May take object IDs; the redirect covers it only when it runs on the game thread outside the ordered tick."
+ },
+ "basis": {
+  "name": "Class taken from the class or route name only; the original was not inspected."
+ },
+ "class_rule": "A route has the class of its family, unless entries holds its own record. Tools are listed one by one.",
+ "families": {
+  "Purchase/subscription price": {
+   "class": "shared_world"
+  },
+  "Economic authority fence": {
+   "class": "shared_world"
+  },
+  "Co-op source-first world and management batch": {
+   "class": "shared_world"
+  },
+  "BusinessNextDayFinances": {
+   "class": "shared_world"
+  },
+  "Bug lifecycle and saved identity": {
+   "class": "shared_world"
+  },
+  "Co-op source-first building text, Boss phase order and statistic purchase": {
+   "class": "shared_world"
+  },
+  "Private original Dungeon Instance lifecycle admission": {
+   "class": "shared_world"
+  },
+  "Private caller-scoped Control input admission": {
+   "class": "shared_world",
+   "reason": "Taking and releasing control of a Character moves the real actor."
+  },
+  "Dungeon original placement and paint input capture": {
+   "class": "shared_world"
+  },
+  "Private Dungeon Gizmo history admission": {
+   "class": "shared_world"
+  },
+  "Time Activate/Update": {
+   "class": "shared_world"
+  },
+  "Private NPC and Boss actor admission": {
+   "class": "shared_world"
+  },
+  "Co-op source-first service pricing and character Rename UI": {
+   "class": "shared_world"
+  },
+  "ClockUpdate": {
+   "class": "shared_world"
+  },
+  "HUD native Time and Calendar": {
+   "class": "presentation_only",
+   "preview_ids": "none_found",
+   "reason": "HUD widgets that show the shared clock and calendar; they do not write it.",
+   "basis": "name"
+  },
+  "Tutorial, Research, Staff, starting-point authority": {
+   "class": "shared_world"
+  },
+  "Building and Scenery capture": {
+   "class": "shared_world"
+  },
+  "Remove ownership observers": {
+   "class": "shared_world",
+   "reason": "The hooked originals are the remove functions; the observer only watches them."
+  },
+  "Co-op source-first original selection Group/Ungroup commands": {
+   "class": "shared_world"
+  },
+  "Co-op source-first native Logo editor and owned adoption": {
+   "class": "shared_world"
+  },
+  "SoftwareCalculateRating": {
+   "class": "shared_world"
+  },
+  "SoftwareCalculateFun": {
+   "class": "shared_world"
+  },
+  "SoftwareTick": {
+   "class": "shared_world"
+  },
+  "SoftwareTickerTick": {
+   "class": "shared_world"
+  },
+  "SubscriberNewDay": {
+   "class": "shared_world"
+  },
+  "Subscriber retirement": {
+   "class": "shared_world"
+  },
+  "Region SetPreset": {
+   "class": "shared_world"
+  },
+  "Region properties": {
+   "class": "shared_world"
+  },
+  "SubscriberUpdateNeeds": {
+   "class": "shared_world"
+  },
+  "SubscriberBrainTick": {
+   "class": "shared_world"
+  },
+  "NeedSetSet": {
+   "class": "shared_world"
+  },
+  "NeedSetIncrement": {
+   "class": "shared_world"
+  },
+  "NeedSetAddAssign": {
+   "class": "shared_world"
+  },
+  "NeedSetSubtractAssign": {
+   "class": "shared_world"
+  },
+  "Private original Character lifecycle admission": {
+   "class": "shared_world"
+  },
+  "Private actual base Character death admission": {
+   "class": "shared_world"
+  },
+  "Private interventions and Boss stream admission": {
+   "class": "shared_world"
+  },
+  "Character AdjustAttribute authority": {
+   "class": "shared_world"
+  },
+  "Ordered Toon camera-independent attribute cadence": {
+   "class": "shared_world",
+   "reason": "Scheduling gate of the Toon update; decides when attributes change."
+  },
+  "Toon visual equip": {
+   "class": "presentation_only",
+   "preview_ids": "unverified",
+   "reason": "Shows the equipped weapon on a Toon. Runs inside the ordered tick for Toons in view; an ID taken there counts as shared.",
+   "basis": "name"
+  },
+  "Co-op source-first Host-owned GameMaster policy": {
+   "class": "shared_world"
+  },
+  "Ordered Toon camera-independent travel rotation": {
+   "class": "shared_world",
+   "reason": "Decides whether the original travel rotation runs, which feeds Toon movement."
+  },
+  "Monster EntityUpdate authority": {
+   "class": "shared_world"
+  },
+  "Co-op source-first NPC level command and Dungeon instance Accept": {
+   "class": "shared_world"
+  },
+  "Ordered NPC camera-independent scheduling": {
+   "class": "shared_world",
+   "reason": "Scheduling gate of the NPC update."
+  },
+  "Toon time normalization": {
+   "class": "shared_world"
+  },
+  "Ordered Toon camera scheduling gate": {
+   "class": "shared_world",
+   "reason": "Scheduling gate of the Toon update."
+  },
+  "Thought D1 lifetime and Zone ownership cleanup": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original Building Service membership": {
+   "class": "shared_world"
+  },
+  "Co-op source-first native Building UserSetState": {
+   "class": "shared_world"
+  },
+  "Co-op source-first District name and description setters": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original District title position setter": {
+   "class": "shared_world"
+  },
+  "District property input capture": {
+   "class": "shared_world"
+  },
+  "Network leaf observer": {
+   "class": "shared_world",
+   "reason": "The hooked originals change the network graph; the observer only watches them."
+  },
+  "Network node UI": {
+   "class": "shared_world"
+  },
+  "Network pipe UI": {
+   "class": "shared_world"
+  },
+  "Path actions": {
+   "class": "shared_world"
+  },
+  "VIP alert lifecycle cleanup": {
+   "class": "shared_world"
+  },
+  "ModeUpdate": {
+   "class": "shared_world"
+  },
+  "Quest rating completion authority": {
+   "class": "shared_world"
+  },
+  "Quest display destination authoring": {
+   "class": "shared_world"
+  },
+  "Co-op source-first management batch": {
+   "class": "shared_world"
+  },
+  "Private Host-authoritative Client Release Frame adoption": {
+   "class": "shared_world"
+  },
+  "Intro scenario Update and Event startup routes": {
+   "class": "shared_world"
+  },
+  "VIP original update": {
+   "class": "shared_world"
+  },
+  "Campaign expiry IsActive observer": {
+   "class": "shared_world"
+  },
+  "Building history Undo/Redo": {
+   "class": "shared_world"
+  },
+  "Private Character Ability membership admission": {
+   "class": "shared_world"
+  },
+  "Co-op source-first Character-owned Ability Apply UI transaction": {
+   "class": "shared_world"
+  },
+  "Original Dungeon build cursor boundaries": {
+   "class": "local_only",
+   "preview_ids": "redirected",
+   "reason": "Cursor selection and tool switch (SetBehaviour). Picking the network node tool builds a preview node on every pick."
+  },
+  "Private authored Boss cursor release admission": {
+   "class": "shared_world"
+  },
+  "Co-op source-first Dungeon palette command capture": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original Dungeon Tile stroke": {
+   "class": "shared_world"
+  },
+  "District paint, erase and finish capture": {
+   "class": "shared_world"
+  },
+  "Modular building input capture": {
+   "class": "shared_world"
+  },
+  "Monster Release capture": {
+   "class": "shared_world"
+  },
+  "Move Purchase capture": {
+   "class": "shared_world"
+  },
+  "NPC Release capture": {
+   "class": "shared_world"
+  },
+  "Wall/Pass path capture": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original Scenery brush and eraser stroke": {
+   "class": "shared_world"
+  },
+  "Region level": {
+   "class": "shared_world"
+  },
+  "Terrain paint": {
+   "class": "shared_world"
+  },
+  "Terrain height": {
+   "class": "shared_world"
+  },
+  "Monster Zone action capture": {
+   "class": "shared_world"
+  },
+  "Zone original right-click erase capture": {
+   "class": "shared_world"
+  },
+  "Private Character membership confirmation admission": {
+   "class": "shared_world"
+  },
+  "Character adjustment local presentation tail": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Character view selection in the editor window."
+  },
+  "Original Character image import boundary": {
+   "class": "shared_world",
+   "reason": "The imported image becomes Character data every peer needs."
+  },
+  "Co-op source-first original Boss phase creation": {
+   "class": "shared_world"
+  },
+  "Co-op source-first native Boss phase ability menu": {
+   "class": "shared_world"
+  },
+  "Co-op source-first Boss phase UICommand transaction": {
+   "class": "shared_world"
+  },
+  "Bug manual UICommand": {
+   "class": "shared_world"
+  },
+  "Co-op source-first Management release window capture": {
+   "class": "shared_world"
+  },
+  "Private GM Policy UI admission": {
+   "class": "shared_world"
+  },
+  "Co-op source-first Character-owned Costume Apply UI transaction": {
+   "class": "shared_world"
+  },
+  "Developer UICommand": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original Dungeon light configuration": {
+   "class": "shared_world"
+  },
+  "Co-op source-first native Dungeon sound SetAtmos UI": {
+   "class": "shared_world"
+  },
+  "Private global Design Rules command admission": {
+   "class": "shared_world"
+  },
+  "GameMaster management window command": {
+   "class": "shared_world"
+  },
+  "Co-op source-first original Dungeon Gizmo UI command capture": {
+   "class": "shared_world"
+  },
+  "NPC Quest list outer UI transaction": {
+   "class": "shared_world"
+  },
+  "Region Styles": {
+   "class": "shared_world"
+  },
+  "Zone original window command capture": {
+   "class": "shared_world"
+  },
+  "Subscriber context lookup": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Read-only lookup of a Subscriber's context.",
+   "basis": "name"
+  },
+  "Preview ID redirect: mmoObject constructor takes a local ID outside ordered ticks": {
+   "class": "shared_world",
+   "preview_ids": "redirected",
+   "reason": "Every new world object takes its ID here; the redirect gives allocations outside the ordered tick a local ID."
+  },
+  "Preview ID redirect: object lookup rejects a local ID where only shared objects belong": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Read-only object lookup by ID; the hook only reports a local ID inside the ordered tick."
+  },
+  "Root building load identity": {
+   "class": "shared_world",
+   "reason": "Load path of the root Building."
+  },
+  "Normal load registration": {
+   "class": "shared_world",
+   "reason": "Registers loaded world objects."
+  },
+  "Native opened-file provenance": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Tracks which file the game opens; opening does not change the world.",
+   "basis": "name"
+  },
+  "Render pool recursive lock": {
+   "class": "presentation_only",
+   "preview_ids": "none_found",
+   "reason": "Lock guard of the render pool."
+  },
+  "ScreenUpdate": {
+   "class": "presentation_only",
+   "preview_ids": "none_found",
+   "reason": "Per-frame screen update."
+  },
+  "ScreenDrawPipeline": {
+   "class": "presentation_only",
+   "preview_ids": "none_found",
+   "reason": "Draw pipeline."
+  },
+  "Private NPC array saved identity observer": {
+   "class": "shared_world"
+  },
+  "Monster property LoadStream snapshot observer": {
+   "class": "shared_world",
+   "reason": "Load direction rebuilds Monsters."
+  },
+  "Monster property SaveStream snapshot observer": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Save direction only reads the property into a stream."
+  },
+  "Private Party snapshot observer admission": {
+   "class": "shared_world"
+  },
+  "District serialized identity snapshot observers": {
+   "class": "shared_world"
+  },
+  "Network node capture": {
+   "class": "shared_world"
+  },
+  "Building array capture": {
+   "class": "shared_world"
+  },
+  "NPC property save/load": {
+   "class": "shared_world",
+   "reason": "One route per direction; the load direction rebuilds NPCs."
+  },
+  "Quest target property save/load": {
+   "class": "shared_world",
+   "reason": "One route per direction; the load direction rebuilds quest targets."
+  },
+  "Native Free ownership": {
+   "class": "shared_world",
+   "reason": "Native free of world objects."
+  },
+  "Building uptime authority": {
+   "class": "shared_world"
+  },
+  "Ordered tutorial message completion": {
+   "class": "shared_world"
+  },
+  "Ordered clearance original MakeScenery observation": {
+   "class": "shared_world"
+  },
+  "Terrain settlement Map publication": {
+   "class": "shared_world",
+   "reason": "Publishes the terrain Map every peer reads."
+  },
+  "Character weapon preview scope": {
+   "class": "presentation_only",
+   "preview_ids": "unverified",
+   "reason": "Weapon attached to the preview actor of the Character orbit pane. A preview actor may take object IDs; the scope validation is TLS-bound."
+  },
+  "new Apply SetupFor presentation boundary": {
+   "class": "presentation_only",
+   "preview_ids": "unverified",
+   "reason": "Presentation half of the ability Apply; the original may build preview objects."
+  },
+  "new Apply own Event40 presentation boundary": {
+   "class": "presentation_only",
+   "preview_ids": "unverified",
+   "reason": "Presentation half of the ability Apply; the original may build preview objects."
+  },
+  "Preserve live Ability UID ownership while destroying the stock copied editor proposal": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Destroys the editor's copy of an Ability; the guard keeps the UID of the live one."
+  }
+ },
+ "entries": {
+  "mp.saved-party.save-stream.dc8430": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Save direction only reads the property into a stream."
+  },
+  "mp.district-property-save.ddcee0": {
+   "class": "local_only",
+   "preview_ids": "none_found",
+   "reason": "Save direction only reads the property into a stream."
+  }
+ },
+ "tool_class_count": 42,
+ "tools": {
+  "mmoCursorBehaviourDefault": {
+   "class": "local_only",
+   "actions": [],
+   "preview_ids": "unverified",
+   "reason": "No tool active; hover, selection and info windows. Placement widgets are built from the behaviour constructors."
+  },
+  "mmoCursorBehaviourBuild": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceBuilding"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x59a040) while an item is selected."
+  },
+  "mmoCursorBehaviourMove": {
+   "class": "shared_world",
+   "actions": [
+    "MoveBuilding",
+    "MoveNPC",
+    "MoveMonster",
+    "MoveSelection",
+    "MoveGroup"
+   ],
+   "preview_ids": "unverified",
+   "reason": "Moving or copying a selection goes through info windows that may build previews."
+  },
+  "mmoCursorBehaviourDestroy": {
+   "class": "shared_world",
+   "actions": [
+    "RemoveSnapshotBuilding",
+    "RemoveNPC",
+    "RemoveMonster",
+    "RemoveNetworkObject",
+    "RemovePath",
+    "RemoveGroup"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourCommand": {
+   "class": "shared_world",
+   "actions": [
+    "RemoveNetworkObject",
+    "Intervention"
+   ],
+   "preview_ids": "none_found",
+   "reason": "Targeted items such as DestroyNetwork and character abilities."
+  },
+  "mmoCursorBehaviourScenery": {
+   "class": "shared_world",
+   "actions": [
+    "SceneryBrushStroke"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x5dc0b0)."
+  },
+  "mmoCursorBehaviourSceneryEraser": {
+   "class": "shared_world",
+   "actions": [
+    "SceneryEraseStroke"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourPath": {
+   "class": "shared_world",
+   "actions": [
+    "PlacePath",
+    "RemovePath"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourPass": {
+   "class": "shared_world",
+   "actions": [
+    "PlacePass",
+    "RemoveWorldPath"
+   ],
+   "preview_ids": "unverified",
+   "reason": "Hover builds an mmoPath (0x5cf410); it is not known whether that object only previews."
+  },
+  "mmoCursorBehaviourWall": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceWall",
+    "RemoveWorldPath"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourBridge": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "none_found",
+   "reason": "no shared action yet; the tool still changes the world on this peer",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourTown": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "none_found",
+   "reason": "no shared action yet; the tool still changes the world on this peer",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourZone": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceMonsterZone",
+    "EditZone"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourMonster": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceMonster",
+    "MoveMonster",
+    "RemoveMonster"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourBoss": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceBoss"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourNPC": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceNPC",
+    "MoveNPC",
+    "RemoveNPC"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourQuestDestination": {
+   "class": "shared_world",
+   "actions": [
+    "SetNpcQuestDestination"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourDistrict": {
+   "class": "shared_world",
+   "actions": [
+    "DistrictStroke",
+    "EditDistrict"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourDistrictTitleMove": {
+   "class": "shared_world",
+   "actions": [
+    "MoveDistrictTitle"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourModularBuilding": {
+   "class": "shared_world",
+   "actions": [
+    "EditModularBuilding"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x5c26a0)."
+  },
+  "mmoCursorBehaviourGizmo": {
+   "class": "shared_world",
+   "actions": [
+    "DungeonInput",
+    "EditDungeonGizmo"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x5bf2e0)."
+  },
+  "mmoCursorBehaviourDungeonKey": {
+   "class": "shared_world",
+   "actions": [
+    "DungeonInput"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x5ad6d0)."
+  },
+  "mmoCursorBehaviourDungeonDoor": {
+   "class": "shared_world",
+   "actions": [
+    "DungeonInput"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Hover builds a blueprint preview (0x5a9380)."
+  },
+  "mmoCursorBehaviourDungeonPaint": {
+   "class": "shared_world",
+   "actions": [
+    "DungeonInput"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourDungeonMonster": {
+   "class": "shared_world",
+   "actions": [
+    "DungeonInput"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourDungeonTile": {
+   "class": "shared_world",
+   "actions": [
+    "SetDungeonPalette"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourNetworkNode": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceNetworkNode"
+   ],
+   "preview_ids": "redirected",
+   "reason": "Builds a preview node on every tool pick (0x5cb480)."
+  },
+  "mmoCursorBehaviourNetworkPipe": {
+   "class": "shared_world",
+   "actions": [
+    "PlaceNetworkPipe"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourBuyRegion": {
+   "class": "shared_world",
+   "actions": [
+    "EditRegionProperty"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourLiftRegion": {
+   "class": "shared_world",
+   "actions": [
+    "EditRegionProperty"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourSetRegionLevel": {
+   "class": "shared_world",
+   "actions": [
+    "EditRegionProperty"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourSetRegionSky": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "none_found",
+   "reason": "Region sky is captured from the region window, not from this tool.",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourSetRegionTint": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "none_found",
+   "reason": "Region tint is captured from the region window, not from this tool.",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourTerrainBrush": {
+   "class": "shared_world",
+   "actions": [
+    "TerrainStroke"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourTerrainHeight": {
+   "class": "shared_world",
+   "actions": [
+    "TerrainStroke"
+   ],
+   "preview_ids": "none_found"
+  },
+  "mmoCursorBehaviourVehicle": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "redirected",
+   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5ed2e0).",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourFlightPath": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "redirected",
+   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5bbc10).",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourTeleporter": {
+   "class": "shared_world",
+   "actions": [],
+   "preview_ids": "redirected",
+   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5e58d0).",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourPathfind": {
+   "class": "local_only",
+   "actions": [],
+   "preview_ids": "unverified",
+   "reason": "Not inspected; named like a pathfinding probe.",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourEditSelect": {
+   "class": "local_only",
+   "actions": [],
+   "preview_ids": "unverified",
+   "reason": "Not inspected; named like a selection tool.",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourCheatDetect": {
+   "class": "local_only",
+   "actions": [],
+   "preview_ids": "unverified",
+   "reason": "Not inspected; named like a developer probe.",
+   "basis": "name"
+  },
+  "mmoCursorBehaviourCharacterRegistryTest": {
+   "class": "local_only",
+   "actions": [],
+   "preview_ids": "unverified",
+   "reason": "Not inspected; named like a developer test.",
+   "basis": "name"
+  }
+ }
+}

@@ -4,7 +4,7 @@ using Menu=void(__fastcall*)(void*,const void*);using Remove=void(__fastcall*)(v
 Menu original_menu=nullptr;Remove original_remove=nullptr;
 bool installed=false,install_attempted=false;std::string install_cause,cause;
 struct Sample {
-    host::WorldState world;remove_diagnostics::LocalTarget target;
+    host::WorldState world;world_targets::LocalTarget target;
     action::PropTextState object;action::ServiceMembershipState value;
     service_membership_reader::Local local;action::Ledger money;witness::UndoWitness undo;
     uintptr_t random_owner=0;std::array<uint64_t,4> random{};
@@ -15,13 +15,13 @@ struct Operation {action::Binding binding;action::Request request;Sample before,
 std::optional<Pending> captured;std::map<std::string,Operation> operations;uint64_t captures=0,submitted=0,rejected=0;
 void reject(const std::string& e){++rejected;if(cause!=e){cause=e;LOG_ERROR("[ServiceMembership] {}",e);}}
 bool sample(Runtime& r,const action::Binding& binding,const std::string& snapshot,const std::string& key,Sample& out,std::string& e){
-    out={};if(snapshot!=net::current_snapshot_id()||!remove_diagnostics::resolve_record_target(snapshot,key,out.target,e)||!out.target.normal_building||
+    out={};if(snapshot!=net::current_snapshot_id()||!world_targets::resolve_record_target(snapshot,key,out.target,e)||!out.target.normal_building||
        out.target.world_epoch!=binding.native_epoch||out.target.world_generation!=binding.native_generation){if(e.empty())e="Service membership current Building/key/full UID/native generation differs";return false;}
     if(!prop_text::read(r,out.target,out.world,out.object,out.money,out.undo,e))return false;
     auto at=[&](uintptr_t base,size_t offset,auto& value,std::string& error){if(!base||base>UINTPTR_MAX-offset){error="Service membership address invalid";return false;}return r.memory.read(base+offset,&value,sizeof value,error);};
     auto text=[&](uintptr_t address,std::string& value,std::string& error){return prop_text::text(r,address,value,error);};
-    auto destination=[&](uintptr_t object,std::string& key_out,std::string& error){remove_diagnostics::LocalTarget target;
-        if(!remove_diagnostics::resolve_local_target(out.world.selection,object,target,error)||!target.normal_building||target.snapshot_id!=snapshot||target.world_epoch!=binding.native_epoch||target.world_generation!=binding.native_generation){
+    auto destination=[&](uintptr_t object,std::string& key_out,std::string& error){world_targets::LocalTarget target;
+        if(!world_targets::resolve_local_target(out.world.selection,object,target,error)||!target.normal_building||target.snapshot_id!=snapshot||target.world_epoch!=binding.native_epoch||target.world_generation!=binding.native_generation){
             if(error.empty())error="Service transit destination lacks current canonical Building/full UID";return false;}key_out=target.record_key;return true;};
     uintptr_t character_owner=0;
     if(!service_membership_reader::sample(at,text,destination,r.image,out.target.object,out.value,out.local,e)||
@@ -36,13 +36,13 @@ bool capture(Runtime& r,uintptr_t object,uintptr_t window,uintptr_t service,uint
     if(!installed||!r.ready||GetCurrentThreadId()!=r.thread||captured||r.pending||prop_text::pending()||boss_phase::pending()||
        !controller.value("started",false)||controller.value("pending",true)||controller.value("locked",true)||!typed_action_runtime::network_binding(snapshot,binding,e)){
         if(e.empty())e="Service membership capture requires idle bound Mainthread Controller";return false;}
-    host::WorldState world_value;if(!world(r,world_value,e))return false;remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_local_target(world_value.selection,object,target,e))return false;
+    host::WorldState world_value;if(!world(r,world_value,e))return false;world_targets::LocalTarget target;
+    if(!world_targets::resolve_local_target(world_value.selection,object,target,e))return false;
     Sample before;if(!sample(r,binding,snapshot,target.record_key,before,e))return false;
-    prop_text::UiMemory memory(r);action::ui_diagnostic::Window current;
-    action::ui_diagnostic::Context context{r.image,before.world.selection,object,target.uid,target.world_epoch,target.world_generation,
-        "7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",action::ui_diagnostic::Family::Building};
-    if(!action::ui_diagnostic::read_live_window(memory,context,current,e)||(window&&current.window!=window)){if(e.empty())e="Service membership source window differs";return false;}
+    prop_text::UiMemory memory(r);action::ui_native_call::Window current;
+    action::ui_native_call::Context context{r.image,before.world.selection,object,target.uid,target.world_epoch,target.world_generation,
+        "7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",action::ui_native_call::Family::Building};
+    if(!action::ui_native_call::read_live_window(memory,context,current,e)||(window&&current.window!=window)){if(e.empty())e="Service membership source window differs";return false;}
     action::ServiceMembershipIntent intent;intent.kind=kind;
     if(kind==action::ServiceMembershipKind::Remove){
         for(size_t i=0;i<before.local.rows.size();++i)if(before.local.rows[i].object==service)intent.ordinal=int32_t(i);

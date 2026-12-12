@@ -61,7 +61,7 @@ void scenery_fault(SceneryJob& j,const std::string& cause){
 static bool prepare_edit_tab(const json& args,json& out,std::string& e,const std::string& tab)try {
     active_scenery_job=nullptr;out=json::object();Context q;
     if(!parse(args,q,e))return false;
-    if(!Config::instance().local_test)return fail(e,"Edit tab requires owned local test runtime");
+    if(!mt2mp::lab::unlocked())return fail(e,"Edit tab requires owned local test runtime");
     if(unresolved()||jobs.contains(q.token)||buildings_jobs.contains(q.token)||network_jobs.contains(q.token)||scenery_jobs.contains(q.token))return fail(e,"Edit tab token used or previous native effect unresolved; no replay");
     if(scenery_jobs.size()>=32)return fail(e,"Edit tab retained receipt capacity reached");
     SceneryJob initial;initial.base.context=q;initial.tab=tab;

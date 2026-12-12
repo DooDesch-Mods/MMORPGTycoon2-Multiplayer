@@ -1,7 +1,7 @@
 #include "probe.h"
 #include "authority.h"
 namespace mt2mp::game::toon_weapon_visual {
-bool read_scene(placement_ui_probe::Memory& memory,Plan& p,std::string& error){
+bool read_scene(native_memory::Memory& memory,Plan& p,std::string& error){
     int32_t kind=-1;uintptr_t owner=0,data=0,screen_global=0;int32_t count=0;
     if(!visual_read(memory,p.shard,0x48,kind,error))return false;
     if(kind==0){
@@ -17,7 +17,7 @@ bool read_scene(placement_ui_probe::Memory& memory,Plan& p,std::string& error){
     }else return visual_fail(error,"Weapon probe actual Shard kind unsupported");
     return p.scene!=0||visual_fail(error,"Weapon probe actual scene absent");
 }
-bool read_observation(placement_ui_probe::Memory& memory,Plan plan,Observation& out,std::string& error){
+bool read_observation(native_memory::Memory& memory,Plan plan,Observation& out,std::string& error){
     out={};out.plan=plan;out.actor_present=plan.actor!=0;
     if(!visual_read(memory,plan.toon,0x4dc,out.actual_attack,error))return false;
     if(!read_attachment(memory,plan,out.matching,error))return false;

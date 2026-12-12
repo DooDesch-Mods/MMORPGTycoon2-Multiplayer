@@ -34,14 +34,14 @@ bool settle_destroy(Runtime& r,Operation& op,std::string& e){
         if(handle==op.before.props.handles.end()||alive.contains(handle->second.uid)||!prior.emplace(handle->second.uid,key).second)
             return q::fail(e,"Group original Destroy did not retire every exact ordered member");}
     uintptr_t actual=0;if(!find(op.remove_binding.uid,actual,e)||actual)return q::fail(e,e.empty()?"Group original Destroy retained its full Group UID":e);
-    auto retire=[&](const auto& ids,auto& keys,std::string& why){return remove_diagnostics::retire_region_scenery(op.request.snapshot_uuid,op.request.action_uuid,ids,keys,why);};
+    auto retire=[&](const auto& ids,auto& keys,std::string& why){return world_targets::retire_region_scenery(op.request.snapshot_uuid,op.request.action_uuid,ids,keys,why);};
     auto restore=[](uint64_t,const std::string&,std::string& why){return q::fail(why,"Group original Destroy cannot restore an alias");};
     auto records=[&](std::string& why){return sample(r,op.binding,op.request.group_object,op.after,why);};
     scenery_alias_order::Receipt aliases;return scenery_alias_order::capture(prior,alive,{},retire,restore,records,aliases,e);
 }
 bool refresh_move(Operation& op,std::string& e){
     for(const auto& key:op.request.group_object.members){const auto handle=op.before.props.handles.find(key);
-        if(handle==op.before.props.handles.end()||!remove_diagnostics::refresh_moved_building(op.request.snapshot_uuid,key,handle->second.uid,e))return false;}
+        if(handle==op.before.props.handles.end()||!world_targets::refresh_moved_building(op.request.snapshot_uuid,key,handle->second.uid,e))return false;}
     return true;
 }
 }

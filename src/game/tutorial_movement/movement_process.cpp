@@ -7,7 +7,7 @@
 #include "native_open_runtime.h"
 #include "session_provider.h"
 #include "typed_action_runtime.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/hooks/hook_window.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
@@ -23,7 +23,7 @@
 
 namespace mt2mp::game::tutorial_movement {
 namespace {
-Fixture fixture;placement_ui_probe::ProcessMemory memory;
+Fixture fixture;native_memory::ProcessMemory memory;
 FocusReceipt focus_receipt;
 uintptr_t image=0,sdl=0;uint32_t mainthread=0;
 std::string runtime,dll_sha,last_error;

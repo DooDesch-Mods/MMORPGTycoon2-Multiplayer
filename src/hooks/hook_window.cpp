@@ -14,7 +14,7 @@ void set_game_window_ptr(SDL_Window* w) {
         g_game_window = w;
         LOG_INFO("Game window set: 0x{:X}", reinterpret_cast<uintptr_t>(w));
         const auto& cfg=Config::instance();
-        if(cfg.local_test) {
+        if(mt2mp::lab::unlocked()) {
             const std::string title="MMORPG Tycoon 2 ["+(cfg.is_host?std::string("Host"):"Client "+std::to_string(cfg.peer_id-1))+"]";
             LOG_INFO("Local test existing window setup attempted");
             if(!SDL_SetWindowFullscreen(w,false)) LOG_ERROR("Local test existing window fullscreen setup failed: {}",SDL_GetError());

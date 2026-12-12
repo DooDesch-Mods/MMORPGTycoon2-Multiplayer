@@ -221,7 +221,7 @@ bool prepare_info_selection(Memory& memory,uintptr_t image,json& probe,std::stri
         [](uintptr_t module,uintptr_t cursor){return select_default_tool(module,cursor);});
 }
 bool live_npc_window(Memory& memory,uintptr_t image,const ui::LocalBinding& binding,
-                     action::ui_diagnostic::Window& window,json& probe,std::string& error) {
+                     action::ui_native_call::Window& window,json& probe,std::string& error) {
     window={};probe=json::object();uintptr_t focused=0,ap=0,command=0,weak_target=0;
     uintptr_t secondary_handler=0,expected_proxy=0;int32_t selected_count=0;uint8_t visible=0;
     const auto reject=[&](const char* stage,const char* cause){probe["stage"]=stage;return fail(error,cause);};
@@ -390,20 +390,20 @@ bool native_remove_ui(const json& args,json& result,std::string& error) {
     if(!read_effect(memory,state.image,region,local.uid,before,money,undo_before,census,error,
                     quest_target,&before_tasks)||
        undo_before.active_graph)return fail(error,error.empty()?"NPC Remove UI requires idle Undo":error);
-    action::ui_diagnostic::Api api;
-    if(!action::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    action::ui_native_call::Api api;
+    if(!action::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     uintptr_t command=0;
     if(!field(memory,state.image+0x170e0c0,0x168,command,error)||
        !monster_action_runtime::quest_list::verify_npc_command(command,error))return false;
-    api.command=reinterpret_cast<action::ui_diagnostic::UiCommand>(state.image+0x761550);
+    api.command=reinterpret_cast<action::ui_native_call::UiCommand>(state.image+0x761550);
     api.destroy_label="DestroyNPC";
-    action::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,
-        binding.native_epoch,binding.native_generation,exe_sha,action::ui_diagnostic::Family::Building};
-    action::ui_diagnostic::Receipt receipt;
+    action::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,
+        binding.native_epoch,binding.native_generation,exe_sha,action::ui_native_call::Family::Building};
+    action::ui_native_call::Receipt receipt;
     state.ui_jobs.emplace(token,result);auto& job=state.ui_jobs.at(token);
     job["attempted"]=true;result=job;
     const auto before_capture=ui_remove_runtime::status().value("captured",uint64_t{});
-    auto& calls=action::ui_diagnostic::process_calls();
+    auto& calls=action::ui_native_call::process_calls();
     json tool_probe;
     if(!prepare_info_selection(memory,state.image,tool_probe,error)){
         job["tool_probe"]=tool_probe;job["cause"]=error;
@@ -411,7 +411,7 @@ bool native_remove_ui(const json& args,json& result,std::string& error) {
     job["tool_probe"]=tool_probe;
     if(!calls.select(api,context,receipt,error)){
         job["cause"]=error;job["unknown"]=receipt.selection_attempted;result=job;return false;}
-    action::ui_diagnostic::Window window;
+    action::ui_native_call::Window window;
     npc_census::State selected_census;action::NpcState selected;
     action::Ledger selected_money;undo::UndoWitness selected_undo;
     json window_probe,selected_tasks=json::array();
@@ -503,15 +503,15 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
             return unknown(error.empty()?"NPC Remove Client Host before RNG/actor differs":error);}
     op.evidence.before=money;op.evidence.npc_before=before;op.quest_tasks_before=before_tasks;
     op.npc_remove_quests_before=std::move(quests_before);op.npc_remove_refs_before=std::move(refs_before);
-    action::ui_diagnostic::Api api;
-    if(!action::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
-    action::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,
-        binding.native_epoch,binding.native_generation,exe_sha,action::ui_diagnostic::Family::Building};
-    action::ui_diagnostic::Receipt receipt;
+    action::ui_native_call::Api api;
+    if(!action::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);
+    action::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,
+        binding.native_epoch,binding.native_generation,exe_sha,action::ui_native_call::Family::Building};
+    action::ui_native_call::Receipt receipt;
     op.attempted|=1;
     json tool_probe;
     if(!prepare_info_selection(memory,state.image,tool_probe,error))return unknown(error);
-    if(!action::ui_diagnostic::process_calls().select(api,context,receipt,error))return unknown(error);
+    if(!action::ui_native_call::process_calls().select(api,context,receipt,error))return unknown(error);
     op.returned|=1;
     action::NpcState selected;action::Ledger selected_money;undo::UndoWitness selected_undo;
     npc_census::State selected_census;json selected_tasks=json::array();

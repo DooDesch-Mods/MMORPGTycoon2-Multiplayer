@@ -1,4 +1,4 @@
-#include "ui_diagnostic.h"
+#include "ui_native_call.h"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -7,7 +7,7 @@
 #endif
 #include <Windows.h>
 
-namespace mt2mp::action_session::ui_diagnostic {
+namespace mt2mp::action_session::ui_native_call {
 namespace {
 uint32_t select_native(const Api* api,const Context* context,Receipt* receipt) {
     __try {

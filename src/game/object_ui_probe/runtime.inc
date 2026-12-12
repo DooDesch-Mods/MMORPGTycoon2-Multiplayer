@@ -1,7 +1,7 @@
 namespace object_ui {
 namespace {
 namespace probe_contract=mt2mp::game::object_ui_probe;
-namespace common=mt2mp::action_session::ui_diagnostic;
+namespace common=mt2mp::action_session::ui_native_call;
 namespace capture=mt2mp::action_session::ui_capture;
 struct ProbeMemory final:capture::Memory {
     Runtime& runtime;explicit ProbeMemory(Runtime& value):runtime(value){}
@@ -151,7 +151,7 @@ bool live_window(Runtime& runtime,const Job& job,common::Api& api,uintptr_t& win
            !group_reader::q::at(memory,window,0x4e8,target,error)||target!=job.selected.front().object)return probe_contract::fail(error,error.empty()?"object_ui_Group_InfoWindow_target_differs":error);
         ap=image+0x1720370;entry=image+0x720210;
     }else{
-        remove_diagnostics::LocalTarget selected;if(!remove_diagnostics::resolve_record_target(job.input.snapshot,job.input.keys.front(),selected,error))return false;
+        world_targets::LocalTarget selected;if(!world_targets::resolve_record_target(job.input.snapshot,job.input.keys.front(),selected,error))return false;
         ProbeMemory adapter(runtime);common::Context context{image,manager,selected.object,selected.uid,job.input.epoch,job.input.generation,"7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",selected.normal_scenery?common::Family::Scenery:common::Family::Building};common::Window actual;
         if(!common::read_live_window(adapter,context,actual,error))return false;window=actual.window;return true;
     }
@@ -163,7 +163,7 @@ bool live_window(Runtime& runtime,const Job& job,common::Api& api,uintptr_t& win
 bool unresolved()noexcept{for(const auto& [token,job]:jobs){(void)token;if(!terminal(job))return true;}return false;}
 bool probe(const json& args,json& out,std::string& error){Job* active=nullptr;try{
     out=json::object();probe_contract::Input input;if(!probe_contract::parse(args,input,error))return false;
-    if(!probe_contract::inspection_allowed(input,Config::instance().diagnostic_mailbox_enabled,error))return false;
+    if(!probe_contract::inspection_allowed(input,mt2mp::lab::unlocked(),error))return false;
     if(jobs.contains(input.token))return probe_contract::fail(error,"object_ui_token_already_attempted_no_replay");if(unresolved())return probe_contract::fail(error,"object_ui_previous_effect_unresolved");
     auto* runtime=published.load(std::memory_order_acquire);if(!runtime||!runtime->ready||runtime->thread!=GetCurrentThreadId())return probe_contract::fail(error,"object_ui_ready_Mainthread_required");
     auto& job=jobs.emplace(input.token,Job{}).first->second;active=&job;job.input=std::move(input);auto& r=*runtime;const auto controller=typed_action_runtime::controller_status();
@@ -191,7 +191,7 @@ bool probe(const json& args,json& out,std::string& error){Job* active=nullptr;tr
     ProbeMemory adapter(r);common::Api api;
     if(!common::resolve_api(adapter,r.image,"7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",api,error,family))return stopped(job,error,error);
     const auto check=[&](const auto& guards){for(const auto& guard:guards){std::vector<unsigned char> actual(guard.size);if(!r.memory.read(r.image+guard.rva,actual.data(),actual.size(),error))return false;if(std::memcmp(actual.data(),guard.bytes,guard.size))return probe_contract::fail(error,"object_ui_exact_native_body_differs rva="+std::to_string(guard.rva));}return true;};
-    if(!check(mt2mp::game::object_ui_code::guards)||!check(mt2mp::game::move_ui_probe::code::guards))return stopped(job,error,error);
+    if(!check(mt2mp::game::object_ui_code::guards)||!check(mt2mp::game::move_ui_code::guards))return stopped(job,error,error);
     const bool duplicate=job.input.command=="Duplicate";
     if(duplicate){job.captures=duplicate_edit::captures;job.submitted=duplicate_edit::submitted;job.rejected=duplicate_edit::rejections;for(const auto& [id,operation]:duplicate_edit::operations){(void)operation;job.prior_operations.insert(id);}}
     else{job.captures=group_edit::captures;job.submitted=group_edit::submitted;job.rejected=group_edit::rejections;for(const auto& [id,operation]:group_edit::operations){(void)operation;job.prior_operations.insert(id);}}

@@ -45,15 +45,15 @@ bool native_ui(const json& args,json& result,std::string& e)try{
         return fail(e,"Quest target UI destination is already selected");
     std::array<float,3> point{};if(!field(m,target,0x110,point,e))return false;
     for(float v:point)if(!std::isfinite(v)||std::abs(v)>1000000.f)return fail(e,"Quest destination actual pose is outside domain");
-    a::ui_diagnostic::Api api;if(!a::ui_diagnostic::resolve_api(m,state.image,exe_sha,api,e))return false;
+    a::ui_native_call::Api api;if(!a::ui_native_call::resolve_api(m,state.image,exe_sha,api,e))return false;
     auto& job=jobs.emplace(token,json{{"token",token},{"owner_key",key},{"sequence_id",sequence},{"destination_key",target_key},{"family",family_text},
         {"attempted",false},{"returned",false},{"captured",false},{"submitted",false},{"unknown",false},{"terminal",false}}).first->second;
     const auto unknown=[&](const std::string& why){e=why.empty()?"Quest target UI failed without cause":why;job["cause"]=e;job["unknown"]=true;job["terminal"]=true;fault=true;ui_token.clear();result=job;return false;};
     job["attempted"]=true;json tool;if(!info_default_tool(m,tool,e)){job["tool"]=tool;return unknown(e);}job["tool"]=tool;
-    a::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_diagnostic::Family::Building};
-    a::ui_diagnostic::Receipt receipt;auto& calls=a::ui_diagnostic::process_calls();
+    a::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,a::ui_native_call::Family::Building};
+    a::ui_native_call::Receipt receipt;auto& calls=a::ui_native_call::process_calls();
     if(!calls.select(api,context,receipt,e))return unknown(e);
-    a::ui_diagnostic::Window window;json window_receipt;
+    a::ui_native_call::Window window;json window_receipt;
     if(!action_runtime::live_npc_window(m,state.image,local,window,window_receipt,e)){job["window"]=window_receipt;return unknown(e);}job["window"]=window_receipt;
     uintptr_t list=0,ap=0,data=0,selector=0,cursor=0;int32_t count=0,capacity=0;
     if(!field(m,window.window,0x530,list,e)||!field(m,list,0,ap,e)||ap!=state.image+0x16e6650||
@@ -66,7 +66,7 @@ bool native_ui(const json& args,json& result,std::string& e)try{
     if(!selector||!field(m,state.image,0x13eb9d0,cursor,e)||!field(m,cursor,0,ap,e)||ap!=state.image+0x178d170)return unknown(e.empty()?"Quest selector or current Cursor absent":e);
     float sx=0,sy=0;SDL_GetMouseState(&sx,&sy);const std::array<float,2> screen{sx,sy};
     auto seh=selector_press(selector,cursor,screen);if(seh)return unknown("Quest original selector Press SEH="+std::to_string(seh));
-    api.command=reinterpret_cast<a::ui_diagnostic::UiCommand>(state.image+0x796cb0);api.destroy_label="SetTarget";window.window=selector;
+    api.command=reinterpret_cast<a::ui_native_call::UiCommand>(state.image+0x796cb0);api.destroy_label="SetTarget";window.window=selector;
     if(!calls.command(api,window,receipt,e))return unknown(e);job["set_target_returned"]=receipt.ui_command_returned;
     uintptr_t display=0,actual_selector=0;if(!field(m,state.image,0x13eb400,display,e)||!ui_binding(m,display,quest,local,actual_selector,e)||actual_selector!=selector)return unknown(e.empty()?"Quest original SetTarget did not bind expected selector":e);
     bool warped=false;seh=action_runtime::warp_cursor(state.image,cursor,point,warped);if(seh||!warped)return unknown("Quest original cursor Warp failed SEH="+std::to_string(seh));

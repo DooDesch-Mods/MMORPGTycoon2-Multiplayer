@@ -39,7 +39,7 @@ bool native_property_ui(const json& args,json& result,std::string& error)try{
     if(!token_valid(token)||!npc_target_key::valid(key)||!action::valid_npc_property(intent)||state.ui_jobs.contains(token)||state.ui_jobs.size()>=64)
         return fail(error,"NPC property UI token/key/intent invalid or already attempted; no replay");
     const auto controller=typed_action_runtime::controller_status();
-    if(!Config::instance().local_test||!state.ready||!property_installed||GetCurrentThreadId()!=state.thread||
+    if(!mt2mp::lab::unlocked()||!state.ready||!property_installed||GetCurrentThreadId()!=state.thread||
        !net::session_wire::connected()||state.pending||property_pending||state.capture_failed||
        !controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true))
         return fail(error,"NPC property UI requires ready connected idle local-test Mainthread");
@@ -50,18 +50,18 @@ bool native_property_ui(const json& args,json& result,std::string& error)try{
     if(!target_binding(npc_target_key::argument(key),binding,snapshot,local,region,census,error)||
        !property_read(memory,region,local.uid,local.object,before,money,witness,census,tasks,error)||witness.active_graph||
        action::npc_property_unchanged(before,intent))return fail(error,error.empty()?"NPC property UI needs an actual changed value and idle Undo":error);
-    action::ui_diagnostic::Api api;if(!action::ui_diagnostic::resolve_api(memory,state.image,exe_sha,api,error))return false;
+    action::ui_native_call::Api api;if(!action::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return false;
     auto& job=state.ui_jobs.emplace(token,json{{"operation","property"},{"token",token},{"canonical_record_key",key},
         {"attempted",false},{"returned",false},{"captured",false},{"submitted",false},{"terminal",false},{"confirmed",false},
         {"intent",{{"kind",kind},{"name",intent.name},{"online",online}}}}).first->second;
     const auto unknown=[&](const std::string& cause){error=cause.empty()?"NPC property UI failed without cause":cause;
         state.diagnostic_token.clear();job["cause"]=error;job["unknown"]=job.value("attempted",false);job["terminal"]=true;result=job;return false;};
     json tool;if(!prepare_info_selection(memory,state.image,tool,error)){job["tool"]=tool;return unknown(error);}job["tool"]=tool;
-    action::ui_diagnostic::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,action::ui_diagnostic::Family::Building};
-    action::ui_diagnostic::Receipt receipt;
+    action::ui_native_call::Context context{state.image,local.manager,local.object,local.uid,binding.native_epoch,binding.native_generation,exe_sha,action::ui_native_call::Family::Building};
+    action::ui_native_call::Receipt receipt;
     job["attempted"]=true;
-    if(!action::ui_diagnostic::process_calls().select(api,context,receipt,error))return unknown(error);
-    action::ui_diagnostic::Window window;json probe;
+    if(!action::ui_native_call::process_calls().select(api,context,receipt,error))return unknown(error);
+    action::ui_native_call::Window window;json probe;
     if(!live_npc_window(memory,state.image,local,window,probe,error)){job["window"]=probe;return unknown(error);}job["window"]=probe;
     npc_property_ui_controls::Offered offered;
     const auto read=[&](uintptr_t base,size_t offset,auto& value,std::string& cause){return field(memory,base,offset,value,cause);};
@@ -83,16 +83,16 @@ bool native_property_ui(const json& args,json& result,std::string& error)try{
     if(args.at("read_only").get<bool>()){job["read_only"]=true;job["terminal"]=true;result=job;error.clear();return true;}
     const auto captures=state.captures,rejections=state.rejections;
     window.window=offered.receiver;
-    api.command=reinterpret_cast<action::ui_diagnostic::UiCommand>(callback);
+    api.command=reinterpret_cast<action::ui_native_call::UiCommand>(callback);
     if(intent.kind==action::NpcPropertyKind::Name){
-        api.destroy_label="Edit";if(!action::ui_diagnostic::process_calls().command(api,window,receipt,error))return unknown(error);
+        api.destroy_label="Edit";if(!action::ui_native_call::process_calls().command(api,window,receipt,error))return unknown(error);
         uint8_t editing=0;if(!field(memory,offered.receiver,0x348,editing,error)||editing!=1)return unknown(error.empty()?"NPC original Header did not enable editing":error);
         const auto seh=property_ui_set_text(offered.text_edit,intent.name);if(seh)return unknown("NPC original text control SetText SEH="+std::to_string(seh));
         std::string prepared;if(!property_ui_text(memory,offered.text_edit+0x2d0,prepared,error)||prepared!=intent.name||!unchanged())return unknown(error.empty()?"NPC original prepared name differs":error);
     }
     receipt={};
     api.destroy_label=offered.command.c_str();state.diagnostic_token=token;
-    const bool returned=action::ui_diagnostic::process_calls().command(api,window,receipt,error);state.diagnostic_token.clear();
+    const bool returned=action::ui_native_call::process_calls().command(api,window,receipt,error);state.diagnostic_token.clear();
     job["returned"]=receipt.ui_command_returned;job["record_cleanup_confirmed"]=receipt.record_cleanup_confirmed;
     if(!returned||state.captures!=captures+1||state.rejections!=rejections||!property_pending||!job.value("captured",false)||
        property_pending->intent!=intent||property_pending->key!=key||property_pending->token!=token||!unchanged())

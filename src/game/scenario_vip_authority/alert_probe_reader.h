@@ -1,5 +1,5 @@
 #pragma once
-#include "../placement_ui_probe/ui_probe.h"
+#include "native_memory/process_memory.h"
 #include "../npc_census.h"
 #include <algorithm>
 #include <array>
@@ -27,7 +27,7 @@ struct Graph {
     bool operator==(const Graph&)const=default;
 };
 class Reader {
-    placement_ui_probe::Memory& memory_;uintptr_t image_;uint32_t image_size_;
+    native_memory::Memory& memory_;uintptr_t image_;uint32_t image_size_;
     unsigned reads_=0;
     bool fail(std::string& e,const std::string& cause){e=cause;return false;}
     bool bytes(uintptr_t p,void* out,size_t n,std::string& e){
@@ -129,7 +129,7 @@ class Reader {
         out.present=true;return true;
     }
 public:
-    Reader(placement_ui_probe::Memory& m,uintptr_t image,uint32_t image_size):memory_(m),image_(image),image_size_(image_size){}
+    Reader(native_memory::Memory& m,uintptr_t image,uint32_t image_size):memory_(m),image_(image),image_size_(image_size){}
     bool read_impl(uintptr_t mode,uintptr_t state,Graph& out,std::string& e,bool arrivals){
         out={};e.clear();reads_=0;if(!image_||image_size_<=0x174fb10||image_>UINTPTR_MAX-image_size_)return fail(e,"VIP alert pinned image extent differs");
         Graph a,b;if(!once(mode,state,a,e,arrivals)||!once(mode,state,b,e,arrivals))return false;

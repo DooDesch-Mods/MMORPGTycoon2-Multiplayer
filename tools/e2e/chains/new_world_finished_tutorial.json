@@ -5,6 +5,7 @@
     {"include": "create_world.json"},
     {"block": "bootstrap_rng_match"},
     {"block": "expect_no_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 20},
-    {"block": "expect_no_log", "peer": "client-1", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 1}
+    {"block": "expect_no_log", "peer": "client-1", "pattern": "\\[OrderedStartup\\] phase=failed", "seconds": 1},
+    {"block": "digest_equal"}
   ]
 }

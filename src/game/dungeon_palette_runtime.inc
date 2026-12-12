@@ -44,7 +44,7 @@ uint32_t sync_input(const dungeon_palette_record::Input* input)noexcept{__try{
 }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
 struct FlagReceipt {bool constructed=false,label=false,token=false,loaded=false,destroyed=false;uint32_t cleanup=0;};
 uint32_t load_flag(uintptr_t slot,bool desired,FlagReceipt& receipt)noexcept{
-    a::ui_diagnostic::NativeRecordStorage record{};uint32_t exception=0;
+    a::ui_native_call::NativeRecordStorage record{};uint32_t exception=0;
     __try{reinterpret_cast<void(*)(void*,const char*)>(state.image+0x970590)(&record,desired?"useDefault true":"useDefault false");receipt.constructed=true;
         receipt.label=reinterpret_cast<bool(*)(const void*,const char*)>(state.image+0x111f720)(&record,"useDefault");
         if(receipt.label&&*reinterpret_cast<const int32_t*>(record.bytes.data()+0x40)==1){

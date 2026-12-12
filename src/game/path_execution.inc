@@ -218,9 +218,9 @@ bool native_segment(const json& args,json& out,std::string& e) {
     if(start==end)return fail(e,"path UI endpoints coincide");if(!code(*r,true,e))return false;
     region::LocalView view;if(!region::identity(*r,int32_t(id),0,view,e))return false;
     for(const auto& point:{start,end}){uintptr_t actual=0;const auto seh=terrain::point_region(r->image,view.world.root,point,actual);if(seh||actual!=view.region)return fail(e,"path endpoint original region lookup differs, SEH="+std::to_string(seh));}
-    placement_ui_probe::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
-    placement_ui_probe::Request request;request.token=token;request.family=placement_ui_probe::Family::Path;request.type="Road";request.variant="RoadNode";
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding binding;if(!placement_ui_probe::read_existing_tool(memory,context,request,binding,e))return false;
+    placement_tool::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
+    placement_tool::Request request;request.token=token;request.family=placement_tool::Family::Path;request.type="Road";request.variant="RoadNode";
+    native_memory::ProcessMemory memory;placement_tool::Binding binding;if(!placement_tool::read_existing_tool(memory,context,request,binding,e))return false;
     auto& job=path.jobs[token];job={{"token",token},{"attempted",0},{"returned",0},{"captured",false},{"submitted",false},{"confirmed",false},{"action_uuid",""},{"cause",""}};
     path.token=token;struct Reset{~Reset(){path.token.clear();}} reset;const auto captures=path.capture_count;
     auto call=[&](unsigned step,const action::PathPoint& point){job["attempted"]=job.at("attempted").get<unsigned>()+1;const auto seh=native_call(r->image,step,step==0?binding.button:binding.behaviour,binding.cursor,point);if(seh){e="path original UI callback SEH="+std::to_string(seh)+" step="+std::to_string(step);return false;}job["returned"]=job.at("returned").get<unsigned>()+1;return true;};

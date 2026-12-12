@@ -1,4 +1,5 @@
 #include "snapshot_construction.h"
+#include "preview_id_space.h"
 #include "terrain_saved_height_grid.h"
 #include "live_host_state/memory_query_timing.h"
 
@@ -56,8 +57,10 @@ bool read(uintptr_t image,uintptr_t map,const region_saved_identity::Index& save
         }
         if(!terrain::contour_hash(*r,receiver,contour_hash,error)||
            !region::property_buildings(*r,view,error))return false;
-        for(auto uid:view.building_uids)if(!buildings.emplace(uid,id).second)
-            return reject("Building is present in more than one saved Region");
+        for(auto uid:view.building_uids){
+            if(!preview_ids::space().require_shared(uid,"the saved Buildings"))return reject(preview_ids::describe(preview_ids::space().leaked()));
+            if(!buildings.emplace(uid,id).second)return reject("Building is present in more than one saved Region");
+        }
         auto row=region::state_json(view.state);row.erase("random");
         row["name"]=property.name;row["type"]=property.type;row["type_random"]=property.type_random;
         row["level"]=property.level;row["max_level"]=property.max_level;row["owned"]=property.owned;
@@ -69,8 +72,8 @@ bool read(uintptr_t image,uintptr_t map,const region_saved_identity::Index& save
         regions.push_back(std::move(row));
     }
     std::vector<uint64_t> uids;uids.reserve(buildings.size());for(const auto& [uid,id]:buildings)uids.push_back(uid);
-    std::vector<remove_diagnostics::LocalTarget> targets;
-    if(!remove_diagnostics::snapshot_building_targets(uids,targets,error))return false;
+    std::vector<world_targets::LocalTarget> targets;
+    if(!world_targets::snapshot_building_targets(uids,targets,error))return false;
     if(targets.size()!=uids.size())return reject("Building identity census is incomplete");
     Json building_rows=Json::array();std::set<std::string> keys;std::set<uint64_t> seen;
     for(const auto& target:targets){

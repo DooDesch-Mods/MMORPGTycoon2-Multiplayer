@@ -10,7 +10,7 @@
 namespace mt2mp::control_input {
 namespace {
 bool fail(std::string& error,const std::string& cause){error=cause;return false;}
-template<class T>bool read(::placement_ui_probe::ProcessMemory& memory,uintptr_t pointer,size_t offset,T& out,std::string& error){
+template<class T>bool read(::native_memory::ProcessMemory& memory,uintptr_t pointer,size_t offset,T& out,std::string& error){
     if(!pointer||pointer>UINTPTR_MAX-offset)return fail(error,"Control native field extent invalid");
     return memory.copy(pointer+offset,&out,sizeof out,error);
 }
@@ -123,7 +123,7 @@ struct AbilityBinding {
     uintptr_t actor{},data{},item{},type{},proxy{};
     uint64_t actor_uid{},item_uid{};int32_t count{},capacity{},state{};uint32_t cooldown{};
 };
-bool ability_binding(::placement_ui_probe::ProcessMemory& memory,uintptr_t image,const game::interventions::Census& census,const LocalBinding& local,uint64_t uid,int32_t ordinal,const std::string& prototype,AbilityBinding& out,std::string& error){
+bool ability_binding(::native_memory::ProcessMemory& memory,uintptr_t image,const game::interventions::Census& census,const LocalBinding& local,uint64_t uid,int32_t ordinal,const std::string& prototype,AbilityBinding& out,std::string& error){
     auto at=[&](uintptr_t pointer,size_t offset,auto& value){return read(memory,pointer,offset,value,error);};
     uintptr_t set_ap{},owner{},item_ap{},weak_ap{},cast{},slot{},registered{};int32_t references{};
     out.actor=local.actor;out.actor_uid=uid;

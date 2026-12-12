@@ -13,20 +13,20 @@ Build one MMO world together over Steam.
 ## Status
 
 <!-- status:summary:begin -->
-**Early beta: 15% proven in co-op, 61% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
+**Early beta: 16% proven in co-op, 62% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.33 | game build 26719430 | Framework Runtime 0.6.3 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.33)
+Multiplayer 0.1.0-beta.34 | game build 26719430 | Framework Runtime 0.6.4 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.34)
 
-![Co-op status of Multiplayer 0.1.0-beta.33: 15% proven in co-op, 61% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.34: 16% proven in co-op, 62% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
-| 🟩 Works | 14 | Checked in game with two players on the current game build. |
+| 🟩 Works | 15 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
-| 🟨 Partly works | 10 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 62 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟨 Partly works | 12 | Some parts checked; others limited or unchecked (the note says which). |
+| 🟧 Untested | 60 | The mod shares it, but nobody has seen it work in game yet. |
 | 🟥 Not in co-op yet | 39 | The mod does not share it. |
-| ⚠️ Known bug | 4 | Meant to be shared, but fails. |
+| ⚠️ Known bug | 3 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
 
 ## What works in co-op
@@ -42,6 +42,7 @@ Checked in game with two players on the current game build.
 - **Start together with matching worlds** - Both games check that they have the same world before play starts.
 - **Join a game that is already running** - Works: the host reloads the shared world for the friend who joins.
 - **A friend leaves mid-game** - The host saves and returns to the title. The session ends.
+- **See other players' cursors** - Each player sees the other player's cursor with their name.
 - **Paint terrain styles** - Painting terrain works. You need to own the region first.
 - **Paint a monster zone** - Painting a monster zone works.
 - **Use own or synced service price** - Worked for the Inn.
@@ -68,9 +69,11 @@ Some parts checked; others limited or unchecked (the note says which).
 - **Join by Lobby ID** - The Join button works on one PC. Typing a Lobby ID over Steam is untried.
 - **See who is in the lobby** - The list shows both players. Steam names and avatars are unchecked.
 - **Load an older save** - Saves from 2023 versions of the game do not load. Newer saves are unchecked.
+- **Save the shared world** - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
 - **Leave the game or lobby** - Leaving a running game works. Leaving a lobby is unchecked.
 - **Host leaves or crashes** - A failed host session shows its cause to everyone. A normal host leave is unchecked.
 - **Feedback for unsupported actions** - A tool that is not shared yet does nothing and shows no message.
+- **Build the server network** - Picking any Network tool keeps the session running. Placing network parts is unchecked.
 - **Place, move and remove a monster** - Placing an elite monster works. Moving and removing are unchecked.
 - **Set a building's service price** - Changing an Inn price works. Flight and teleporter prices are unchecked.
 - **Edit the MMO logo** - Changing the logo text style and applying it works. Other logo parts are unchecked.
@@ -90,7 +93,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Play over the internet on separate Steam accounts** (Untested) - Never checked. All tests so far ran two games on one PC.
 - **Steam friends list status** (Untested) - Not yet tried in game.
 - **Chat with other players** (Untested) - Not yet tried in game.
-- **Save the shared world** (Untested) - The client's autosave worked in Beta 27. Other saves are unchecked.
+- **Save the shared world** (Partly works) - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
 - **Leave the game or lobby** (Partly works) - Leaving a running game works. Leaving a lobby is unchecked.
 
 **Next**
@@ -122,7 +125,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Draw a road** (Untested) - Simple roads are shared. Not yet tried on the current version.
 - **Delete a road** (Untested) - Shared, not yet tried on the current version.
 
-48 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
+47 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
 
 ## Not in co-op yet
 
@@ -142,7 +145,6 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 ### ⚠️ Known bug
 
 - **Connection lost notice** - If the host closes while you load, Leave game stays disabled.
-- **Build the server network** - Picking the Uplink, Pool or WAN tool can desync the session.
 - **Rename a region or change its type** - Changing a region's type ends the session. Renaming is untried.
 
 ### 🟥 Not in co-op yet
@@ -174,7 +176,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 ## Install
 
 <!-- status:install:begin -->
-Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.3. Every player needs the same Multiplayer and Runtime version.
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.4. Every player needs the same Multiplayer and Runtime version.
 
 1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
 2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
@@ -232,7 +234,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Start, save and leave
 
-57% proven, 86% built.
+61% proven, 86% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -243,7 +245,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Load an older save | 🟨 Partly works | Saves from 2023 versions of the game do not load. Newer saves are unchecked. | Beta 32, game build 26719430 |
 | Play a large world | ⬜ Unknown | A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players. | - |
 | Join a game that is already running | 🟩 Works | Works: the host reloads the shared world for the friend who joins. | Beta 33, game build 26719430 |
-| Save the shared world | 🟧 Untested | The client's autosave worked in Beta 27. Other saves are unchecked. | Beta 27, game build 24993678 |
+| Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Manual saves are unchecked. | Beta 34, game build 26719430 |
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Leaving a lobby is unchecked. | Beta 33, game build 26719430 |
 | Host leaves or crashes | 🟨 Partly works | A failed host session shows its cause to everyone. A normal host leave is unchecked. | Beta 32, game build 26719430 |
 | A friend leaves mid-game | 🟩 Works | The host saves and returns to the title. The session ends. | Beta 33, game build 26719430 |
@@ -253,13 +255,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Time and shared state
 
-5% proven, 60% built.
+15% proven, 60% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Pause and game speed | 🟧 Untested | Normal speed was shared in Beta 27. Pause and fast speeds are unchecked. | Beta 27, game build 24993678 |
 | Same date, cash and finances | 🟧 Untested | Date, cash and subscribers matched on both screens in Beta 27. | Beta 27, game build 24993678 |
-| See other players' cursors | 🟧 Untested | Shared since Beta 33. Not yet seen in game. | - |
+| See other players' cursors | 🟩 Works | Each player sees the other player's cursor with their name. | Beta 34, game build 26719430 |
 | Subscribers come and go the same for everyone | 🟧 Untested | Subscriber counts matched in Beta 27. Single subscribers were not compared. | Beta 27, game build 24993678 |
 | GM tickets and GM activity | ⬜ Unknown | The GM chat setting is shared. GMs working tickets were never compared. | Beta 30, game build 24993678 |
 | Campaign notices, buzz and awards | 🟧 Untested | Campaign start was shared in Beta 27. Notices, buzz and awards are unchecked. | Beta 27, game build 24993678 |
@@ -328,7 +330,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Terrain, roads and districts
 
-9% proven, 55% built.
+14% proven, 64% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -342,7 +344,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Paint, erase or delete a district | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
 | Edit district look and move its title | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
 | Rename a district | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Build the server network | ⚠️ Known bug | Picking the Uplink, Pool or WAN tool can desync the session. | Beta 32, game build 26719430 |
+| Build the server network | 🟨 Partly works | Picking any Network tool keeps the session running. Placing network parts is unchecked. | Beta 34, game build 26719430 |
 
 ### Regions
 

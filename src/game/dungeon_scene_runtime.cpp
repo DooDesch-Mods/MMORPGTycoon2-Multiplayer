@@ -2,7 +2,7 @@
 #include "dungeon_scene_key.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
 #include "mt2mp/game/native_engine.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "typed_action_runtime.h"
 #include "typed_action/action_session.h"
 #include "session_provider.h"
@@ -42,7 +42,7 @@ bool cursor_scene(std::string& scene,std::string& error)try{
         if(seh||result!=object){cause="Dungeon cursor scene exact native RTTI failed SEH="+std::to_string(seh);return false;}return true;
     };
     const auto identify=[&](uintptr_t exterior,uint64_t uid,std::string& key,std::string& cause){
-        return remove_diagnostics::resolve_current_building_key(context.snapshot_uuid,exterior,uid,key,cause);
+        return world_targets::resolve_current_building_key(context.snapshot_uuid,exterior,uid,key,cause);
     };
     dungeon_scene_key::Scene actual;
     if(!dungeon_scene_key::read(image,before.root,current,at,typed,identify,actual,error))return false;

@@ -7,6 +7,7 @@
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/core/framework_input.h"
 #include "../game/coop_cursor/production.h"
+#include "../game/typed_action/save_owner.h"
 #include "mt2mp/core/runtime_paths.h"
 #include "mt2mp/core/framework_open_paths.h"
 #include "mt2mp/core/game_update_pair.h"
@@ -434,7 +435,7 @@ static void initialize_time_hooks() {
             time_activate_suppressed,time_activate_original,time_last_caller_rva};};
         if(!game::time_mouse_diagnostics::initialize(native_image_begin,GetCurrentThreadId(),hud_time_reader,hud_time_activation,
             std::move(mouse_diagnostics),error))throw std::runtime_error("native mouse diagnostics initialization failed: "+error);
-        if(Config::instance().local_test) {
+        if(lab::unlocked()) {
             tutorial_movement_ready=game::tutorial_movement::initialize(native_image_begin,GetCurrentThreadId(),run_id,loaded_dll_sha256,error);
             if(!tutorial_movement_ready)LOG_ERROR("[TutorialMovement] Initialization failed cause={}; no retry",error);
         }
@@ -856,12 +857,21 @@ static void ordinary_save_tick(){
     LOG_INFO("[NativeSave] Original file and companion complete after all acknowledgements and selected speed restoration id={}",ordinary_save_id);
     finish(true,{});
 }
+// Outer ordinary save of one submitted nonce, for Host saves and Client exports alike. The ordered
+// save owner stays pending until this reports a finished write.
+action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::string& nonce,std::string& cause){
+    using action_session::tick_commands::SaveOutcome;
+    cause.clear();
+    if(nonce.empty()||!ordinary_save_last.is_object()||ordinary_save_last.value("id",std::string{})!=nonce)return SaveOutcome::Pending;
+    const auto state=ordinary_save_last.value("state",std::string{});
+    if(state=="completed")return SaveOutcome::Completed;
+    if(state=="failed"){cause=ordinary_save_last.value("cause",std::string{});return SaveOutcome::Failed;}
+    return SaveOutcome::Pending;
+}
 void ordered_snapshot_diagnostics(){diagnostics_tick();}
 static void write_json(const std::filesystem::path& path,const json& data);
 static void respond(const std::filesystem::path& dir,const json& response);
-#ifdef MT2MP_DIAGNOSTICS
 static json status(bool inspect_native_economy=true);
-#endif
 static std::string physfs_write_dir() {
     using GetWriteDir=const char*(*)();
     auto physfs=GetModuleHandleA("libphysfs.dll");
@@ -995,11 +1005,9 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
     game::npc_probe::tick_original_monster_zone_ui();
     game::npc_probe::monster_action_runtime::character_rename::tick_original_ui();
     game::ui_network_runtime::tick_original_input();
-#ifdef MT2MP_DIAGNOSTICS
     // Synthetic lab input feeds the SDL queue before the game pumps it, in the title, the lobby and an
     // ordered session alike; the ordered branch below returns before the per-mode HUD ticks.
-    game::pointer_input::tick();
-#endif
+    if(lab::unlocked())game::pointer_input::tick();
     if(game::ordered_startup::selected()) {
         std::string ordered_error;
         if(game::ordered_startup::retiring()){
@@ -1012,7 +1020,13 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
             std::string error;
             if(!game::ordered_startup::tick_selected_unbound(error))native_lobby_error=error;
         }
-        if(game::ordered_startup::started()){GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();}
+        if(game::ordered_startup::started()){
+            GameUpdateWorkScope traced(game_update_pair::Section::OrderedDiagnostics);diagnostics_tick();
+            // The ordered session has no step for these; without them co-op cursor markers never
+            // publish and NativeFree journal entries never reach the log.
+            game::coop_cursor::production::tick();
+            game::native_free_diagnostics::drain_logs();
+        }
         frame.live.close();return;
     }
     if(!native_lobby_attempted) {
@@ -1180,18 +1194,17 @@ static void write_json(const std::filesystem::path& path,const json& data) {
 }
 static void respond(const std::filesystem::path& dir,const json& response) {
     if(game::lobby_operations::receive(response)) {last_request=response.at("id").get<std::string>();return;}
-#ifdef MT2MP_DIAGNOSTICS
+    if(lab::unlocked()){
     deferred_response=response;
     last_request=response.at("id").get<std::string>();
     write_json(dir/"status.json",status());
     write_json(dir/"response.json",response);
     deferred_response=nullptr;
-#else
+    }else{
     last_request=response.at("id").get<std::string>();
     LOG_WARN("[NativeLobby] Operation response has no waiting owner id={}",last_request);
-#endif
+    }
 }
-#ifdef MT2MP_DIAGNOSTICS
 static json read_request(const std::filesystem::path& path) {
     HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE) throw std::runtime_error("open request failed Win32="+std::to_string(GetLastError()));
@@ -1204,8 +1217,6 @@ static json read_request(const std::filesystem::path& path) {
     if(cause||read!=bytes.size()) throw std::runtime_error("request read incomplete bytes="+std::to_string(read)+" required="+std::to_string(bytes.size())+" Win32="+std::to_string(cause));
     return json::parse(bytes);
 }
-#endif
-#ifdef MT2MP_DIAGNOSTICS
 static json status(bool inspect_native_economy) {
     auto& cfg=Config::instance();
     std::string write_dir=physfs_write_dir();
@@ -1280,32 +1291,32 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_region_rng"]=game::ui_region_runtime::enabled();
     result["capabilities"]["native_terrain_height"]=game::ui_terrain_runtime::status().value("enabled",false);
     result["capabilities"]["native_terrain_stroke"]=game::ui_terrain_runtime::status().value("enabled",false);
-    result["capabilities"]["native_scenery_gesture"]=Config::instance().local_test&&game::ui_move_runtime::scenery_stroke::status().value("enabled",false);
-    result["capabilities"]["read_scenery_gesture"]=Config::instance().local_test;
+    result["capabilities"]["native_scenery_gesture"]=lab::unlocked()&&game::ui_move_runtime::scenery_stroke::status().value("enabled",false);
+    result["capabilities"]["read_scenery_gesture"]=lab::unlocked();
     result["capabilities"]["enable_ui_region"]=result["capabilities"]["start_typed_actions"];
     result["capabilities"]["read_region_preset"]=game::ui_region_runtime::enabled();
-    result["capabilities"]["read_npc_region"]=cfg.local_test&&game::native::in_game();
-    result["capabilities"]["native_npc_tool_ui"]=cfg.local_test&&game::native::in_game();
-    result["capabilities"]["native_character_rename_ui"]=cfg.local_test&&game::native::in_game()&&
+    result["capabilities"]["read_npc_region"]=lab::unlocked()&&game::native::in_game();
+    result["capabilities"]["native_npc_tool_ui"]=lab::unlocked()&&game::native::in_game();
+    result["capabilities"]["native_character_rename_ui"]=lab::unlocked()&&game::native::in_game()&&
         game::npc_probe::monster_action_runtime::character_rename::status().value("enabled",false);
     result["capabilities"]["read_character_rename"]=result["capabilities"]["native_character_rename_ui"];
     result["capabilities"]["native_character_edit_ui"]=result["capabilities"]["native_character_rename_ui"];
     result["capabilities"]["read_character_edit_ui"]=result["capabilities"]["native_character_rename_ui"];
-    result["capabilities"]["native_monster_zone_ui"]=cfg.local_test&&game::native::in_game();
-    result["capabilities"]["native_monster_zone_probe"]=cfg.local_test&&cfg.is_host&&game::native::in_game();
-    result["capabilities"]["native_npc_place_probe"]=cfg.local_test&&game::native::in_game();
-    result["capabilities"]["native_npc_place_ui"]=cfg.local_test&&game::native::in_game()&&
+    result["capabilities"]["native_monster_zone_ui"]=lab::unlocked()&&game::native::in_game();
+    result["capabilities"]["native_monster_zone_probe"]=lab::unlocked()&&cfg.is_host&&game::native::in_game();
+    result["capabilities"]["native_npc_place_probe"]=lab::unlocked()&&game::native::in_game();
+    result["capabilities"]["native_npc_place_ui"]=lab::unlocked()&&game::native::in_game()&&
         game::npc_probe::action_runtime::status().value("enabled",false);
     result["capabilities"]["native_npc_remove_ui"]=
         result["capabilities"]["native_npc_place_ui"].get<bool>()&&game::ui_remove_runtime::enabled();
-    result["capabilities"]["native_dungeon_config_ui"]=cfg.local_test&&game::native::in_game()&&game::npc_probe::monster_action_runtime::dungeon_config::status().value("enabled",false);
+    result["capabilities"]["native_dungeon_config_ui"]=lab::unlocked()&&game::native::in_game()&&game::npc_probe::monster_action_runtime::dungeon_config::status().value("enabled",false);
     result["capabilities"]["read_dungeon_config_ui"]=result["capabilities"]["native_dungeon_config_ui"];
     result["capabilities"]["native_npc_property_ui"]=result["capabilities"]["native_npc_place_ui"];
     result["capabilities"]["native_npc_move_ui"]=
         result["capabilities"]["native_npc_place_ui"].get<bool>()&&game::ui_move_runtime::enabled();
-    result["capabilities"]["native_npc_quest_edit_ui"]=cfg.local_test&&game::native::in_game()&&game::npc_probe::monster_action_runtime::quest_list::status().value("enabled",false);
-    result["capabilities"]["native_npc_quest_list_ui"]=cfg.local_test&&game::native::in_game()&&game::npc_probe::monster_action_runtime::quest_list::status().value("enabled",false);
-    result["capabilities"]["native_npc_quest_target_ui"]=cfg.local_test&&game::native::in_game()&&
+    result["capabilities"]["native_npc_quest_edit_ui"]=lab::unlocked()&&game::native::in_game()&&game::npc_probe::monster_action_runtime::quest_list::status().value("enabled",false);
+    result["capabilities"]["native_npc_quest_list_ui"]=lab::unlocked()&&game::native::in_game()&&game::npc_probe::monster_action_runtime::quest_list::status().value("enabled",false);
+    result["capabilities"]["native_npc_quest_target_ui"]=lab::unlocked()&&game::native::in_game()&&
         game::npc_probe::monster_action_runtime::quest_authoring::status().value("enabled",false);
     result["capabilities"]["read_prices"]=result["typed_actions"].value("started",false);
       result["capabilities"]["native_price_ui"]=game::ui_price_runtime::status().value("enabled",false);
@@ -1376,36 +1387,36 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_native_lobby"]=owned_native_profile;
     result["capabilities"]["read_native_loans"]=owned_native_profile;
     result["capabilities"]["read_native_release"]=owned_native_profile;
-    result["capabilities"]["read_native_bug_fix_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_bug_fix_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_bug_c_policy"]=owned_native_profile && Config::instance().local_test && Config::instance().is_host;
-    result["capabilities"]["native_bug_c_policy"]=owned_native_profile && Config::instance().local_test && Config::instance().is_host;
+    result["capabilities"]["read_native_bug_fix_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_bug_fix_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_bug_c_policy"]=owned_native_profile && lab::unlocked() && Config::instance().is_host;
+    result["capabilities"]["native_bug_c_policy"]=owned_native_profile && lab::unlocked() && Config::instance().is_host;
     result["capabilities"]["read_native_developers"]=owned_native_profile;
-    result["capabilities"]["read_toon_motion_trace"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_developer_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_developer_retirement"]=owned_native_profile && Config::instance().local_test && Config::instance().is_host;
-    result["capabilities"]["native_developer_retirement_fixture"]=owned_native_profile && Config::instance().local_test && Config::instance().is_host;
-    result["capabilities"]["native_developer_fixture"]=owned_native_profile && Config::instance().local_test && Config::instance().is_host;
+    result["capabilities"]["read_toon_motion_trace"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_developer_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_developer_retirement"]=owned_native_profile && lab::unlocked() && Config::instance().is_host;
+    result["capabilities"]["native_developer_retirement_fixture"]=owned_native_profile && lab::unlocked() && Config::instance().is_host;
+    result["capabilities"]["native_developer_fixture"]=owned_native_profile && lab::unlocked() && Config::instance().is_host;
     result["capabilities"]["native_initial_release_fixture"]=owned_native_profile;
-    result["capabilities"]["native_release_planner_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_release_planner_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_rules_numeric_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_rules_feature_events"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_gm_policy_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_gm_policy_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_rules_numeric_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_rules_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_rules_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_gm_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_gm_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_loan_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_loan_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_campaign_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_campaign_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["read_native_service_sync_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_service_sync_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_service_select_ui"]=owned_native_profile && Config::instance().local_test;
-    result["capabilities"]["native_service_price_ui"]=owned_native_profile && Config::instance().local_test;
+    result["capabilities"]["native_release_planner_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_release_planner_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_rules_numeric_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_rules_feature_events"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_gm_policy_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_gm_policy_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_rules_numeric_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_rules_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_rules_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_gm_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_gm_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_loan_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_loan_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_campaign_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_campaign_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["read_native_service_sync_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_service_sync_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_service_select_ui"]=owned_native_profile && lab::unlocked();
+    result["capabilities"]["native_service_price_ui"]=owned_native_profile && lab::unlocked();
     result["capabilities"]["native_take_loan_fixture"]=owned_native_profile;
     result["capabilities"]["native_loan_payment"]=owned_native_profile;
     result["capabilities"]["native_lobby_button"]=native_lobby_initialized;
@@ -1493,15 +1504,15 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["focus_test_camera"]=capabilities.clock;
     result["capabilities"]["read_subscriber_needs"]=game::native::in_game();
     result["capabilities"]["read_subscriber_weapon"]=game::native::in_game();
-    result["capabilities"]["capture_subscriber_record"]=Config::instance().local_test && Config::instance().is_host && game::native::in_game();
-    result["capabilities"]["append_subscriber_record_probe"]=Config::instance().local_test && !Config::instance().is_host && game::native::in_game();
-    result["capabilities"]["insert_marketing_record_probe"]=Config::instance().local_test && !Config::instance().is_host && game::native::in_game();
+    result["capabilities"]["capture_subscriber_record"]=lab::unlocked() && Config::instance().is_host && game::native::in_game();
+    result["capabilities"]["append_subscriber_record_probe"]=lab::unlocked() && !Config::instance().is_host && game::native::in_game();
+    result["capabilities"]["insert_marketing_record_probe"]=lab::unlocked() && !Config::instance().is_host && game::native::in_game();
     result["capabilities"]["read_subscriber_candidates"]=game::native::in_game();
     result["capabilities"]["read_network_state"]=game::native::in_game();
     result["capabilities"]["read_tutorial"]=owned_native_profile&&game::native::in_game();
     result["capabilities"]["read_tutorial_development"]=owned_native_profile&&game::native::in_game();
-    result["capabilities"]["tutorial_startingpoint"]=owned_native_profile&&cfg.local_test&&game::native::in_game();
-    result["capabilities"]["native_research_ui"]=owned_native_profile&&cfg.local_test&&game::native::in_game();
+    result["capabilities"]["tutorial_startingpoint"]=owned_native_profile&&lab::unlocked()&&game::native::in_game();
+    result["capabilities"]["native_research_ui"]=owned_native_profile&&lab::unlocked()&&game::native::in_game();
     result["capabilities"]["read_vip_alert_owners"]=owned_native_profile;
     result["capabilities"]["read_tutorial_progress"]=owned_native_profile&&game::native::in_game();
     result["capabilities"]["tutorial_movement"]=tutorial_movement_ready&&cfg.is_host&&game::native::in_game();
@@ -1524,11 +1535,11 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_time_input"]=native_time_input_ready;
     result["capabilities"]["native_time_button"]=native_time_input_ready;
     result["capabilities"]["read_time_mouse"]=native_time_input_ready;
-    result["capabilities"]["read_building_catalog"]=cfg.local_test&&game::native::in_game();
-    bool needs_diagnostic=cfg.local_test&&!cfg.is_host&&game::native::in_game()&&net::session_wire::connected();
+    result["capabilities"]["read_building_catalog"]=lab::unlocked()&&game::native::in_game();
+    bool needs_diagnostic=lab::unlocked()&&!cfg.is_host&&game::native::in_game()&&net::session_wire::connected();
     result["capabilities"]["arm_subscriber_needs"]=needs_diagnostic;
     result["capabilities"]["apply_subscriber_needs"]=needs_diagnostic;
-    result["capabilities"]["disarm_subscriber_needs"]=cfg.local_test&&!cfg.is_host;
+    result["capabilities"]["disarm_subscriber_needs"]=lab::unlocked()&&!cfg.is_host;
     game::native::SubscriberNeedsReplicaState needs_replica; std::string needs_replica_error;
     if(game::native::read_subscriber_needs_replica_state(needs_replica,needs_replica_error)) {
         result["subscriber_needs_replica"]={{"policy","selected_subscriber_only"},{"armed",needs_replica.armed},{"bound",needs_replica.bound},
@@ -1590,7 +1601,7 @@ static json status(bool inspect_native_economy) {
         if(game::native::read_camera_state(camera,error)) result["camera"]={{"x",camera.x},{"y",camera.y},{"z",camera.z},{"focus_x",camera.focus_x},{"focus_y",camera.focus_y},{"focus_z",camera.focus_z},{"distance",camera.distance},{"minimum_distance",camera.minimum_distance},{"maximum_distance",camera.maximum_distance},{"edit_weight",camera.edit_weight},{"focus_pending",camera.focus_pending},{"target_x",camera.target_x},{"target_y",camera.target_y},{"target_z",camera.target_z},{"target_distance",camera.target_distance},{"zoom_index",camera.zoom_index},{"target_zoom_index",camera.target_zoom_index},{"desired_distance",camera.desired_distance},{"zoom_table_value",camera.zoom_table_value},{"zoom_lower_neighbor",camera.zoom_lower_neighbor},{"representable_target",camera.representable_target}};
         else result["camera_error"]=error;
     }
-    if(cfg.local_test) {
+    if(lab::unlocked()) {
         auto opened=game::native_open_runtime::status_json();
         opened["fresh_current_world_attempted"]=false;
         opened["fresh_current_world_readback"]=false;
@@ -1626,11 +1637,10 @@ static json chat_status() {
     }
     return {{"connected",snapshot.connected},{"session",snapshot.session},{"conversation",snapshot.conversation},{"retired",snapshot.retired},{"local_peer",snapshot.local_peer},{"entries",entries}};
 }
-#endif
 static void diagnostics_tick() {
     if(runtime_root.empty()) return;
     // Installed lobby loads and captures share this executor with optional diagnostics.
-    if(!Config::instance().diagnostic_mailbox_enabled&&!game::lobby_operations::pending()&&ordinary_save_id.empty())return;
+    if(!lab::unlocked()&&!game::lobby_operations::pending()&&ordinary_save_id.empty())return;
     static auto last=std::chrono::steady_clock::time_point{};
     auto now=std::chrono::steady_clock::now();
     if(now-last<std::chrono::milliseconds(100)) return; last=now;
@@ -1651,8 +1661,8 @@ static void diagnostics_tick() {
         } recovery;
         auto dir=runtime_paths::diagnostics(runtime_root);
         static auto last_status=std::chrono::steady_clock::time_point{};
-#ifdef MT2MP_DIAGNOSTICS
-        if(Config::instance().diagnostic_mailbox_enabled&&now-last_status>=std::chrono::seconds(1)) { write_json(dir/"status.json",status(false)); last_status=now; }
+        if(lab::unlocked()){
+        if(lab::unlocked()&&now-last_status>=std::chrono::seconds(1)) { write_json(dir/"status.json",status(false)); last_status=now; }
         if(!deferred_response.is_null()) { write_json(dir/"response.json",deferred_response); deferred_response=nullptr; return; }
         if(!pending_frame.is_null()) return;
         if(!pending_camera.is_null()) {
@@ -1671,7 +1681,7 @@ static void diagnostics_tick() {
             }
             return;
         }
-#endif
+        }
         if(!pending_load.is_null()) {
             bool active=game::native::in_game();
             game::native::WorldStatus world; std::string world_error;
@@ -1701,9 +1711,7 @@ static void diagnostics_tick() {
                     game::normal_load_identity::Status identity; std::string identity_error;
                     if(!game::normal_load_identity::finalize(identity,identity_error)) LOG_WARN("[MCP] Loaded world identity observation incomplete snapshot={}: {}",pending_load.at("snapshot_id").get<std::string>(),identity_error);
                     response["result"]={{"state","snapshot_world_active"},{"snapshot_id",pending_load.at("snapshot_id")}};
-#ifdef MT2MP_DIAGNOSTICS
-                    response["result"]["engine"]=status();
-#endif
+                    if(lab::unlocked())response["result"]["engine"]=status();
                 }
                 else response["error"]={{"code","SNAPSHOT_LOAD_TIMEOUT"},{"message",timeout_cause}};
                 load_watch.finish(now);
@@ -1712,7 +1720,7 @@ static void diagnostics_tick() {
             }
             return;
         }
-#ifdef MT2MP_DIAGNOSTICS
+        if(lab::unlocked()){
         if(!pending_crash_dismiss.is_null()) {
             game::native::WorldStatus world; std::string error;
             bool valid=game::native::read_world_status(world,error);
@@ -1747,7 +1755,7 @@ static void diagnostics_tick() {
             }
             return;
         }
-#endif
+        }
         if(!pending_ordered_snapshot.empty()){
             const auto barrier=game::typed_action_runtime::ordered_snapshot_status();
             if(barrier.value("phase",std::string())=="failed"||!barrier.value("runtime_failure",std::string()).empty()){
@@ -1875,18 +1883,12 @@ static void diagnostics_tick() {
             }else if(!complete_snapshot(completion_error))throw std::runtime_error(completion_error);
             if(!completion_pass_finished||ordinary_save_id.empty())return;
         }
-#ifdef MT2MP_DIAGNOSTICS
         auto request_path=dir/"request.json";
-#endif
         json request;
         const bool internal_request=game::lobby_operations::take_request(request);
         if(!internal_request) {
-#ifdef MT2MP_DIAGNOSTICS
-            if(!Config::instance().diagnostic_mailbox_enabled||(game::lobby_operations::pending()&&ordinary_save_id.empty())||!std::filesystem::exists(request_path))return;
+            if(!lab::unlocked()||(game::lobby_operations::pending()&&ordinary_save_id.empty())||!std::filesystem::exists(request_path))return;
             request=read_request(request_path);
-#else
-            return;
-#endif
         }
         auto id=request.at("id").get<std::string>(); if(!internal_request&&id==last_mailbox_request) return;
         if(request.at("run_id")!=run_id) { if(!internal_request)last_mailbox_request=id; last_request=id; LOG_INFO("[MCP] Previous-run request skipped: id={}",id); return; }
@@ -1911,7 +1913,9 @@ static void diagnostics_tick() {
         if(!internal_request)last_mailbox_request=id;
         auto operation=request.at("op").get<std::string>();
         json response={{"schema_version",1},{"id",id},{"run_id",run_id}};
-#ifdef MT2MP_DIAGNOSTICS
+        // Lab operations: a closed profile matches none of them and reaches only the production operations.
+        const std::string lab_operation=lab::unlocked()?operation:std::string();
+        if(lab::unlocked()){
         if(game::tutorial_movement::camera_unresolved()&&operation!="read_tutorial_camera"&&operation!="read_tutorial_progress"&&operation!="status"&&operation!="capture_frame")
             throw std::runtime_error("tutorial_camera_input_unresolved; competing operation rejected");
         if(game::tutorial_movement::receipt().down_attempted&&!game::tutorial_movement::receipt().axis_released&&
@@ -1936,152 +1940,153 @@ static void diagnostics_tick() {
             operation!="read_time_mouse"&&operation!="read_time_input"&&operation!="read_time_acceptance"&&
             operation!="status"&&operation!="inspect_engine"&&operation!="read_time_ui"&&operation!="read_ordered_world")
             throw std::runtime_error("time_input_previous_effect_unresolved; competing native operation rejected");
-        if(operation=="read_native_developer_retirement"||operation=="native_developer_retirement_fixture") {
+        }
+        if(lab_operation=="read_native_developer_retirement"||lab_operation=="native_developer_retirement_fixture") {
             json observed;std::string error;
-            if(operation=="read_native_developer_retirement") {
+            if(lab_operation=="read_native_developer_retirement") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("Developer retirement read requires empty arguments");
                 response["ok"]=game::developer_staff::retirement::observe_fixture(observed,error);
             }else response["ok"]=game::developer_staff::retirement::run_fixture(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DEVELOPER_RETIREMENT_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_bug_fix_ui"||operation=="native_bug_fix_ui") {
+        else if(lab_operation=="read_native_bug_fix_ui"||lab_operation=="native_bug_fix_ui") {
             json observed;std::string error;
-            response["ok"]=operation=="read_native_bug_fix_ui"?
+            response["ok"]=lab_operation=="read_native_bug_fix_ui"?
                 game::bug_authority::manual_action::read_ui_fixture(request.at("args"),observed,error):
                 game::bug_authority::manual_action::run_ui_fixture(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","BUG_FIX_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_bug_c_policy"||operation=="native_bug_c_policy") {
+        else if(lab_operation=="read_bug_c_policy"||lab_operation=="native_bug_c_policy") {
             json observed;std::string error;
-            if(operation=="read_bug_c_policy") {
+            if(lab_operation=="read_bug_c_policy") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("Bug-C policy read requires empty arguments");
                 response["ok"]=game::developer_staff::bug_policy::observe(observed,error);
             }else response["ok"]=game::developer_staff::bug_policy::run(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","BUG_C_POLICY_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_developer_ui") {
+        else if(lab_operation=="native_developer_ui") {
             json observed;std::string error;
             response["ok"]=game::developer_staff::action_runtime::ui_fixture(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DEVELOPER_UI_ADMISSION_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_developers"||operation=="native_developer_fixture") {
+        else if(lab_operation=="read_native_developers"||lab_operation=="native_developer_fixture") {
             json observed;std::string error;
-            if(operation=="read_native_developers") {
+            if(lab_operation=="read_native_developers") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("Developer read requires empty arguments");
                 response["ok"]=game::developer_staff::observe_fixture(observed,error);
             }else response["ok"]=game::developer_staff::run_fixture(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DEVELOPER_FIXTURE_FAILED"},{"message",error}};
         }
-        else if(operation=="native_service_sync_ui"||operation=="read_native_service_sync_ui"||operation=="native_service_select_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Service UI requires owned local-test profile");
-            auto args=request.at("args");if(!args.is_object()||args.contains("command"))throw std::runtime_error("Service UI command is engine-owned");args["command"]=operation=="read_native_service_sync_ui"?"Read":operation=="native_service_select_ui"?"Select":"Toggle";
+        else if(lab_operation=="native_service_sync_ui"||lab_operation=="read_native_service_sync_ui"||lab_operation=="native_service_select_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Service UI requires owned local-test profile");
+            auto args=request.at("args");if(!args.is_object()||args.contains("command"))throw std::runtime_error("Service UI command is engine-owned");args["command"]=lab_operation=="read_native_service_sync_ui"?"Read":lab_operation=="native_service_select_ui"?"Select":"Toggle";
             json observed;std::string error;response["ok"]=game::management_runtime::service_sync_ui_fixture(args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","SERVICE_SYNC_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_service_price_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Service price UI requires owned local-test profile");
+        else if(lab_operation=="native_service_price_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Service price UI requires owned local-test profile");
             json observed;std::string error;response["ok"]=game::management_runtime::service_price_ui_fixture(request.at("args"),observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","SERVICE_PRICE_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_campaign_ui"||operation=="read_native_campaign_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Campaign UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_campaign_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Campaign UI read requires empty arguments");
-            if(operation=="native_campaign_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Campaign UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::campaign_ui_fixture(operation=="read_native_campaign_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_campaign_ui"||lab_operation=="read_native_campaign_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Campaign UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_campaign_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Campaign UI read requires empty arguments");
+            if(lab_operation=="native_campaign_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Campaign UI read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::campaign_ui_fixture(lab_operation=="read_native_campaign_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","CAMPAIGN_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_loan_ui"||operation=="read_native_loan_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Loan UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_loan_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Loan UI read requires empty arguments");
-            if(operation=="native_loan_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Loan UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::loan_ui_fixture(operation=="read_native_loan_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_loan_ui"||lab_operation=="read_native_loan_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Loan UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_loan_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Loan UI read requires empty arguments");
+            if(lab_operation=="native_loan_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Loan UI read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::loan_ui_fixture(lab_operation=="read_native_loan_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","LOAN_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_gm_policy_ui"||operation=="read_native_gm_policy_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("GM policy UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_gm_policy_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM policy UI read requires empty arguments");
-            if(operation=="native_gm_policy_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM policy UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::policy_ui_fixture(operation=="read_native_gm_policy_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_gm_policy_ui"||lab_operation=="read_native_gm_policy_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("GM policy UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_gm_policy_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM policy UI read requires empty arguments");
+            if(lab_operation=="native_gm_policy_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM policy UI read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::policy_ui_fixture(lab_operation=="read_native_gm_policy_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","GM_POLICY_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_rules_feature_events") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Feature event observation requires owned local-test profile");
+        else if(lab_operation=="read_native_rules_feature_events") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Feature event observation requires owned local-test profile");
             const auto& args=request.at("args");if(!args.is_object()||!args.empty())throw std::runtime_error("Feature event observation requires empty arguments");
             json observed;std::string error;response["ok"]=game::management_runtime::rules_feature_events_observe(observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_FEATURE_EVENTS_FAILED"},{"message",error}};
         }
-        else if(operation=="native_rules_numeric_ui"||operation=="read_native_rules_numeric_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Design numeric UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_rules_numeric_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design numeric read requires empty arguments");
-            if(operation=="native_rules_numeric_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design numeric read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::rules_numeric_ui_fixture(operation=="read_native_rules_numeric_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_rules_numeric_ui"||lab_operation=="read_native_rules_numeric_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Design numeric UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_rules_numeric_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design numeric read requires empty arguments");
+            if(lab_operation=="native_rules_numeric_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design numeric read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::rules_numeric_ui_fixture(lab_operation=="read_native_rules_numeric_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_NUMERIC_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_rules_ui"||operation=="read_native_rules_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Design UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_rules_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design UI read requires empty arguments");
-            if(operation=="native_rules_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::rules_ui_fixture(operation=="read_native_rules_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_rules_ui"||lab_operation=="read_native_rules_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Design UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_rules_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Design UI read requires empty arguments");
+            if(lab_operation=="native_rules_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Design UI read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::rules_ui_fixture(lab_operation=="read_native_rules_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","DESIGN_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_gm_ui"||operation=="read_native_gm_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("GM UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_native_gm_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM UI read requires empty arguments");
-            if(operation=="native_gm_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM UI read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::management_runtime::gm_ui_fixture(operation=="read_native_gm_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_gm_ui"||lab_operation=="read_native_gm_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("GM UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_native_gm_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("GM UI read requires empty arguments");
+            if(lab_operation=="native_gm_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("GM UI read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::management_runtime::gm_ui_fixture(lab_operation=="read_native_gm_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","GM_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="native_release_planner_ui"||operation=="read_release_planner_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Release planner UI requires owned local-test profile");
-            const auto& args=request.at("args");if(operation=="read_release_planner_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Release planner read requires empty arguments");
-            if(operation=="native_release_planner_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Release planner read requires its read-only operation");
-            json observed;std::string error;response["ok"]=game::release_runtime::ui_fixture(operation=="read_release_planner_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
+        else if(lab_operation=="native_release_planner_ui"||lab_operation=="read_release_planner_ui") {
+            if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Release planner UI requires owned local-test profile");
+            const auto& args=request.at("args");if(lab_operation=="read_release_planner_ui"&&(!args.is_object()||!args.empty()))throw std::runtime_error("Release planner read requires empty arguments");
+            if(lab_operation=="native_release_planner_ui"&&args.is_object()&&args.value("command",std::string{})=="Read")throw std::runtime_error("Release planner read requires its read-only operation");
+            json observed;std::string error;response["ok"]=game::release_runtime::ui_fixture(lab_operation=="read_release_planner_ui"?json{{"command","Read"}}:args,observed,error);response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","RELEASE_PLANNER_UI_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_release"||operation=="native_initial_release_fixture") {
+        else if(lab_operation=="read_native_release"||lab_operation=="native_initial_release_fixture") {
             json observed;std::string error;
-            if(operation=="read_native_release") {
+            if(lab_operation=="read_native_release") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("InitialRelease read requires empty arguments");
                 response["ok"]=game::initial_release::observe_fixture(observed,error);
             }else response["ok"]=game::initial_release::run_fixture(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","INITIAL_RELEASE_FIXTURE_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_loans"||operation=="native_take_loan_fixture"||operation=="native_loan_payment") {
+        else if(lab_operation=="read_native_loans"||lab_operation=="native_take_loan_fixture"||lab_operation=="native_loan_payment") {
             json observed;std::string error;
-            if(operation=="read_native_loans") {
+            if(lab_operation=="read_native_loans") {
                 if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("native Loan read requires empty arguments");
                 response["ok"]=game::loan_diagnostics::observe(observed,error);
-            }else response["ok"]=game::loan_diagnostics::mutate(operation=="native_take_loan_fixture"?game::loan_diagnostics::Operation::TakeFixture:game::loan_diagnostics::Operation::Payment,request.at("args"),observed,error);
+            }else response["ok"]=game::loan_diagnostics::mutate(lab_operation=="native_take_loan_fixture"?game::loan_diagnostics::Operation::TakeFixture:game::loan_diagnostics::Operation::Payment,request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_LOAN_FAILED"},{"message",error}};
         }
-        else if(operation=="read_native_lobby"||operation=="native_lobby_button") {
+        else if(lab_operation=="read_native_lobby"||lab_operation=="native_lobby_button") {
             json observed;std::string error;
-            if(operation=="read_native_lobby"&&!request.at("args").empty())throw std::runtime_error("native lobby read requires empty arguments");
-            response["ok"]=operation=="read_native_lobby"?game::native_lobby::observe(observed,error,!held_diagnostics):game::native_lobby::activate(request.at("args"),observed,error);
+            if(lab_operation=="read_native_lobby"&&!request.at("args").empty())throw std::runtime_error("native lobby read requires empty arguments");
+            response["ok"]=lab_operation=="read_native_lobby"?game::native_lobby::observe(observed,error,!held_diagnostics):game::native_lobby::activate(request.at("args"),observed,error);
             response["result"]=observed;
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_LOBBY_FAILED"},{"message",error.empty()?native_lobby_error:error}};
         }
-        else if(operation=="read_toon_motion_trace") {
-            if(!owned_native_profile||!Config::instance().local_test||!request.at("args").is_object()||!request.at("args").empty())
+        else if(lab_operation=="read_toon_motion_trace") {
+            if(!owned_native_profile||!lab::unlocked()||!request.at("args").is_object()||!request.at("args").empty())
                 throw std::runtime_error("Toon motion trace requires an owned local-test profile and empty arguments");
             response["ok"]=true;response["result"]=game::typed_action_runtime::toon_motion_diagnostic();
         }
-        else if(operation=="status"||operation=="inspect_engine") { response["ok"]=true; response["result"]=status(); response["result"]["world_reload"]=game::session_reload::status(); }
-        else if(operation=="resync_world") {
+        else if(lab_operation=="status"||lab_operation=="inspect_engine") { response["ok"]=true; response["result"]=status(); response["result"]["world_reload"]=game::session_reload::status(); }
+        else if(lab_operation=="resync_world") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("resync_world requires empty object arguments");
             std::string error;response["ok"]=game::session_reload::request_resync(error);response["result"]=game::session_reload::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","WORLD_RESYNC_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_chat"||operation=="send_chat") {
+        else if(lab_operation=="read_chat"||lab_operation=="send_chat") {
             const auto& args=request.at("args");
-            if(operation=="read_chat") {
+            if(lab_operation=="read_chat") {
                 if(!args.is_object()||!args.empty())throw std::runtime_error("read_chat requires empty object arguments");
                 response["ok"]=true;response["result"]=chat_status();
             } else {
@@ -2092,55 +2097,55 @@ static void diagnostics_tick() {
                 else response["error"]={{"code","CHAT_REJECTED"},{"message",error}};
             }
         }
-        else if(operation=="read_time_acceptance") {
+        else if(lab_operation=="read_time_acceptance") {
             if(!request.at("args").empty())throw std::runtime_error("read_time_acceptance requires empty arguments");
             response["result"]=game::time_input_diagnostics::read(completed_game_updates,time_update_attempted);
             response["ok"]=!response["result"].contains("read_error");
             if(!response["ok"].get<bool>())response["error"]={{"code","TIME_INPUT_READ_REJECTED"},{"message",response["result"]["read_error"]}};
         }
-        else if(operation=="native_pointer"||operation=="read_pointer") {
+        else if(lab_operation=="native_pointer"||lab_operation=="read_pointer") {
             std::string error;json result=json::object();
-            const bool okay=operation=="native_pointer"?game::pointer_input::queue(request.at("args"),result,error):
+            const bool okay=lab_operation=="native_pointer"?game::pointer_input::queue(request.at("args"),result,error):
                 game::pointer_input::receipt(request.at("args"),result,error);
             response["ok"]=okay;response["result"]=std::move(result);
             if(!okay)response["error"]={{"code","POINTER_INPUT_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_time_key"||operation=="read_time_input") {
+        else if(lab_operation=="native_time_key"||lab_operation=="read_time_input") {
             std::string error;json result;
-            const bool okay=operation=="native_time_key"?
+            const bool okay=lab_operation=="native_time_key"?
                 game::time_input_diagnostics::queue(request.at("args"),completed_game_updates,result,error):
                 game::time_input_diagnostics::receipt(request.at("args"),result,error);
             response["ok"]=okay;response["result"]=result;
             if(!okay)response["error"]={{"code","TIME_INPUT_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_time_button"||operation=="read_time_mouse") {
+        else if(lab_operation=="native_time_button"||lab_operation=="read_time_mouse") {
             std::string error;json result=json::object();
-            const bool okay=operation=="native_time_button"?
+            const bool okay=lab_operation=="native_time_button"?
                 game::time_mouse_diagnostics::probe(request.at("args"),result,error):
                 game::time_mouse_diagnostics::receipt(request.at("args"),result,error);
             response["ok"]=okay;response["result"]=std::move(result);
             if(!okay)response["error"]={{"code","TIME_MOUSE_REJECTED"},{"message",error}};
         }
-        else if(operation=="exit_game") {
+        else if(lab_operation=="exit_game") {
             if(!request.at("args").empty()) throw std::runtime_error("exit_game requires empty arguments");
             std::string error;
             response["ok"]=suspend_time("native MCP exit",error)&&game::native::request_exit_game(error);
             if(response["ok"].get<bool>()) response["result"]={{"state","native_exit_flag_confirmed"}};
             else response["error"]={{"code","EXIT_REJECTED"},{"message",error}};
         }
-        else if(operation=="dismiss_crash_report") {
+        else if(lab_operation=="dismiss_crash_report") {
             std::string error;
             response["ok"]=game::native::request_dismiss_crash_report(error);
             if(response["ok"].get<bool>()) { pending_crash_dismiss={{"id",id}}; crash_dismiss_started=now; last_request=id; return; }
             response["error"]={{"code","ENGINE_REJECTED"},{"message",error}};
         }
-        else if(operation=="probe_building_placement") {
+        else if(lab_operation=="probe_building_placement") {
             const auto& args=request.at("args"); game::native::PropState grounded; std::string error;
             response["ok"]=game::native::probe_building_placement(args.at("type"),args.at("variant"),args.at("x"),args.at("z"),grounded,error);
             if(response["ok"].get<bool>()) response["result"]={{"state","placement_validated_without_mutation"},{"type",args.at("type")},{"variant",args.at("variant")},{"x",grounded.x},{"y",grounded.y},{"z",grounded.z}};
             else response["error"]={{"code","PLACEMENT_PROBE_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_subscriber_candidates") {
+        else if(lab_operation=="read_subscriber_candidates") {
             if(!request.at("args").empty()) throw std::runtime_error("read_subscriber_candidates requires empty arguments");
             game::native::SubscriberCandidates candidates; std::string error;
             response["ok"]=game::native::read_subscriber_candidates(candidates,error);
@@ -2148,7 +2153,7 @@ static void diagnostics_tick() {
                 {"eligible_count",candidates.eligible_count},{"scan_complete",candidates.scan_complete},{"serialized_ids",candidates.serialized_ids}};
             else response["error"]={{"code","SUBSCRIBER_CANDIDATES_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_building_catalog") {
+        else if(lab_operation=="read_building_catalog") {
             if(!request.at("args").empty()) throw std::runtime_error("building catalog read requires empty arguments");
             game::global_catalog::State state; std::string error;
             response["ok"]=game::global_catalog::read_native_catalog(state,error);
@@ -2169,7 +2174,7 @@ static void diagnostics_tick() {
             else{response["result"]["scenery"]={{"observed",false},{"error",scene_error}};LOG_ERROR("[Catalog] Native Scene sample read failed cause={}",scene_error);}
             if(!response["ok"].get<bool>()) response["error"]={{"code","BUILDING_CATALOG_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_time_ui") {
+        else if(lab_operation=="read_time_ui") {
             const auto& args=request.at("args");
             const bool native_only=args.is_object()&&args.size()==1&&args.contains("native_only")&&
                 args.at("native_only").is_boolean()&&args.at("native_only").get<bool>();
@@ -2201,96 +2206,96 @@ static void diagnostics_tick() {
                 response["result"]["calendar"]=game::hud_calendar_runtime::status_json();
             } else response["error"]={{"code","TIME_UI_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_remove_bindings") {
+        else if(lab_operation=="read_remove_bindings") {
             if(!request.at("args").empty())throw std::runtime_error("remove bindings read requires empty arguments");
             std::string error;json result;
             response["ok"]=game::remove_diagnostics::bindings(result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","REMOVE_BINDINGS_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_live_host_state") {
+        else if(lab_operation=="read_live_host_state") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("live state requires exact empty arguments");
             response["ok"]=true;response["result"]=game::typed_action_runtime::status();
         }
-        else if(operation=="start_typed_actions") {
+        else if(lab_operation=="start_typed_actions") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("typed action start requires empty arguments");
             std::string error;response["ok"]=game::typed_action_runtime::start(error);
             response["result"]=game::typed_action_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","TYPED_ACTION_START_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_build_button"||operation=="read_build_ui") {
+        else if(lab_operation=="native_build_button"||lab_operation=="read_build_ui") {
             std::string error;json result;
-            response["ok"]=operation=="native_build_button"?game::placement_ui_diagnostics::probe(request.at("args"),result,error):game::placement_ui_diagnostics::receipt(request.at("args"),result,error);
+            response["ok"]=lab_operation=="native_build_button"?game::placement_ui_diagnostics::probe(request.at("args"),result,error):game::placement_ui_diagnostics::receipt(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","BUILD_UI_PROBE_FAILED"},{"message",error}};
         }
-        else if(operation=="native_building_history_ui"||operation=="read_building_history_ui") {
+        else if(lab_operation=="native_building_history_ui"||lab_operation=="read_building_history_ui") {
             std::string error;json result=json::object();
-            if(operation=="read_building_history_ui"&&(!request.at("args").is_object()||!request.at("args").empty()))
+            if(lab_operation=="read_building_history_ui"&&(!request.at("args").is_object()||!request.at("args").empty()))
                 throw std::runtime_error("read_building_history_ui requires empty object arguments");
-            const bool okay=operation=="native_building_history_ui"?
+            const bool okay=lab_operation=="native_building_history_ui"?
                 game::building_history_slice::invoke_ui(request.at("args"),result,error):
                 game::building_history_slice::read_ui(result,error);
             response["ok"]=okay;response["result"]=std::move(result);
             if(!okay)response["error"]={{"code","BUILDING_HISTORY_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_cancel_tool"||operation=="read_cancel_tool"||operation=="native_buildings_tab"||operation=="read_buildings_tab"||operation=="native_network_tab"||operation=="read_network_tab"||operation=="native_scenery_tab"||operation=="read_scenery_tab"||operation=="native_terrain_tab"||operation=="read_terrain_tab"||operation=="native_interact_tab"||operation=="read_interact_tab") {
+        else if(lab_operation=="native_cancel_tool"||lab_operation=="read_cancel_tool"||lab_operation=="native_buildings_tab"||lab_operation=="read_buildings_tab"||lab_operation=="native_network_tab"||lab_operation=="read_network_tab"||lab_operation=="native_scenery_tab"||lab_operation=="read_scenery_tab"||lab_operation=="native_terrain_tab"||lab_operation=="read_terrain_tab"||lab_operation=="native_interact_tab"||lab_operation=="read_interact_tab") {
             std::string error;json result;
-            response["ok"]=operation=="native_interact_tab"?game::native_tool_prepare::prepare_interact_tab(request.at("args"),result,error):
-                operation=="read_interact_tab"?game::native_tool_prepare::read_interact_tab(request.at("args"),result,error):
-                operation=="native_terrain_tab"?game::native_tool_prepare::prepare_terrain_tab(request.at("args"),result,error):
-                operation=="read_terrain_tab"?game::native_tool_prepare::read_terrain_tab(request.at("args"),result,error):
-                operation=="native_scenery_tab"?game::native_tool_prepare::prepare_scenery_tab(request.at("args"),result,error):
-                operation=="read_scenery_tab"?game::native_tool_prepare::read_scenery_tab(request.at("args"),result,error):
-                operation=="native_network_tab"?game::native_tool_prepare::prepare_network_tab(request.at("args"),result,error):
-                operation=="read_network_tab"?game::native_tool_prepare::read_network_tab(request.at("args"),result,error):
-                operation=="native_buildings_tab"?game::native_tool_prepare::prepare_buildings_tab(request.at("args"),result,error):
-                operation=="read_buildings_tab"?game::native_tool_prepare::read_buildings_tab(request.at("args"),result,error):
-                operation=="native_cancel_tool"?game::native_tool_prepare::invoke(request.at("args"),result,error):game::native_tool_prepare::read(request.at("args"),result,error);
+            response["ok"]=lab_operation=="native_interact_tab"?game::native_tool_prepare::prepare_interact_tab(request.at("args"),result,error):
+                lab_operation=="read_interact_tab"?game::native_tool_prepare::read_interact_tab(request.at("args"),result,error):
+                lab_operation=="native_terrain_tab"?game::native_tool_prepare::prepare_terrain_tab(request.at("args"),result,error):
+                lab_operation=="read_terrain_tab"?game::native_tool_prepare::read_terrain_tab(request.at("args"),result,error):
+                lab_operation=="native_scenery_tab"?game::native_tool_prepare::prepare_scenery_tab(request.at("args"),result,error):
+                lab_operation=="read_scenery_tab"?game::native_tool_prepare::read_scenery_tab(request.at("args"),result,error):
+                lab_operation=="native_network_tab"?game::native_tool_prepare::prepare_network_tab(request.at("args"),result,error):
+                lab_operation=="read_network_tab"?game::native_tool_prepare::read_network_tab(request.at("args"),result,error):
+                lab_operation=="native_buildings_tab"?game::native_tool_prepare::prepare_buildings_tab(request.at("args"),result,error):
+                lab_operation=="read_buildings_tab"?game::native_tool_prepare::read_buildings_tab(request.at("args"),result,error):
+                lab_operation=="native_cancel_tool"?game::native_tool_prepare::invoke(request.at("args"),result,error):game::native_tool_prepare::read(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_TOOL_PREPARE_FAILED"},{"message",error}};
         }
-        else if(operation=="native_object_ui"||operation=="read_object_ui") {
+        else if(lab_operation=="native_object_ui"||lab_operation=="read_object_ui") {
             nlohmann::json result;std::string error;
-            response["ok"]=operation=="native_object_ui"?game::ui_move_runtime::object_ui::probe(request.at("args"),result,error):game::ui_move_runtime::object_ui::read(request.at("args"),result,error);
+            response["ok"]=lab_operation=="native_object_ui"?game::ui_move_runtime::object_ui::probe(request.at("args"),result,error):game::ui_move_runtime::object_ui::read(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","OBJECT_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_move_ui"||operation=="read_move_ui") {
+        else if(lab_operation=="native_move_ui"||lab_operation=="read_move_ui") {
             std::string error;json result;
-            response["ok"]=operation=="native_move_ui"?game::move_ui_probe::probe(request.at("args"),result,error):game::move_ui_probe::read(request.at("args"),result,error);
+            response["ok"]=lab_operation=="native_move_ui"?game::move_ui_probe::probe(request.at("args"),result,error):game::move_ui_probe::read(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","MOVE_UI_PROBE_FAILED"},{"message",error}};
         }
-        else if(operation=="enable_node_observer"||operation=="read_node_observer") {
+        else if(lab_operation=="enable_node_observer"||lab_operation=="read_node_observer") {
             std::string error;json result;
             response["ok"]=game::node_observer::dispatch(operation,request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NODE_OBSERVER_FAILED"},{"message",error}};
         }
-        else if(operation=="enable_ui_network") {
+        else if(lab_operation=="enable_ui_network") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_network requires empty args");
             std::string error;response["ok"]=game::ui_network_runtime::enable(error);response["result"]=game::ui_network_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_NETWORK_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_network_placement"||operation=="native_network_node"||operation=="native_network_pipe") {
+        else if(lab_operation=="read_network_placement"||lab_operation=="native_network_node"||lab_operation=="native_network_pipe") {
             std::string error;json result;const auto& a=request.at("args");
-            response["ok"]=operation=="native_network_pipe"?game::ui_network_runtime::native_pipe(a,result,error):operation=="native_network_node"?game::ui_network_runtime::native_place(a,result,error):game::ui_network_runtime::query(a,result,error);
+            response["ok"]=lab_operation=="native_network_pipe"?game::ui_network_runtime::native_pipe(a,result,error):lab_operation=="native_network_node"?game::ui_network_runtime::native_place(a,result,error):game::ui_network_runtime::query(a,result,error);
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","UI_NETWORK_REJECTED"},{"message",error}};
         }
-        else if(operation=="enable_ui_path") {
+        else if(lab_operation=="enable_ui_path") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_path requires empty args");
             std::string error;response["ok"]=game::ui_path_runtime::enable(error);response["result"]=game::ui_path_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_PATH_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_world_path"||operation=="native_world_path") {
+        else if(lab_operation=="read_world_path"||lab_operation=="native_world_path") {
             nlohmann::json result;std::string error;
-            response["ok"]=operation=="read_world_path"?game::ui_path_runtime::world_path_query(request.at("args"),result,error):game::ui_path_runtime::native_world_path(request.at("args"),result,error);
+            response["ok"]=lab_operation=="read_world_path"?game::ui_path_runtime::world_path_query(request.at("args"),result,error):game::ui_path_runtime::native_world_path(request.at("args"),result,error);
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","WORLD_PATH_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_path"||operation=="native_path_segment"||operation=="native_path_delete") {
+        else if(lab_operation=="read_path"||lab_operation=="native_path_segment"||lab_operation=="native_path_delete") {
             const auto& a=request.at("args");std::string error;json result;
-            if(operation=="native_path_delete")response["ok"]=game::ui_path_runtime::native_delete(a,result,error);
-            else if(operation=="native_path_segment")response["ok"]=game::ui_path_runtime::native_segment(a,result,error);
+            if(lab_operation=="native_path_delete")response["ok"]=game::ui_path_runtime::native_delete(a,result,error);
+            else if(lab_operation=="native_path_segment")response["ok"]=game::ui_path_runtime::native_segment(a,result,error);
             else{
                 if(!a.is_object()||a.size()!=1||!a.contains("id")||!a.at("id").is_number_integer())throw std::runtime_error("read_path requires exact id");
                 const auto path_id=a.at("id").get<int64_t>();if(path_id<0||path_id>INT32_MAX)throw std::runtime_error("path id requires nonnegative int32");
@@ -2298,21 +2303,21 @@ static void diagnostics_tick() {
             }
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","UI_PATH_REJECTED"},{"message",error}};
         }
-        else if(operation=="enable_ui_terrain") {
+        else if(lab_operation=="enable_ui_terrain") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_terrain requires empty args");
             std::string error;response["ok"]=game::ui_terrain_runtime::enable(error);response["result"]=game::ui_terrain_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_TERRAIN_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_scenery_gesture"||operation=="read_scenery_gesture") {
+        else if(lab_operation=="native_scenery_gesture"||lab_operation=="read_scenery_gesture") {
             nlohmann::json result;std::string error;
-            response["ok"]=operation=="native_scenery_gesture"?game::ui_move_runtime::scenery_stroke::native_gesture(request.at("args"),result,error):game::ui_move_runtime::scenery_stroke::read_gesture(request.at("args"),result,error);
+            response["ok"]=lab_operation=="native_scenery_gesture"?game::ui_move_runtime::scenery_stroke::native_gesture(request.at("args"),result,error):game::ui_move_runtime::scenery_stroke::read_gesture(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","SCENERY_GESTURE_REJECTED"},{"message",error.empty()?"Scenery gesture failed without an error cause":error}};
         }
-        else if(operation=="read_terrain"||operation=="native_terrain_stroke"||operation=="native_terrain_height") {
+        else if(lab_operation=="read_terrain"||lab_operation=="native_terrain_stroke"||lab_operation=="native_terrain_height") {
             const auto& a=request.at("args");std::string error;json result;
-            if(operation=="native_terrain_height")response["ok"]=game::ui_terrain_runtime::native_height(a,result,error);
-            else if(operation=="native_terrain_stroke")response["ok"]=game::ui_terrain_runtime::native_stroke(a,result,error);
+            if(lab_operation=="native_terrain_height")response["ok"]=game::ui_terrain_runtime::native_height(a,result,error);
+            else if(lab_operation=="native_terrain_stroke")response["ok"]=game::ui_terrain_runtime::native_stroke(a,result,error);
             else{
                 if(!a.is_object()||a.size()!=1||!a.contains("id")||!a.at("id").is_number_integer())throw std::runtime_error("read_terrain requires exact id");
                 const auto terrain_id=a.at("id").get<int64_t>();if(terrain_id<0||terrain_id>INT32_MAX)throw std::runtime_error("terrain id requires nonnegative int32");
@@ -2320,19 +2325,19 @@ static void diagnostics_tick() {
             }
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","UI_TERRAIN_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_region_rng") {
+        else if(lab_operation=="read_region_rng") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("read_region_rng requires empty args");
             std::string error;json result;response["ok"]=game::ui_region_runtime::query_rng_census(result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","REGION_RNG_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_prices") {
+        else if(lab_operation=="read_prices") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("read_prices requires empty args");
             std::string error;json result;response["ok"]=game::ui_price_runtime::query(result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_PRICE_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_price_ui") {
+        else if(lab_operation=="native_price_ui") {
             const auto& a=request.at("args");
             if(!a.is_object()||a.size()!=3||!a.contains("diagnostic_uuid")||!a.at("diagnostic_uuid").is_string()||
                !a.contains("purchase_fee")||!a.at("purchase_fee").is_number_integer()||
@@ -2346,12 +2351,12 @@ static void diagnostics_tick() {
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_PRICE_REJECTED"},{"message",error}};
         }
-        else if(operation=="enable_ui_region") {
+        else if(lab_operation=="enable_ui_region") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_region requires empty args");
             std::string error;response["ok"]=game::ui_region_runtime::enable(error);response["result"]=game::ui_region_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REGION_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_region_styles_ui") {
+        else if(lab_operation=="native_region_styles_ui") {
             const auto& a=request.at("args");
             if(!a.is_object()||a.size()!=3||!a.contains("region_id")||!a.at("region_id").is_number_integer()||
                !a.contains("diagnostic_uuid")||!a.at("diagnostic_uuid").is_string()||!a.contains("styles")||!a.at("styles").is_array()||a.at("styles").size()!=4)
@@ -2361,7 +2366,7 @@ static void diagnostics_tick() {
             std::string error;json result;response["ok"]=game::ui_region_runtime::styles_ui(a.at("diagnostic_uuid").get<std::string>(),int32_t(region_id),styles,result,error);
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","UI_REGION_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_npc_region") {
+        else if(lab_operation=="read_npc_region") {
             const auto& a=request.at("args");
             const bool detail=a.contains("quest_action_uuid");
             if(!a.is_object()||a.size()!=(detail?2u:1u)||!a.contains("region_id")||!a.at("region_id").is_number_integer()||
@@ -2375,7 +2380,7 @@ static void diagnostics_tick() {
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_REGION_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_tool_ui") {
+        else if(lab_operation=="native_npc_tool_ui") {
             const auto& a=request.at("args");
             if(!a.is_object()||a.size()!=6||!a.contains("token")||!a.at("token").is_string()||
                !a.contains("region_id")||!a.at("region_id").is_number_integer()||
@@ -2395,94 +2400,94 @@ static void diagnostics_tick() {
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_TOOL_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_monster_zone_ui") {
+        else if(lab_operation=="native_monster_zone_ui") {
             json result;std::string error;
             response["ok"]=game::npc_probe::monster_zone_ui(request.at("args"),result,error);
             response["result"]=std::move(result);if(!response["ok"].get<bool>())response["error"]={{"code","MONSTER_ZONE_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_monster_zone_probe") {
+        else if(lab_operation=="native_monster_zone_probe") {
             std::string error;json result;
             response["ok"]=game::npc_probe::monster_zone_probe(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","MONSTER_ZONE_PROBE_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_place_probe") {
+        else if(lab_operation=="native_npc_place_probe") {
             std::string error;json result;
             response["ok"]=game::npc_probe::place_probe(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_PLACE_PROBE_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_character_rename") {
+        else if(lab_operation=="read_character_rename") {
             std::string error;json result;
             response["ok"]=game::npc_probe::monster_action_runtime::character_rename::read_native(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","CHARACTER_RENAME_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_character_edit_ui"||operation=="read_character_edit_ui") {
+        else if(lab_operation=="native_character_edit_ui"||lab_operation=="read_character_edit_ui") {
             std::string error;json result;
-            response["ok"]=operation=="native_character_edit_ui"?
+            response["ok"]=lab_operation=="native_character_edit_ui"?
                 game::npc_probe::monster_action_runtime::character_rename::native_edit_ui(request.at("args"),result,error):
                 game::npc_probe::monster_action_runtime::character_rename::native_edit_read(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","CHARACTER_EDIT_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_character_rename_ui") {
+        else if(lab_operation=="native_character_rename_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::monster_action_runtime::character_rename::native_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","CHARACTER_RENAME_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_place_ui") {
+        else if(lab_operation=="native_npc_place_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::action_runtime::native_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_PLACE_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_dungeon_config_ui"||operation=="read_dungeon_config_ui") {
+        else if(lab_operation=="native_dungeon_config_ui"||lab_operation=="read_dungeon_config_ui") {
             std::string error;json result;
-            response["ok"]=operation=="native_dungeon_config_ui"?
+            response["ok"]=lab_operation=="native_dungeon_config_ui"?
                 game::npc_probe::monster_action_runtime::dungeon_config::native_ui(request.at("args"),result,error):
                 game::npc_probe::monster_action_runtime::dungeon_config::read_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","DUNGEON_CONFIG_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_property_ui") {
+        else if(lab_operation=="native_npc_property_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::action_runtime::native_property_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_PROPERTY_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_remove_ui") {
+        else if(lab_operation=="native_npc_remove_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::action_runtime::native_remove_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_REMOVE_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_quest_list_ui"||operation=="native_npc_quest_edit_ui") {
+        else if(lab_operation=="native_npc_quest_list_ui"||lab_operation=="native_npc_quest_edit_ui") {
         std::string error;json result;
         response["ok"]=game::npc_probe::monster_action_runtime::quest_list::native_ui(request.at("args"),result,error);
         response["result"]=std::move(result);
         if(!response["ok"].get<bool>())response["error"]={{"code","NPC_QUEST_LIST_UI_REJECTED"},{"message",error}};
     }
-    else if(operation=="native_npc_quest_target_ui") {
+    else if(lab_operation=="native_npc_quest_target_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::monster_action_runtime::quest_authoring::native_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_QUEST_TARGET_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_npc_move_ui") {
+        else if(lab_operation=="native_npc_move_ui") {
             std::string error;json result;
             response["ok"]=game::npc_probe::action_runtime::native_move_ui(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NPC_MOVE_UI_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_region_preset"&&request.at("args").is_object()&&request.at("args").empty()) {
+        else if(lab_operation=="read_region_preset"&&request.at("args").is_object()&&request.at("args").empty()) {
             std::string error;json result;response["ok"]=game::ui_region_runtime::query_purchase_catalog(result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REGION_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_region_preset"||operation=="native_region_preset_ui") {
-            const auto& a=request.at("args");const bool command=operation=="native_region_preset_ui";
+        else if(lab_operation=="read_region_preset"||lab_operation=="native_region_preset_ui") {
+            const auto& a=request.at("args");const bool command=lab_operation=="native_region_preset_ui";
             if(!a.is_object()||a.size()!=(command?3u:1u)||!a.contains("region_id")||!a.at("region_id").is_number_integer())throw std::runtime_error("region operation requires exact region_id and UI command fields");
             const auto region_id=a.at("region_id").get<int64_t>();if(region_id<0||region_id>INT32_MAX)throw std::runtime_error("region_id requires nonnegative int32");
             if(command&&(!a.contains("diagnostic_uuid")||!a.at("diagnostic_uuid").is_string()||!a.contains("preset")||!a.at("preset").is_string()))throw std::runtime_error("region UI requires diagnostic_uuid and preset strings");
@@ -2491,7 +2496,7 @@ static void diagnostics_tick() {
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REGION_REJECTED"},{"message",error}};
         }
-        else if(operation=="native_region_property_ui") {
+        else if(lab_operation=="native_region_property_ui") {
             const auto& a=request.at("args");
             if(!a.is_object()||a.size()!=((a.contains("levels")||a.contains("appearance_value"))?7:6)||!a.contains("diagnostic_uuid")||!a.at("diagnostic_uuid").is_string()||
                !a.contains("region_id")||!a.at("region_id").is_number_integer()||
@@ -2541,67 +2546,67 @@ static void diagnostics_tick() {
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REGION_PROPERTY_REJECTED"},{"message",error}};
         }
-        else if(operation=="enable_ui_move") {
+        else if(lab_operation=="enable_ui_move") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_move requires empty args");
             std::string error;response["ok"]=game::ui_move_runtime::enable(error);response["result"]=game::ui_move_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_MOVE_FAILED"},{"message",error}};
         }
-        else if(operation=="request_building_move") {
+        else if(lab_operation=="request_building_move") {
             std::string error;json result;response["ok"]=game::typed_action_runtime::request_move(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","MOVE_REQUEST_FAILED"},{"message",error}};
         }
-        else if(operation=="enable_ui_build") {
+        else if(lab_operation=="enable_ui_build") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("enable_ui_build requires empty args");
             std::string error;response["ok"]=game::ui_build_runtime::enable(error);response["result"]=game::ui_build_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_BUILD_FAILED"},{"message",error}};
         }
-        else if(operation=="request_building_place") {
+        else if(lab_operation=="request_building_place") {
             std::string error;json result;response["ok"]=game::typed_action_runtime::request_place(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","BUILD_REQUEST_FAILED"},{"message",error}};
         }
-        else if(operation=="enable_ui_remove") {
+        else if(lab_operation=="enable_ui_remove") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("UI Remove enable requires empty arguments");
             std::string error;response["ok"]=game::ui_remove_runtime::enable(error);
             response["result"]=game::ui_remove_runtime::status();
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REMOVE_ENABLE_REJECTED"},{"message",error}};
         }
-        else if(operation=="probe_remove_ui") {
+        else if(lab_operation=="probe_remove_ui") {
             std::string error;json result;
             response["ok"]=game::ui_remove_runtime::probe(request.at("args"),result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","UI_REMOVE_PROBE_REJECTED"},{"message",error}};
         }
-        else if(operation=="request_snapshot_remove") {
+        else if(lab_operation=="request_snapshot_remove") {
             std::string error;json result;
             response["ok"]=game::typed_action_runtime::request_remove(request.at("args"),result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","TYPED_ACTION_REMOVE_REJECTED"},{"message",error}};
         }
-        else if(operation=="probe_remove_snapshot_building") {
+        else if(lab_operation=="probe_remove_snapshot_building") {
             std::string error;json result;
             response["ok"]=game::remove_diagnostics::remove(request.at("args"),result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_REMOVE_REJECTED"},{"message",error}};
         }
-        else if(operation=="retire_snapshot_remove") {
+        else if(lab_operation=="retire_snapshot_remove") {
             std::string error;json result;
             response["ok"]=game::remove_diagnostics::retire(request.at("args"),result,error);response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_REMOVE_RETIREMENT_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_native_free") {
+        else if(lab_operation=="read_native_free") {
             if(!request.at("args").empty())throw std::runtime_error("native Free read requires empty arguments");
             response["ok"]=true;response["result"]=game::native_free_diagnostics::status();
         }
-        else if(operation=="probe_native_holder") {
+        else if(lab_operation=="probe_native_holder") {
             std::string error;json result;
             response["ok"]=game::native_free_diagnostics::probe(request.at("args"),result,error);
             response["result"]=std::move(result);
             if(!response["ok"].get<bool>())response["error"]={{"code","NATIVE_HOLDER_REJECTED"},{"message",error}};
         }
-        else if(operation=="tutorial_startingpoint"||operation=="native_research_ui") {
-            if(!owned_native_profile||!Config::instance().local_test)
+        else if(lab_operation=="tutorial_startingpoint"||lab_operation=="native_research_ui") {
+            if(!owned_native_profile||!lab::unlocked())
                 throw std::runtime_error("startingpoint fixture requires owned local-test runtime");
             const auto& args=request.at("args");
-            const bool generic=operation=="native_research_ui";
+            const bool generic=lab_operation=="native_research_ui";
             if(!args.is_object()||args.size()!=(generic?7:6)||!args.at("token").is_string()||!args.at("native_origin_uuid").is_string()||
                !args.at("operation").is_string()||!args.at("world_epoch").is_number_unsigned()||
                !args.at("world_generation").is_number_unsigned()||!args.at("expected_development").is_object())
@@ -2622,11 +2627,11 @@ static void diagnostics_tick() {
             response["result"]=std::move(receipt);
             if(!response["ok"].get<bool>())response["error"]={{"code","TUTORIAL_STARTINGPOINT_REJECTED"},{"message",error}};
         }
-        else if(operation=="tutorial_movement_focus"||operation=="read_tutorial_movement_focus") {
-            if(!tutorial_movement_ready||!owned_native_profile||!Config::instance().local_test||!Config::instance().is_host)
+        else if(lab_operation=="tutorial_movement_focus"||lab_operation=="read_tutorial_movement_focus") {
+            if(!tutorial_movement_ready||!owned_native_profile||!lab::unlocked()||!Config::instance().is_host)
                 throw std::runtime_error("tutorial movement focus requires initialized owned local Host");
             const auto& args=request.at("args");std::string error;bool ok=true;
-            if(operation=="tutorial_movement_focus") {
+            if(lab_operation=="tutorial_movement_focus") {
                 if(!args.is_object()||args.size()!=1||!args.at("native_origin_uuid").is_string())
                     throw std::runtime_error("tutorial movement focus requires exact native origin");
                 ok=game::tutorial_movement::request_focus(args.at("native_origin_uuid").get<std::string>(),error);
@@ -2647,10 +2652,10 @@ static void diagnostics_tick() {
                     {"activate_when_raised",focus.window_state.activate_when_raised}}}};
             if(!ok||!read)response["error"]={{"code","TUTORIAL_MOVEMENT_FOCUS_REJECTED"},{"message",error}};
         }
-        else if(operation=="tutorial_camera_complete"||operation=="read_tutorial_camera") {
-            if(!tutorial_movement_ready||!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("tutorial camera requires initialized owned local test");
+        else if(lab_operation=="tutorial_camera_complete"||lab_operation=="read_tutorial_camera") {
+            if(!tutorial_movement_ready||!owned_native_profile||!lab::unlocked())throw std::runtime_error("tutorial camera requires initialized owned local test");
             const auto& args=request.at("args");
-            if(operation=="read_tutorial_camera"){
+            if(lab_operation=="read_tutorial_camera"){
                 if(!args.is_object()||!args.empty())throw std::runtime_error("tutorial camera read requires empty arguments");response["ok"]=true;
             }else{
                 if(!Config::instance().is_host||!args.is_object()||args.size()!=3||!args.at("acceptance_token").is_string()||!args.at("native_origin_uuid").is_string()||!args.at("current_step_index").is_number_integer())
@@ -2661,45 +2666,45 @@ static void diagnostics_tick() {
             }
             response["result"]=game::tutorial_movement::camera_status();
         }
-        else if(operation=="tutorial_movement"||operation=="tutorial_movement_complete"||operation=="read_tutorial_movement") {
-            if(!tutorial_movement_ready||!owned_native_profile||!Config::instance().local_test)
+        else if(lab_operation=="tutorial_movement"||lab_operation=="tutorial_movement_complete"||lab_operation=="read_tutorial_movement") {
+            if(!tutorial_movement_ready||!owned_native_profile||!lab::unlocked())
                 throw std::runtime_error("tutorial movement requires initialized owned local test");
             const auto& args=request.at("args");
-            if(operation=="read_tutorial_movement") {
+            if(lab_operation=="read_tutorial_movement") {
                 if(!args.is_object()||!args.empty())throw std::runtime_error("tutorial movement read requires empty arguments");
                 response["ok"]=true;
             } else {
                 if(!Config::instance().is_host||!args.is_object()||args.size()!=2||!args.at("acceptance_token").is_string()||!args.at("native_origin_uuid").is_string())
                     throw std::runtime_error("tutorial movement requires Host and exact token/origin fields");
                 std::string error;
-                response["ok"]=(operation=="tutorial_movement_complete"?game::tutorial_movement::complete:game::tutorial_movement::start)(args.at("acceptance_token").get<std::string>(),args.at("native_origin_uuid").get<std::string>(),completed_game_updates,error);
+                response["ok"]=(lab_operation=="tutorial_movement_complete"?game::tutorial_movement::complete:game::tutorial_movement::start)(args.at("acceptance_token").get<std::string>(),args.at("native_origin_uuid").get<std::string>(),completed_game_updates,error);
                 if(!response["ok"].get<bool>())response["error"]={{"code","TUTORIAL_MOVEMENT_REJECTED"},{"message",error}};
             }
             response["result"]=tutorial_movement_receipt();
         }
-        else if(operation=="tutorial_welcome_ok"||operation=="tutorial_finish_ok"||operation=="tutorial_network_tab"||operation=="tutorial_leveltwo_message_ok"||operation=="tutorial_initial_message_ok") {
+        else if(lab_operation=="tutorial_welcome_ok"||lab_operation=="tutorial_finish_ok"||lab_operation=="tutorial_network_tab"||lab_operation=="tutorial_leveltwo_message_ok"||lab_operation=="tutorial_initial_message_ok") {
             if(!owned_native_profile||!Config::instance().is_host)throw std::runtime_error("tutorial welcome diagnostic requires owned Host profile");
             const auto& args=request.at("args");
-            const bool leveltwo=operation=="tutorial_leveltwo_message_ok";
-            const bool initial_message=operation=="tutorial_initial_message_ok";
-            const int32_t expected_index=operation=="tutorial_welcome_ok"?4:operation=="tutorial_finish_ok"?103:56;
+            const bool leveltwo=lab_operation=="tutorial_leveltwo_message_ok";
+            const bool initial_message=lab_operation=="tutorial_initial_message_ok";
+            const int32_t expected_index=lab_operation=="tutorial_welcome_ok"?4:lab_operation=="tutorial_finish_ok"?103:56;
             if(!args.is_object()||args.size()!=5||!args.at("token").is_string()||!args.at("snapshot_uuid").is_string()||
                !args.at("world_epoch").is_number_unsigned()||!args.at("world_generation").is_number_unsigned()||!args.at("current_step_index").is_number_unsigned()||(leveltwo?(args.at("current_step_index").get<uint64_t>()>14||!game::tutorial_welcome::leveltwo_message(args.at("current_step_index").get<int32_t>())):initial_message?(args.at("current_step_index").get<uint64_t>()>103||!game::tutorial_welcome::initial_message(args.at("current_step_index").get<int32_t>())):args.at("current_step_index")!=expected_index))
                 throw std::runtime_error("tutorial welcome requires exact token/origin/index fields");
             game::tutorial_welcome::Request close{args.at("token").get<std::string>(),args.at("snapshot_uuid").get<std::string>(),
                 args.at("world_epoch").get<uint64_t>(),args.at("world_generation").get<uint64_t>(),args.at("current_step_index").get<int32_t>(),leveltwo};
             std::string error;json receipt;
-            response["ok"]=operation=="tutorial_network_tab"?game::tutorial_welcome::network_tab(close,receipt,error):game::tutorial_welcome::close(close,receipt,error);response["result"]=std::move(receipt);
-            if(!response["ok"].get<bool>())response["error"]={{"code",operation=="tutorial_leveltwo_message_ok"?"TUTORIAL_LEVELTWO_MESSAGE_REJECTED":initial_message?"TUTORIAL_INITIAL_MESSAGE_REJECTED":operation=="tutorial_welcome_ok"?"TUTORIAL_WELCOME_REJECTED":operation=="tutorial_finish_ok"?"TUTORIAL_FINISH_REJECTED":"TUTORIAL_NETWORK_TAB_REJECTED"},{"message",error}};
+            response["ok"]=lab_operation=="tutorial_network_tab"?game::tutorial_welcome::network_tab(close,receipt,error):game::tutorial_welcome::close(close,receipt,error);response["result"]=std::move(receipt);
+            if(!response["ok"].get<bool>())response["error"]={{"code",lab_operation=="tutorial_leveltwo_message_ok"?"TUTORIAL_LEVELTWO_MESSAGE_REJECTED":initial_message?"TUTORIAL_INITIAL_MESSAGE_REJECTED":lab_operation=="tutorial_welcome_ok"?"TUTORIAL_WELCOME_REJECTED":lab_operation=="tutorial_finish_ok"?"TUTORIAL_FINISH_REJECTED":"TUTORIAL_NETWORK_TAB_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_tutorial") {
+        else if(lab_operation=="read_tutorial") {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("tutorial read requires empty object arguments");
             std::string error;json observed;
             response["ok"]=game::tutorial_observer::read(observed,error);
             if(response["ok"].get<bool>())response["result"]=std::move(observed);
             else response["error"]={{"code","TUTORIAL_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_vip_alert_owners") {
+        else if(lab_operation=="read_vip_alert_owners") {
             if(!owned_native_profile)throw std::runtime_error("VIP alert read requires owned native profile");
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("VIP alert read requires empty object arguments");
             std::string error;json observed;
@@ -2707,7 +2712,7 @@ static void diagnostics_tick() {
             response["result"]=std::move(observed);
             if(!response["ok"].get<bool>())response["error"]={{"code",response["result"].value("status","")=="absent"?"VIP_ALERT_OWNERS_ABSENT":"VIP_ALERT_OWNERS_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_tutorial_progress") {
+        else if(lab_operation=="read_tutorial_progress") {
             if(!owned_native_profile)throw std::runtime_error("tutorial progress read requires owned native profile");
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("tutorial progress read requires empty object arguments");
             std::string error;json observed;
@@ -2715,7 +2720,7 @@ static void diagnostics_tick() {
             if(response["ok"].get<bool>())response["result"]=std::move(observed);
             else response["error"]={{"code","TUTORIAL_PROGRESS_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_tutorial_development") {
+        else if(lab_operation=="read_tutorial_development") {
             if(!owned_native_profile)throw std::runtime_error("development read requires owned native profile");
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("development read requires empty object arguments");
             std::string error;json observed;
@@ -2723,20 +2728,20 @@ static void diagnostics_tick() {
             if(response["ok"].get<bool>())response["result"]=std::move(observed);
             else response["error"]={{"code","TUTORIAL_DEVELOPMENT_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_network_state") {
+        else if(lab_operation=="read_network_state") {
             if(!request.at("args").empty()) throw std::runtime_error("network read requires empty arguments");
             game::native_network::State network; std::string error;
             response["ok"]=game::native_network::read_state(network,error);
             if(response["ok"].get<bool>()) response["result"]=game::native_network::state_json(network);
             else response["error"]={{"code","NETWORK_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="insert_marketing_record_probe") {
+        else if(lab_operation=="insert_marketing_record_probe") {
             std::string error;json receipt;
             response["ok"]=game::marketing_native_probe::probe(runtime_root,request.at("args"),receipt,error);
             response["result"]=std::move(receipt);
             if(!response["ok"].get<bool>())response["error"]={{"code","MARKETING_PROBE_REJECTED"},{"message",error}};
         }
-        else if(operation=="append_subscriber_record_probe") {
+        else if(lab_operation=="append_subscriber_record_probe") {
             const auto& args=request.at("args");
             if(!args.is_object()||args.size()!=3||!args.contains("artifact_basename")||!args.contains("artifact_sha256")||!args.contains("native_origin_uuid")||
                !args.at("artifact_basename").is_string()||!args.at("artifact_sha256").is_string()||!args.at("native_origin_uuid").is_string())
@@ -2747,7 +2752,7 @@ static void diagnostics_tick() {
             response["result"]=std::move(receipt);
             if(!response["ok"].get<bool>())response["error"]={{"code","SUBSCRIBER_APPEND_REJECTED"},{"message",error}};
         }
-        else if(operation=="capture_subscriber_record") {
+        else if(lab_operation=="capture_subscriber_record") {
             const auto& args=request.at("args");
             if(!args.is_object()||args.size()!=2||!args.contains("serialized_id")||!args.contains("native_origin_uuid"))
                 throw std::runtime_error("capture_subscriber_record requires serialized_id and native_origin_uuid");
@@ -2765,7 +2770,7 @@ static void diagnostics_tick() {
             if(!response["ok"].get<bool>())
                 response["error"]={{"code","SUBSCRIBER_CAPTURE_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_subscriber_weapon") {
+        else if(lab_operation=="read_subscriber_weapon") {
             const auto& args=request.at("args");
             if(!args.is_object()||!args.contains("serialized_id")||
                args.size()!=1u+size_t(args.contains("include_motion"))+size_t(args.contains("include_animation"))||
@@ -2780,19 +2785,19 @@ static void diagnostics_tick() {
             std::string error;json observed;
             response["ok"]=game::typed_action_runtime::read_subscriber_weapon(number.get<int32_t>(),observed,error);
             if(response["ok"].get<bool>()&&args.value("include_motion",false)){
-                if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Subscriber motion requires owned local test");
+                if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Subscriber motion requires owned local test");
                 json motion;response["ok"]=game::typed_action_runtime::read_subscriber_motion(number.get<int32_t>(),motion,error);
                 if(response["ok"].get<bool>())observed["current_motion"]=std::move(motion);
             }
             if(response["ok"].get<bool>()&&args.value("include_animation",false)){
-                if(!owned_native_profile||!Config::instance().local_test)throw std::runtime_error("Subscriber animation requires owned local test");
+                if(!owned_native_profile||!lab::unlocked())throw std::runtime_error("Subscriber animation requires owned local test");
                 json animation;response["ok"]=game::typed_action_runtime::read_subscriber_animation(number.get<int32_t>(),animation,error);
                 if(response["ok"].get<bool>())observed["current_animation"]=std::move(animation);
             }
             response["result"]=std::move(observed);
             if(!response["ok"].get<bool>())response["error"]={{"code","SUBSCRIBER_WEAPON_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="read_subscriber_needs") {
+        else if(lab_operation=="read_subscriber_needs") {
             const auto& number=request.at("args").at("serialized_id");
             if(!number.is_number_integer()||number.get<int64_t>()<0||number.get<int64_t>()>INT32_MAX)
                 throw std::runtime_error("subscriber ID requires int32 range 0..2147483647");
@@ -2802,13 +2807,13 @@ static void diagnostics_tick() {
                 {"satisfaction",subscriber.satisfaction},{"addiction",subscriber.addiction},{"logged_in",subscriber.logged_in},{"logged_in_time",subscriber.logged_in_seconds},{"needs",subscriber.needs}};
             else response["error"]={{"code","SUBSCRIBER_READ_REJECTED"},{"message",error}};
         }
-        else if(operation=="arm_subscriber_needs"||operation=="apply_subscriber_needs"||operation=="disarm_subscriber_needs") {
+        else if(lab_operation=="arm_subscriber_needs"||lab_operation=="apply_subscriber_needs"||lab_operation=="disarm_subscriber_needs") {
             auto& cfg=Config::instance();
-            if(!cfg.local_test||cfg.is_host) throw std::runtime_error("subscriber needs diagnostic requires an owned local client");
+            if(!lab::unlocked()||cfg.is_host) throw std::runtime_error("subscriber needs diagnostic requires an owned local client");
             const auto& args=request.at("args");
             const uint64_t epoch=positive_integer(args.at("epoch"),"epoch");
             std::string error;
-            if(operation=="disarm_subscriber_needs") {
+            if(lab_operation=="disarm_subscriber_needs") {
                 if(args.size()!=1) throw std::runtime_error("disarm requires only epoch");
                 response["ok"]=game::native::disarm_subscriber_needs_replica(epoch,error);
                 if(response["ok"].get<bool>()) response["result"]={{"state","selected_subscriber_disarmed"},{"epoch",epoch}};
@@ -2816,7 +2821,7 @@ static void diagnostics_tick() {
                 const auto& number=args.at("serialized_id");
                 if(!number.is_number_integer()||number.get<int64_t>()<0||number.get<int64_t>()>INT32_MAX) throw std::runtime_error("subscriber ID requires int32 range");
                 const auto subscriber_id=number.get<int32_t>();
-                if(operation=="arm_subscriber_needs") {
+                if(lab_operation=="arm_subscriber_needs") {
                     if(args.size()!=3) throw std::runtime_error("arm requires epoch, serialized_id and expected_initial");
                     response["ok"]=game::native::arm_subscriber_needs_replica(epoch,subscriber_id,subscriber_values(args.at("expected_initial"),"expected_initial"),error);
                     if(response["ok"].get<bool>()) response["result"]={{"state","selected_subscriber_armed"},{"epoch",epoch},{"serialized_id",subscriber_id}};
@@ -2834,35 +2839,35 @@ static void diagnostics_tick() {
             }
             if(!response["ok"].get<bool>()) response["error"]={{"code","SUBSCRIBER_REPLICA_REJECTED"},{"message",error}};
         }
-        else if(operation=="purchase_test_region") {
+        else if(lab_operation=="purchase_test_region") {
             const auto& args=request.at("args"); game::native::RegionState region; std::string error;
             response["ok"]=Config::instance().is_host&&game::native::diagnostic_purchase_region(args.at("x"),args.at("z"),region,error);
             if(response["ok"].get<bool>()) response["result"]={{"state","test_region_owned"},{"type",region.type},{"owned",region.owned},{"purchase_price",region.purchase_price},{"cash",region.cash},{"building_manager_present",region.building_manager_present},{"path_manager_present",region.path_manager_present},{"engine",status()}};
             else response["error"]={{"code","REGION_PURCHASE_REJECTED"},{"message",Config::instance().is_host?error:"Testregion wird ausschlieÃŸlich beim Host gekauft"}};
         }
-        else if(operation=="focus_test_camera") {
+        else if(lab_operation=="focus_test_camera") {
             const auto& args=request.at("args"); game::native::CameraState camera; std::string error;
             response["ok"]=game::native::diagnostic_focus_camera(args.at("x"),args.at("y"),args.at("z"),args.at("distance"),camera,error);
             if(response["ok"].get<bool>()) { pending_camera={{"id",id},{"x",args.at("x")},{"y",args.at("y")},{"z",args.at("z")},{"distance",args.at("distance")}}; camera_started=now; last_request=id; return; }
             response["error"]={{"code","CAMERA_REJECTED"},{"message",error}};
         }
-        else if(operation=="set_time_scale") {
+        else if(lab_operation=="set_time_scale") {
             float scale=request.at("args").at("scale").get<float>(); std::string error;
             response["ok"]=game::native::set_clock(scale==0,scale,error);
             if(response["ok"].get<bool>()) response["result"]=status();
             else response["error"]={{"code","ENGINE_REJECTED"},{"message",error}};
         }
-        else if(operation=="create_test_world") {
+        else if(lab_operation=="create_test_world") {
             // Keep diagnostic world folders short enough for native metadata paths.
             std::string name="MPTest"+id.substr(0,16); std::string error;
             response["ok"]=game::native::prepare_test_world(name,error);
             if(response["ok"].get<bool>()) { pending_world={{"id",id},{"name",name},{"state","preparing"}}; world_started=now; last_request=id; LOG_INFO("[MCP] Test world preparation requested name={}",name); return; }
             response["error"]={{"code","ENGINE_REJECTED"},{"message",error}};
         }
-        else if(operation=="capture_frame") {
+        else if(lab_operation=="capture_frame") {
             pending_frame={{"id",id}}; last_request=id; return;
         }
-        else if(operation=="native_periodic_countdown") {
+        else if(lab_operation=="native_periodic_countdown") {
             if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||Config::instance().is_host||
                 !net::ordered_snapshot_selected()||!ordinary_save_id.empty()||game::typed_action_runtime::ordered_snapshot_active())
                 throw std::runtime_error("Periodic countdown probe requires idle owned ordered Client and empty arguments");
@@ -2878,7 +2883,7 @@ static void diagnostics_tick() {
             if(!game::native::request_original_periodic_countdown(error))throw std::runtime_error(error);
             response["ok"]=true;response["result"]={{"state","original-periodic-countdown-opened"}};
         }
-        else if(operation=="native_periodic_save") {
+        else if(lab_operation=="native_periodic_save") {
             if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||!Config::instance().is_host||
                 !net::ordered_snapshot_selected()||!ordinary_save_id.empty())
                 throw std::runtime_error("Periodic Save probe requires idle owned ordered Host and empty arguments");
@@ -2889,7 +2894,7 @@ static void diagnostics_tick() {
                 throw std::runtime_error("Original PeriodicAutosave lacks exact outer retained request: "+retained.dump());
             response["ok"]=true;response["result"]={{"state","original-save-request-retained"},{"request",retained}};
         }
-        else if(operation=="native_original_save") {
+        else if(lab_operation=="native_original_save") {
             const auto& args=request.at("args");
             if(internal_request||!args.is_object()||args.size()!=2||!args.contains("filename")||!args.contains("blocking")||
                 !net::ordered_snapshot_selected()||!ordinary_save_id.empty())
@@ -2903,7 +2908,6 @@ static void diagnostics_tick() {
             response["ok"]=true;response["result"]={{"state","original-save-request-retained"},{"request",retained}};
         }
         else
-#endif
         if(operation=="capture_snapshot"||operation=="capture_local_snapshot"||operation=="capture_recovery_snapshot"||operation=="save_native") {
             const bool ordinary=operation=="save_native";
             const bool recovery_capture=operation=="capture_recovery_snapshot";
@@ -3024,18 +3028,17 @@ static void diagnostics_tick() {
             if(capture(error)){last_request=id;return;}
             response["ok"]=false;response["error"]={{"code","ENGINE_REJECTED"},{"message",error}};
         }
-#ifdef MT2MP_DIAGNOSTICS
-        else if(operation=="select_ordered_world"||operation=="read_ordered_world"||operation=="prepare_ordered_session") {
+        else if(lab_operation=="select_ordered_world"||lab_operation=="read_ordered_world"||lab_operation=="prepare_ordered_session") {
             if(internal_request)throw std::runtime_error("Private ordered startup requires the owned diagnostic mailbox");
             const auto& args=request.at("args");
             if(!args.is_object()||(operation!="select_ordered_world"&&!args.empty())||
-               (operation=="select_ordered_world"&&(args.size()>1||(args.size()==1&&!args.contains("selected_file")))))
+               (lab_operation=="select_ordered_world"&&(args.size()>1||(args.size()==1&&!args.contains("selected_file")))))
                 throw std::runtime_error("Ordered startup requires an optional exact selected_file");
             std::string error;
-            if(operation=="prepare_ordered_session"){
+            if(lab_operation=="prepare_ordered_session"){
                 if(game::ordered_startup::selected())throw std::runtime_error("Ordered roster preparation must precede world selection");
                 response["ok"]=net::session_wire::prepare(error);
-            }else if(operation=="select_ordered_world"){
+            }else if(lab_operation=="select_ordered_world"){
                 const auto actual_root=status().at("write_dir").get<std::string>();
                 const auto write=framework_open_paths::verified_write_root(framework_open_paths::absolute(runtime_root),actual_root.c_str());
                 game::shared_time::Config clock{native_image_begin,GetCurrentThreadId(),
@@ -3044,7 +3047,7 @@ static void diagnostics_tick() {
             }else response["ok"]=true;
             response["result"]=game::ordered_startup::status();
             response["result"]["snapshot_barrier"]=game::typed_action_runtime::ordered_snapshot_status();
-            if(operation=="read_ordered_world"){
+            if(lab_operation=="read_ordered_world"){
                 response["result"]["last_execution"]=game::typed_action_runtime::ordered_execution_status();
                 response["result"]["ordinary_save"]=ordinary_save_last;
                 response["result"]["native_save_owner"]=game::typed_action_runtime::ordered_native_save_status();
@@ -3054,7 +3057,6 @@ static void diagnostics_tick() {
                 response["error"]={{"code","ORDERED_STARTUP_REJECTED"},{"message",error}};
             }
         }
-#endif
         else if(operation=="load_snapshot") {
             const auto& load_args=request.at("args");
             const bool selected=load_args.contains("selected_file");
@@ -3144,6 +3146,7 @@ bool initialize(HMODULE module) {
         g_module=module; init_paths(); Logger::instance().init(
             private_profile::utf8(framework_runtime::paths().data)
         );
+        log_lab_access();
         if(owned_native_profile) {
             wchar_t dll_path[32768];
             const auto length=GetModuleFileNameW(module,dll_path,32768);
@@ -3157,7 +3160,7 @@ bool initialize(HMODULE module) {
         if(!hooks::init()) throw std::runtime_error("MinHook initialization failed");
         std::string native_error;
         if(!game::native::initialize(native_error)) throw std::runtime_error(native_error);
-        if(owned_native_profile&&Config::instance().local_test&&!install_engine_timing_hooks(native_error))
+        if(owned_native_profile&&lab::unlocked()&&!install_engine_timing_hooks(native_error))
             throw std::runtime_error(native_error);
         if(owned_native_profile) {
             MODULEINFO image_info{};

@@ -11,10 +11,10 @@
 #include "construction_occurrence.h"
 #include "scalar.h"
 #include "region_saved_identity.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "session_provider.h"
 #include "live_host_state/scalar_store.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/hash.h"
 #include <Windows.h>
@@ -24,7 +24,7 @@
 #include <set>
 namespace mt2mp::game::developer_staff::construction {
 namespace {
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}
 template<class T>bool at(uintptr_t p,size_t offset,T& value,std::string& e){
     if(!p||p>UINTPTR_MAX-offset||p+offset>UINTPTR_MAX-sizeof(T))return fail(e,"Construction replica field address overflow");
@@ -83,18 +83,18 @@ bool quiet(const Actor& a,std::string& e){
     return (!a.current&&!a.destination&&!a.task&&!a.road&&!a.node&&!a.moving&&!a.path&&!a.pending&&!a.steps)||
         fail(e,"Construction Client private movement is not quiescent; no worker AI or path replay permitted");
 }
-struct Target {remove_diagnostics::LocalTarget binding;uintptr_t region=0,shard=0;uint8_t active=0;int32_t state=0;};
+struct Target {world_targets::LocalTarget binding;uintptr_t region=0,shard=0;uint8_t active=0;int32_t state=0;};
 bool building(const Capture& c,const LocalJob& link,Target& out,std::string& e){
     uintptr_t selection=0,ap=0;
     if(!at(c.image,0x13eb630,selection,e)||!at(selection,0,ap,e))return false;
     if(ap!=c.image+0x1726970)return fail(e,"Construction SelectionManager class differs");
     // The retained job names one exact target; unrelated props are not inputs.
     action_session::Context context;if(!action_session::selected_session().current(context,e))return false;
-    if(!remove_diagnostics::resolve_identity_destination(context.snapshot_uuid,link.building_key,out.binding,e))return false;
+    if(!world_targets::resolve_identity_destination(context.snapshot_uuid,link.building_key,out.binding,e))return false;
     const auto& b=out.binding;
     if(b.normal_scenery)return fail(e,"Construction target is native Scenery, not a Building");
     if(!b.normal_building){if(b.type!="Scenery"||b.variant!="base")return fail(e,b.kind_cause.empty()?"Construction target is not a supported native Building":b.kind_cause);
-        if(!remove_diagnostics::is_modular_target(b,e))return false;}
+        if(!world_targets::is_modular_target(b,e))return false;}
     if(b.manager!=selection||b.uid!=link.building_uid||b.record_key!=link.building_key||
        b.snapshot_id!=context.snapshot_uuid||b.world_epoch!=c.pin.origin.world_epoch||
        b.world_generation!=c.pin.origin.generation)return fail(e,"Construction existing Building binding/UID/type/variant/native Origin differs");
@@ -331,7 +331,7 @@ bool capture_placement(PlacementBefore& out,std::string& e){
     Capture after;if(!read_process(after,e)||!owners(out.capture,after,e))return false;
     return (out.capture.state==after.state&&out.capture.local==after.local)||fail(e,"Construction placement before graph changed");
 }
-static bool finish_placement_impl(const PlacementBefore& before,const std::string& snapshot,const std::string& key,uint64_t uid,const remove_diagnostics::LocalTarget* retained,LocalJob& out,std::string& e){
+static bool finish_placement_impl(const PlacementBefore& before,const std::string& snapshot,const std::string& key,uint64_t uid,const world_targets::LocalTarget* retained,LocalJob& out,std::string& e){
     out={};Capture after;job_census::Census queue;
     if(!read_process(after,e)||!read_jobs(after,queue,e))return false;
     if(!same_origin(before.capture.pin.origin,after.pin.origin)||before.capture.state!=after.state||before.capture.local!=after.local||
@@ -343,14 +343,14 @@ static bool finish_placement_impl(const PlacementBefore& before,const std::strin
         return fail(e,"Construction original placement Job delta is not zero or one");
     for(size_t i=0;i<before.queue.jobs.size();++i)if(before.queue.jobs[i]!=queue.jobs[i])return fail(e,"Construction original placement changed a previous Job");
     if(queue.jobs.size()==before.queue.jobs.size()){e.clear();return true;}
-    remove_diagnostics::LocalTarget target;
+    world_targets::LocalTarget target;
     if(retained)target=*retained;
-    else if(!remove_diagnostics::resolve_record_target(snapshot,key,target,e))return false;
+    else if(!world_targets::resolve_record_target(snapshot,key,target,e))return false;
     const auto& job=queue.jobs.back();uintptr_t region=0;
     if(!at(target.object,0x178,region,e))return false;
     if(target.normal_scenery)return fail(e,"Construction original new Job target is native Scenery");
     if(!target.normal_building){if(target.type!="Scenery"||target.variant!="base")return fail(e,target.kind_cause.empty()?"Construction original new Job target is not a supported Building":target.kind_cause);
-        if(!remove_diagnostics::is_modular_target(target,e))return false;}
+        if(!world_targets::is_modular_target(target,e))return false;}
     if(target.uid!=uid||target.record_key!=key||target.snapshot_id!=snapshot||
        target.world_epoch!=after.pin.origin.world_epoch||target.world_generation!=after.pin.origin.generation||
        job.type!=1||!job.valid||job.building!=target.object||!job.building_proxy||job.region!=region||job.developer||
@@ -363,7 +363,7 @@ bool finish_placement(const PlacementBefore& before,const std::string& snapshot,
     return finish_placement_impl(before,snapshot,key,uid,nullptr,out,e);
 }
 bool finish_ordered_placement(const PlacementBefore& before,const action_session::Binding& binding,const action_session::Request& request,
-                              const remove_diagnostics::LocalTarget& target,LocalJob& out,std::string& e){
+                              const world_targets::LocalTarget& target,LocalJob& out,std::string& e){
     out={};
     if(request.action!=action_session::Action::PlaceBuilding||request.dungeon_building||request.canonical_record_key!="action:"+request.action_uuid||
        !target.object||!target.uid||target.snapshot_id!=request.snapshot_uuid||target.record_key!=request.canonical_record_key||

@@ -23,7 +23,7 @@ template<class Value>json operation_receipt(const Value& op){
         {"created",objects(effect.created)},{"removed",objects(effect.removed)},{"changed",std::move(changed)},{"untouched_sha",effect.untouched_sha}};
 }
 json ordered_receipt(){
-    if(!Config::instance().local_test)return nullptr;
+    if(!mt2mp::lab::unlocked())return nullptr;
     const Operation* latest=nullptr;
     for(const auto& [id,op]:operations){(void)id;
         if(op.ordered&&op.confirmed&&(!latest||op.request.host_revision>latest->request.host_revision))latest=&op;

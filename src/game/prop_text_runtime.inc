@@ -7,7 +7,7 @@ bool installed=false,attempted=false;
 std::string install_cause,cause;
 struct Pending {action::Binding binding;std::string snapshot,key;action::PropTextIntent intent;};
 struct Operation {
-    action::Binding binding;action::Request request;remove_diagnostics::LocalTarget target;
+    action::Binding binding;action::Request request;world_targets::LocalTarget target;
     action::Evidence evidence;witness::UndoWitness undo;
     prop_text_dungeon::Owners dungeon_owners{};
     std::optional<dungeon_gizmo_identity::Member> gizmo;
@@ -38,7 +38,7 @@ bool text(Runtime& r,uintptr_t at,std::string& out,std::string& e){
     if(value.size>4096||(value.size&&(!value.data||uintptr_t(value.data)>UINTPTR_MAX-value.size))){e="Prop text native string span invalid";return false;}
     out.resize(value.size);return !value.size||r.memory.read(uintptr_t(value.data),out.data(),value.size,e);
 }
-bool current_object(Runtime& r,const remove_diagnostics::LocalTarget& target,host::WorldState& w,native::BuildingState& building,std::string& e){
+bool current_object(Runtime& r,const world_targets::LocalTarget& target,host::WorldState& w,native::BuildingState& building,std::string& e){
     if(target.normal_building||target.normal_scenery)return current_prop(r,target,w,building,e);
     host::NativeOrigin origin;host::LookupApi api;
     if(!host::resolve_lookup(r.memory.process,r.image,"7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",api,e))return false;
@@ -50,7 +50,7 @@ bool current_object(Runtime& r,const remove_diagnostics::LocalTarget& target,hos
        building.dungeon_membership||building.dungeon_instance_membership){e="Prop text current root Dungeon Building class/full UID/type/generation differs";return false;}
     return true;
 }
-bool read(Runtime& r,const remove_diagnostics::LocalTarget& target,host::WorldState& w,
+bool read(Runtime& r,const world_targets::LocalTarget& target,host::WorldState& w,
           action::PropTextState& out,action::Ledger& money,witness::UndoWitness& undo,std::string& e,prop_text_dungeon::Owners* local_owners=nullptr){
     native::BuildingState native;
     if(!current_object(r,target,w,native,e)||!ledger(money,e)||!witness::read_undo(r.memory.process,r.image,undo,e))return false;
@@ -80,18 +80,18 @@ bool capture(Runtime& r,uintptr_t object,action::PropTextIntent intent,std::stri
     const auto snapshot=net::current_snapshot_id();action::Binding binding;
     if(!typed_action_runtime::network_binding(snapshot,binding,e))return false;
     host::WorldState w;if(!world(r,w,e))return false;
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_local_target(w.selection,object,target,e))return false;
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_local_target(w.selection,object,target,e))return false;
     if(target.snapshot_id!=snapshot||target.world_epoch!=binding.native_epoch||target.world_generation!=binding.native_generation){
         e="Prop text capture current native binding differs";return false;}
     action::PropTextState before;action::Ledger money;witness::UndoWitness undo;
     if(!read(r,target,w,before,money,undo,e))return false;
     if(intent.kind==action::PropTextKind::Description&&before.scenery){e="Scenery has no Building description";return false;}
-    UiMemory memory(r);action::ui_diagnostic::Window window;
-    action::ui_diagnostic::Context context{r.image,w.selection,object,target.uid,target.world_epoch,target.world_generation,
+    UiMemory memory(r);action::ui_native_call::Window window;
+    action::ui_native_call::Context context{r.image,w.selection,object,target.uid,target.world_epoch,target.world_generation,
         "7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb",
-        before.scenery?action::ui_diagnostic::Family::Scenery:action::ui_diagnostic::Family::Building};
-    if(!action::ui_diagnostic::read_live_window(memory,context,window,e))return false;
+        before.scenery?action::ui_native_call::Family::Scenery:action::ui_native_call::Family::Building};
+    if(!action::ui_native_call::read_live_window(memory,context,window,e))return false;
     if((intent.kind==action::PropTextKind::Name?before.name:before.description)==intent.text)return true;
     captured=Pending{binding,snapshot,target.record_key,std::move(intent)};++captures;return true;
 }
@@ -109,7 +109,7 @@ void building_description_entry(void* object,const Text* value){
         if(!text(*r,uintptr_t(value),intent.text,e)||!capture(*r,uintptr_t(object),std::move(intent),e))reject(e);
     }catch(const std::exception& x){reject(std::string("Building description capture: ")+x.what());}
 }
-uint32_t invoke(Runtime& r,const action::PropTextIntent& intent,const remove_diagnostics::LocalTarget& target,bool& returned){
+uint32_t invoke(Runtime& r,const action::PropTextIntent& intent,const world_targets::LocalTarget& target,bool& returned){
     Text value{intent.text.data(),intent.text.size(),{}};
     __try{
         if(intent.kind==action::PropTextKind::Description)building_description(reinterpret_cast<void*>(target.object),&value);
@@ -127,8 +127,8 @@ bool capture_rename(uintptr_t object,const void* native_text,bool& handled,std::
     if(ap==r->image+0x174fe50){handled=true;return capture_gizmo(*r,object,native_text,e);}
     if(!scenery_kiss::can_move_rva(r->image,ap))return true;
     host::WorldState w;if(!world(*r,w,e))return false;
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_local_target(w.selection,object,target,e))return false;
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_local_target(w.selection,object,target,e))return false;
     if(!target.normal_scenery&&!target.normal_building){e="Prop text selected class has no current typed adapter";return false;}
     handled=true;action::PropTextIntent intent;
     return text(*r,uintptr_t(native_text),intent.text,e)&&capture(*r,object,std::move(intent),e);
@@ -163,8 +163,8 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
        controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){
         e="Prop text exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,e))return action::Outcome::RejectedNoEffect;
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target,e))return action::Outcome::RejectedNoEffect;
     if(target.world_epoch!=binding.native_epoch||target.world_generation!=binding.native_generation){e="Prop text pending native generation differs";return action::Outcome::RejectedNoEffect;}
     host::WorldState w;action::PropTextState before;action::Ledger money;witness::UndoWitness undo;prop_text_dungeon::Owners owners{};
     if(!read(*r,target,w,before,money,undo,e,&owners))return action::Outcome::RejectedNoEffect;

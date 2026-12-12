@@ -1,5 +1,5 @@
 #include "../../snapshot_building_key.h"
-#include "ui_diagnostic.h"
+#include "ui_native_call.h"
 #include "native_contract_bytes.h"
 #include "scenery_ui_contract_bytes.h"
 #include "network_ui_contract_bytes.h"
@@ -8,7 +8,7 @@
 #include <regex>
 #include <vector>
 
-namespace mt2mp::action_session::ui_diagnostic {
+namespace mt2mp::action_session::ui_native_call {
 namespace {
 template<class T>bool field(ui::Memory& m,uintptr_t base,size_t offset,T& out,std::string& cause) {
     if(!base||base>UINTPTR_MAX-offset){cause="native UI object field address overflows";return false;}

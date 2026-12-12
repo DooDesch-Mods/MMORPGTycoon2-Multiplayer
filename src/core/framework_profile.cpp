@@ -1,4 +1,6 @@
 #include "mt2mp/core/framework_profile.h"
+#include "mt2mp/core/lab_access.h"
+#include "mt2mp/core/logger.h"
 #include "mt2mp/core/private_profile_paths.h"
 #include "mt2mp/net/snapshot_buffer.h"
 #include <array>
@@ -89,7 +91,9 @@ void configure(Config& cfg,const Paths& p,const LocalTest* test) {
     cfg.framework_profile_directory=private_profile::utf8(p.profile);
     cfg.runtime_root=private_profile::utf8(test?p.runtime:p.data);
     cfg.run_id=test?test->run_id:private_profile::new_run_id();
-    cfg.diagnostic_mailbox_enabled=test!=nullptr;cfg.local_test=test&&test->loopback;
+    const auto access=lab_access::grant(test!=nullptr,test?test->token:std::string{},test&&test->loopback);
+    cfg.diagnostic_mailbox_enabled=access.diagnostics;cfg.local_test=access.loopback_transport;
+    cfg.lab_access_line=lab_access::describe(access);
     cfg.peer_id=test?test->peer:0;cfg.session_id=test?test->session:0;cfg.is_host=test&&test->peer==1;
     cfg.session_token=test?test->token:std::string{};cfg.sidecar_control_port=test?test->control_port:47001;
 }

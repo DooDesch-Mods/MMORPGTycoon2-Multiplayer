@@ -51,14 +51,14 @@ bool refresh_targets(const action::Request& request,const std::vector<move_kiss:
     // Every resolver checks the complete registry. Refresh the whole confirmed
     // move set before resolving any single moved target.
     for(size_t i=0;i<before.size();++i)
-        if(!remove_diagnostics::refresh_moved_building(request.snapshot_uuid,request.selection_move.rows[i].key,before[i].local_uid,e))return false;
+        if(!world_targets::refresh_moved_building(request.snapshot_uuid,request.selection_move.rows[i].key,before[i].local_uid,e))return false;
     return true;
 }
 bool current(Runtime& r,const action::Binding& binding,const action::Request& request,const std::vector<move_kiss::LocalBinding>& before,
              uintptr_t graph,action::SelectionMoveState& out,action::Ledger& money,std::string& e){
     out={};if(before.size()!=request.selection_move.rows.size()){e="Selection Move retained local target count differs";return false;}
     for(size_t i=0;i<before.size();++i){ExecuteServices io(r);io.request=request;
-        if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.selection_move.rows[i].key,io.target,e))return false;
+        if(!world_targets::resolve_record_target(request.snapshot_uuid,request.selection_move.rows[i].key,io.target,e))return false;
         if(io.target.object!=before[i].target||io.target.uid!=before[i].local_uid||io.target.world_epoch!=binding.native_epoch||io.target.world_generation!=binding.native_generation){e="Selection Move current local full UID/owner differs index="+std::to_string(i);return false;}
         native::BuildingState actual;host::WorldState world_value;
         if(!current_prop(r,io.target,world_value,actual,e)||!ledger(money,e))return false;
@@ -114,8 +114,8 @@ void tick(){
     action::Binding binding;move_kiss::Origin origin;
     if(!r||!selection_move_reader::cleaned(r->memory,r->image,value.source,e)||!r->services.active(origin,e)||origin!=value.source.origin||
        !typed_action_runtime::network_binding(origin.snapshot_uuid,binding,e)||binding!=value.binding){reject(e.empty()?"Selection Move source cleanup/World changed":e);return;}
-    for(const auto& row:value.source.rows){remove_diagnostics::LocalTarget target;native::BuildingState actual;host::WorldState current_world;
-        if(!remove_diagnostics::resolve_record_target(origin.snapshot_uuid,row.object_key,target,e)||target.object!=row.target||target.uid!=row.local_uid||
+    for(const auto& row:value.source.rows){world_targets::LocalTarget target;native::BuildingState actual;host::WorldState current_world;
+        if(!world_targets::resolve_record_target(origin.snapshot_uuid,row.object_key,target,e)||target.object!=row.target||target.uid!=row.local_uid||
            !current_prop(*r,target,current_world,actual,e)||world_state::building_state(actual)!=row.before){reject(e.empty()?"Selection Move source original target changed before submit":e);return;}}
     if(!typed_action_runtime::submit_selection_move(value.id,value.intent,e)){reject(e);return;}++submitted;
 }

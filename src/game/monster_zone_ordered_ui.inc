@@ -52,7 +52,7 @@ bool request(const json& args,json& out,std::string& e){
     if(found!=jobs.end()){out=job_json(token,found->second);return fail(e,"Ordered Zone input token already reserved - no replay");}
     if(!zone_probe_detail::fault.empty())return fail(e,"Ordered Zone previous Unknown blocks input: "+zone_probe_detail::fault);
     const auto controller=typed_action_runtime::controller_status();bool inside=false;
-    if(!Config::instance().local_test||!controller.value("ordered",false)||!controller.value("started",false)||
+    if(!mt2mp::lab::unlocked()||!controller.value("ordered",false)||!controller.value("started",false)||
        controller.value("locked",true)||pending||zone_action_runtime::pending_ui()||
        zone_probe_detail::attempts.contains(token)||jobs.size()>=64||
        !typed_action_runtime::original_go_admission(inside,e))

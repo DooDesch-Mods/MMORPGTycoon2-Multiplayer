@@ -131,14 +131,14 @@ bool tool_ui(const std::string& token,int32_t region_id,const std::string& tool,
     uintptr_t cursor=0,active=0,window=0,chosen=0;
     std::vector<Option> available;
     json selected_before=nullptr,selected_after=nullptr;
-    placement_ui_probe::Binding binding;
+    placement_tool::Binding binding;
     if(phase=="open") {
-        placement_ui_probe::Request request;request.family=placement_ui_probe::Family::NPC;
+        placement_tool::Request request;request.family=placement_tool::Family::NPC;
         request.type=tool;request.variant="npc";
-        const placement_ui_probe::Context context{image,uintptr_t(before_world.origin.state),
+        const placement_tool::Context context{image,uintptr_t(before_world.origin.state),
             before_world.origin.world_epoch,before_world.origin.generation,thread};
-        placement_ui_probe::ProcessMemory ui_memory;
-        if(!placement_ui_probe::read_existing_tool(ui_memory,context,request,binding,error)||
+        native_memory::ProcessMemory ui_memory;
+        if(!placement_tool::read_existing_tool(ui_memory,context,request,binding,error)||
            binding.behaviour!=item.behaviour)
             return fail(error,error.empty()?"NPC original actionbar button differs":error);
         cursor=binding.cursor;

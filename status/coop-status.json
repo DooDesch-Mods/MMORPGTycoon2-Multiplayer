@@ -1,8 +1,8 @@
 {
   "$schema": "./coop-status.schema.json",
-  "mod_version": "0.1.0-beta.33",
+  "mod_version": "0.1.0-beta.34",
   "game_build": "26719430",
-  "framework_runtime": "0.6.3",
+  "framework_runtime": "0.6.4",
   "vortex_min_version": "2.8.2",
   "updated": "2026-12-12",
   "tested_setup": "2 players, 2 game instances on one PC",
@@ -468,13 +468,13 @@
       "id": "save-shared-world",
       "group": "start-save-and-leave",
       "name": "Save the shared world",
-      "internal_status": "implemented_untested",
-      "note": "The client's autosave worked in Beta 27. Other saves are unchecked.",
+      "internal_status": "partial",
+      "note": "Autosaves run in co-op, three in a row checked. Manual saves are unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.27",
-        "game_build": "24993678",
-        "date": null,
-        "evidence": "git v0.1.0-beta.27:docs/evidence/beta27-shared-management.json#native297"
+        "mod_version": "0.1.0-beta.34",
+        "game_build": "26719430",
+        "date": "2026-12-12",
+        "evidence": "autosave run 22a93ce3 with client_periodic_countdown (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,
@@ -643,9 +643,14 @@
       "id": "see-other-cursors",
       "group": "time-and-shared-state",
       "name": "See other players' cursors",
-      "internal_status": "implemented_untested",
-      "note": "Shared since Beta 33. Not yet seen in game.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "Each player sees the other player's cursor with their name.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.34",
+        "game_build": "26719430",
+        "date": "2026-12-12",
+        "evidence": "cursor_markers 22a93ce3 and 9ef3a425 (local lab runs, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": null,
@@ -1423,13 +1428,13 @@
       "id": "server-network",
       "group": "terrain-paths-districts",
       "name": "Build the server network",
-      "internal_status": "broken",
-      "note": "Picking the Uplink, Pool or WAN tool can desync the session.",
+      "internal_status": "partial",
+      "note": "Picking any Network tool keeps the session running. Placing network parts is unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.34",
         "game_build": "26719430",
-        "date": "2026-12-11",
-        "evidence": "lab runs e17009f1 and 65bf8b2c (local lab run, not in the repo)"
+        "date": "2026-12-12",
+        "evidence": "Network tool survey 8fad2a3e (local lab run, not in the repo)"
       },
       "risk": null,
       "risk_family": null,

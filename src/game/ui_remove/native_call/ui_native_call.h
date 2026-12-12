@@ -3,7 +3,7 @@
 #include <array>
 #include <string_view>
 
-namespace mt2mp::action_session::ui_diagnostic {
+namespace mt2mp::action_session::ui_native_call {
 namespace ui=mt2mp::action_session::ui_capture;
 struct Request {std::string diagnostic_uuid,snapshot_uuid,canonical_record_key;};
 enum class Family:uint8_t {Building,Scenery,NetworkNode,NetworkPipe};

@@ -18,7 +18,7 @@ namespace {
 namespace gizmo=dungeon_scene_identity_runtime;
 namespace gi=dungeon_gizmo_identity;
 namespace direct=direct_monster_identity;
-namespace buildings=remove_diagnostics::scene_buildings;
+namespace buildings=world_targets::scene_buildings;
 bool fail(std::string& e,const std::string& cause){e=cause;return false;}
 
 gi::Member gizmo_member(const Pool& pool,const Member& member){return {pool.scene.owner.key,member.object,pool.managers[3],pool.scene.owner.shard,pool.scene.owner.region,member.uid};}
@@ -32,7 +32,7 @@ bool identities(Raw& raw,const direct::Registry& registry,std::string& e,const R
         if(member.family==Family::Gizmo){if(!gizmo::resolve(member.object,member.uid,member.key,e))return false;}
         else if(member.family==Family::MonsterZone||zone_type(member.family)>=0){if(!npc_quest_target_runtime::clone_alias(raw,pool,member,member.key,e))return false;}
         else if(member.family==Family::Building){if(!buildings::resolve(raw.world,member.object,member.uid,member.key,e))return false;}
-        else if(member.family==Family::Scenery){if(!remove_diagnostics::scene_scenery::resolve(raw.world,member.object,member.uid,member.key,e))return false;}
+        else if(member.family==Family::Scenery){if(!world_targets::scene_scenery::resolve(raw.world,member.object,member.uid,member.key,e))return false;}
         else if(!registry.resolve(direct_scope(raw,pool),member.object,member.uid,member.key,e))return false;
     }}return true;
 }

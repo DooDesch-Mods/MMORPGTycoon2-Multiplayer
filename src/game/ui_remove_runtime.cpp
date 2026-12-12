@@ -9,11 +9,11 @@
 #include "group_object_runtime.h"
 #include "ui_remove/native_entry_windows.h"
 #include "ui_remove/native_contract_bytes.h"
-#include "ui_remove/diagnostic/ui_diagnostic.h"
+#include "ui_remove/native_call/ui_native_call.h"
 #include "typed_action/action_session.h"
 #include "mt2mp/game/native_engine.h"
 #include "typed_action_runtime.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "npc_probe.h"
 #include "monster_action_runtime.h"
 #include "dungeon_input_runtime.h"
@@ -64,7 +64,7 @@ public:
     }
 };
 void entry_error(const std::string& error) {LOG_ERROR("[UIRemove] Native entry failed cause={}",error);}
-ui::LocalBinding local_binding(const remove_diagnostics::LocalTarget& value) {
+ui::LocalBinding local_binding(const world_targets::LocalTarget& value) {
     return {value.manager,value.object,value.uid,value.world_epoch,value.world_generation,value.snapshot_id,value.record_key,
         value.normal_building,value.normal_scenery};
 }
@@ -137,10 +137,10 @@ public:
             return npc_probe::action_runtime::remove_local_binding(manager,object,out,error);
         if(ap==image+0x16c6b10)
             return npc_probe::monster_action_runtime::remove_local_binding(manager,object,out,error);
-        remove_diagnostics::LocalTarget actual;
-        if(!remove_diagnostics::resolve_local_target(manager,object,actual,error))return false;
+        world_targets::LocalTarget actual;
+        if(!world_targets::resolve_local_target(manager,object,actual,error))return false;
         std::string scene;bool dungeon=false;
-        if(!remove_diagnostics::dungeon_building_scene(actual,scene,dungeon,error))return false;
+        if(!world_targets::dungeon_building_scene(actual,scene,dungeon,error))return false;
         if(!actual.normal_building&&!actual.normal_scenery&&!dungeon){error=actual.kind_cause.empty()?"UI Remove target is not a supported current Building":actual.kind_cause;return false;}
         out=local_binding(actual);out.supported_dungeon_building=dungeon;return true;
     }
@@ -224,12 +224,12 @@ bool ledger(action_session::Ledger& out,std::string& error) {
     out={value.cash,value.clock.flat_day,int32_t(value.record_present),value.record_day,value.record_cash,value.record_income,value.record_expense,
         value.line_counts,value.line_income};return true;
 }
-class DiagnosticServices final:public action_session::ui_diagnostic::RootServices {
-    Runtime& runtime_;remove_diagnostics::LocalTarget target_;action_session::Ledger before_;
+class DiagnosticServices final:public action_session::ui_native_call::RootServices {
+    Runtime& runtime_;world_targets::LocalTarget target_;action_session::Ledger before_;
     uint64_t captured_=0,attempted_=0;bool client_=false;
 public:
     explicit DiagnosticServices(Runtime& runtime):runtime_(runtime){}
-    bool preflight(const action_session::ui_diagnostic::Request& request,action_session::ui_diagnostic::Context& out,std::string& error)override {
+    bool preflight(const action_session::ui_native_call::Request& request,action_session::ui_native_call::Context& out,std::string& error)override {
         if(!runtime_.services.on_game_thread()||!runtime_.enabled||runtime_.capture.status().replay_active||runtime_.capture.status().unknown) {
             error="native UI diagnostic requires enabled idle nonUnknown Mainthread capture";return false;
         }
@@ -240,24 +240,24 @@ public:
         ui::Replay actual;
         if(!make_replay(request.snapshot_uuid,request.canonical_record_key,request.diagnostic_uuid,ui::ReplayPurpose::HostExecution,actual,error))return false;
         if(!actual.binding.supported_normal_building&&!actual.binding.supported_normal_scenery){error="native UI diagnostic target is not snapshot-bound normal Building or Scenery";return false;}
-        if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target_,error)||!ledger(before_,error))return false;
+        if(!world_targets::resolve_record_target(request.snapshot_uuid,request.canonical_record_key,target_,error)||!ledger(before_,error))return false;
         if(actual.binding!=local_binding(target_)){error="native UI diagnostic complete target binding changed";return false;}
         native_free_runtime::Receipt heap;if(!native_free_runtime::Runtime::instance().read_actual_receipt(heap,error))return false;
         captured_=runtime_.capture.status().captured;attempted_=typed_action_runtime::status().at("attempted").get<uint64_t>();
         client_=!Config::instance().is_host;
-        out={heap.image,target_.manager,target_.object,target_.uid,target_.world_epoch,target_.world_generation,heap.executable.sha256.data(),target_.normal_scenery?action_session::ui_diagnostic::Family::Scenery:action_session::ui_diagnostic::Family::Building};
+        out={heap.image,target_.manager,target_.object,target_.uid,target_.world_epoch,target_.world_generation,heap.executable.sha256.data(),target_.normal_scenery?action_session::ui_native_call::Family::Scenery:action_session::ui_native_call::Family::Building};
         return true;
     }
-    bool preparation_unchanged(const action_session::ui_diagnostic::Context& context,const action_session::ui_diagnostic::Window& window,std::string& error)override {
-        remove_diagnostics::LocalTarget fresh;action_session::Ledger after;
-        if(!remove_diagnostics::resolve_record_target(target_.snapshot_id,target_.record_key,fresh,error)||!ledger(after,error))return false;
+    bool preparation_unchanged(const action_session::ui_native_call::Context& context,const action_session::ui_native_call::Window& window,std::string& error)override {
+        world_targets::LocalTarget fresh;action_session::Ledger after;
+        if(!world_targets::resolve_record_target(target_.snapshot_id,target_.record_key,fresh,error)||!ledger(after,error))return false;
         if(local_binding(fresh)!=local_binding(target_)||after!=before_||window.target!=context.target||context.target!=target_.object||
            context.manager!=target_.manager||context.epoch!=target_.world_epoch||context.generation!=target_.world_generation) {
             error="native UI selection preparation changed complete binding or full typed ledger";return false;
         }
         return true;
     }
-    bool observed_intent(const action_session::ui_diagnostic::Request& request,const action_session::ui_diagnostic::Context&,std::string& error)override {
+    bool observed_intent(const action_session::ui_native_call::Request& request,const action_session::ui_native_call::Context&,std::string& error)override {
         const auto capture=runtime_.capture.status();const auto controller=typed_action_runtime::status();
         const auto& intent=runtime_.services.last_intent;
         if(captured_==UINT64_MAX||capture.captured!=captured_+1||capture.unknown||
@@ -277,7 +277,7 @@ public:
     }
     void log(const char* operation,const std::string& error)noexcept override {LOG_ERROR("[UIRemove] Diagnostic stage={} cause={}",operation,error);}
 };
-json diagnostic_receipt(const action_session::ui_diagnostic::Receipt& value) {
+json diagnostic_receipt(const action_session::ui_native_call::Receipt& value) {
     return {{"selection_attempted",value.selection_attempted},{"selection_returned",value.selection_returned},{"window_confirmed",value.window_confirmed},
         {"record_constructed",value.record_constructed},{"record_label_confirmed",value.record_label_confirmed},
         {"ui_command_attempted",value.ui_command_attempted},{"ui_command_returned",value.ui_command_returned},{"ui_command_accepted",value.ui_command_accepted},
@@ -354,10 +354,10 @@ bool make_replay(const std::string& snapshot,const std::string& key,const std::s
     out={};auto* runtime=published.load(std::memory_order_acquire);
     if(!enabled()){error="UI Remove actual capture is not enabled on Mainthread";return false;}
     if(!runtime->framework_remove_token||!framework_remove_route(*runtime,error))return false;
-    remove_diagnostics::LocalTarget target;
-    if(!remove_diagnostics::resolve_record_target(snapshot,key,target,error))return false;
+    world_targets::LocalTarget target;
+    if(!world_targets::resolve_record_target(snapshot,key,target,error))return false;
     std::string scene;bool dungeon=false;
-    if(!remove_diagnostics::dungeon_building_scene(target,scene,dungeon,error))return false;
+    if(!world_targets::dungeon_building_scene(target,scene,dungeon,error))return false;
     if(!target.normal_building&&!target.normal_scenery&&!dungeon){error=target.kind_cause.empty()?"UI Remove replay target is not a supported current Building":target.kind_cause;return false;}
     out={purpose,{action,snapshot,key},local_binding(target)};out.binding.supported_dungeon_building=dungeon;return true;
 }
@@ -392,7 +392,7 @@ bool probe(const json& args,json& out,std::string& error) {
        !args.at("diagnostic_uuid").is_string()||!args.at("snapshot_uuid").is_string()||!args.at("record_key").is_string()) {
         error="native UI diagnostic requires exact scalar diagnostic_uuid, snapshot_uuid and record_key";return false;
     }
-    const action_session::ui_diagnostic::Request request{args.at("diagnostic_uuid").get<std::string>(),args.at("snapshot_uuid").get<std::string>(),args.at("record_key").get<std::string>()};
+    const action_session::ui_native_call::Request request{args.at("diagnostic_uuid").get<std::string>(),args.at("snapshot_uuid").get<std::string>(),args.at("record_key").get<std::string>()};
     if(network_object_identity::key(request.canonical_record_key))return network_remove_runtime::probe(args,out,error);
     if(!std::regex_match(request.diagnostic_uuid,uuid)||!std::regex_match(request.snapshot_uuid,uuid)||!(std::regex_match(request.canonical_record_key,key)||snapshot_building_key::valid(request.canonical_record_key))) {
         error="native UI diagnostic scalar UUID or record key invalid";return false;
@@ -409,8 +409,8 @@ bool probe(const json& args,json& out,std::string& error) {
     if(const auto previous=runtime->diagnostics.find(request.diagnostic_uuid);previous!=runtime->diagnostics.end()) {
         out=previous->second;error="native UI diagnostic UUID already attempted; no replay";return false;
     }
-    DiagnosticServices services(*runtime);action_session::ui_diagnostic::Receipt receipt;bool accepted=false;
-    try {accepted=action_session::ui_diagnostic::invoke(request,services,runtime->services.memory,action_session::ui_diagnostic::process_calls(),receipt,error);}
+    DiagnosticServices services(*runtime);action_session::ui_native_call::Receipt receipt;bool accepted=false;
+    try {accepted=action_session::ui_native_call::invoke(request,services,runtime->services.memory,action_session::ui_native_call::process_calls(),receipt,error);}
     catch(const std::exception& failure){error=failure.what();receipt.cause=error;receipt.failed_stage="root_exception";}
     catch(...){error="native UI diagnostic nonstandard exception";receipt.cause=error;receipt.failed_stage="root_exception";}
     if(!accepted&&error.empty())error="native UI diagnostic failed without original cause";

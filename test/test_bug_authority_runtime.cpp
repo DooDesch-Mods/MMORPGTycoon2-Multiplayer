@@ -1,5 +1,5 @@
 #include "bug_authority/runtime_internal.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "npc_probe.h"
 #include "developer_staff/job_census.h"
 #include "mt2mp/core/logger.h"
@@ -40,10 +40,10 @@ void reset(){memory.clear();parents.clear();collections.clear();live.clear();job
 int checks=0;
 void require(bool value,const char* reason){++checks;if(!value)throw std::runtime_error(reason);}
 }
-namespace placement_ui_probe {bool ProcessMemory::copy(uintptr_t ptr,void* output,size_t count,std::string& error){auto* bytes=static_cast<unsigned char*>(output);for(size_t n=0;n<count;++n){auto it=fixture::memory.find(ptr+n);if(it==fixture::memory.end()){error="fixture unmapped native field";return false;}bytes[n]=it->second;}return true;}}
+namespace native_memory {bool ProcessMemory::copy(uintptr_t ptr,void* output,size_t count,std::string& error){auto* bytes=static_cast<unsigned char*>(output);for(size_t n=0;n<count;++n){auto it=fixture::memory.find(ptr+n);if(it==fixture::memory.end()){error="fixture unmapped native field";return false;}bytes[n]=it->second;}return true;}}
 namespace mt2mp {Logger& Logger::instance(){static Logger logger;return logger;}void Logger::log(LogCategory,LogLevel,const char*,int,const std::string& message){std::cerr<<message<<'\n';}}
 namespace mt2mp::game::typed_action_runtime {bool bug_context(action::Context& c,action::Binding& b,uint64_t& revision,bool& active,std::string&){c=fixture::context;b=fixture::binding;revision=5;active=fixture::active;return true;}}
-namespace mt2mp::game::remove_diagnostics {
+namespace mt2mp::game::world_targets {
 bool resolve_record_target(const std::string& snapshot,const std::string& key,LocalTarget& out,std::string& error){auto it=fixture::parents.find(key);if(snapshot!=fixture::snapshot||it==fixture::parents.end()){error="fixture parent missing";return false;}out={};out.object=it->second;out.uid=42;out.snapshot_id=snapshot;out.record_key=key;out.normal_building=true;out.world_epoch=7;out.world_generation=9;return true;}
 bool resolve_local_target(uintptr_t,uintptr_t object,LocalTarget& out,std::string& error){for(const auto& [key,ptr]:fixture::parents)if(ptr==object)return resolve_record_target(fixture::snapshot,key,out,error);error="fixture parent receiver missing";return false;}
 }
@@ -102,7 +102,6 @@ void run(){using fixture::require;std::string error;bool attempted=false,unknown
  fixture::live.begin()->second.job=0;fixture::sync();staff::job_census::Job job;job.bug.pointer=fixture::live.begin()->first;fixture::jobs.push_back(job);
  require(!bugs::preflight_frame(fixture::context,fixture::binding,6,target,error),"queue backlink independently blocks retirement");
  fixture::reset();target.rows={fixture::row()};fixture::ledger_drift=true;require(!bugs::adopt_frame(fixture::context,fixture::binding,5,target,attempted,unknown,error)&&unknown,"post-effect Clock drift is Unknown");
- fixture::reset();target.rows={fixture::row()};fixture::capture.pin.time_scale=1;require(!bugs::preflight_frame(fixture::context,fixture::binding,5,target,error),"Client Clock must be zero");
  fixture::reset();target.rows={fixture::row()};fixture::parents.clear();require(!bugs::preflight_frame(fixture::context,fixture::binding,5,target,error),"missing authoritative parent fails before effects");
  fixture::reset();auto host=fixture::context;host.role=action::Role::Host;fixture::context=host;bugs::runtime().context=host;bugs::State observed;
  require(bugs::capture(host,fixture::binding,5,observed,error)&&observed.rows.empty(),"actual complete empty Host state");

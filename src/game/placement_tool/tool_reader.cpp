@@ -1,8 +1,8 @@
-#include "ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include <cstring>
 #include <limits>
 #include <cmath>
-namespace placement_ui_probe {
+namespace placement_tool {
 namespace {
 bool fail(std::string& e,const char* text){if(e.empty())e=text;else e=std::string(text)+"; cause: "+e;return false;}
 class BoundedMemory final:public Memory{Memory& source_;std::size_t reads_{};public:explicit BoundedMemory(Memory& source):source_(source){}bool copy(std::uintptr_t p,void* out,std::size_t n,std::string& e)override{if(++reads_>65536)return fail(e,"error: native UI diagnostic read budget exceeded, required<=65536");return source_.copy(p,out,n,e);}};

@@ -6,11 +6,11 @@
 namespace mt2mp::game::toon_weapon_visual {
 namespace {
 bool fail(std::string& e,const char* s){e=s;return false;}
-template<class T> bool get(placement_ui_probe::Memory& m,uintptr_t p,size_t o,T& x,std::string& e){
+template<class T> bool get(native_memory::Memory& m,uintptr_t p,size_t o,T& x,std::string& e){
     if(!p||p>UINTPTR_MAX-o||p+o>UINTPTR_MAX-sizeof x)return fail(e,"Weapon visual read address overflow");
     return m.copy(p+o,&x,sizeof x,e);
 }
-bool text(placement_ui_probe::Memory& m,uintptr_t p,std::string& s,std::string& e){
+bool text(native_memory::Memory& m,uintptr_t p,std::string& s,std::string& e){
     uintptr_t data=0;uint64_t size=0;
     if(!get(m,p,0,data,e)||!get(m,p,8,size,e))return false;
     if(size>4096||!data||data>UINTPTR_MAX-size-1)return fail(e,"Weapon visual catalogue string bounds differ");
@@ -18,12 +18,12 @@ bool text(placement_ui_probe::Memory& m,uintptr_t p,std::string& s,std::string& 
     char end=0;if(!get(m,data,static_cast<size_t>(size),end,e))return false;
     return (!end&&s.find('\0')==std::string::npos)||fail(e,"Weapon visual catalogue string is not exact terminated text");
 }
-bool array(placement_ui_probe::Memory& m,uintptr_t p,size_t offset,uintptr_t& data,int32_t& count,std::string& e){
+bool array(native_memory::Memory& m,uintptr_t p,size_t offset,uintptr_t& data,int32_t& count,std::string& e){
     int32_t cap=0;
     if(!get(m,p,offset,data,e)||!get(m,p,offset+8,count,e)||!get(m,p,offset+12,cap,e))return false;
     return (count>=0&&cap>=count&&cap<=1048576&&(!count||data))||fail(e,"Weapon visual owned array bounds differ");
 }
-bool allowed_category(placement_ui_probe::Memory& m,const Plan& p,std::string& e){
+bool allowed_category(native_memory::Memory& m,const Plan& p,std::string& e){
     uintptr_t buckets=0;int32_t count=0,shift=0;
     if(!get(m,p.type,0xf8,buckets,e)||!get(m,p.type,0x100,count,e)||!get(m,p.type,0x104,shift,e))return false;
     if(!buckets||count<=0||count>65536||!std::has_single_bit(static_cast<uint32_t>(count))||shift!=32-static_cast<int32_t>(std::bit_width(static_cast<uint32_t>(count))-1))
@@ -35,7 +35,7 @@ bool allowed_category(placement_ui_probe::Memory& m,const Plan& p,std::string& e
             if(!get(m,node,0x28,node,e))return false;}}
     return matches==1||fail(e,"Weapon category is absent or ambiguous in actual CharacterType");
 }
-bool model_for(placement_ui_probe::Memory& m,Plan& p,std::string& e){
+bool model_for(native_memory::Memory& m,Plan& p,std::string& e){
     if(!get(m,p.image,0x13eb6e0,p.manager,e)||!get(m,p.image,0x13eb4d0,p.rez_manager,e))return false;
     uintptr_t cats=0;int32_t n=0;if(!array(m,p.manager,0x60,cats,n,e))return false;
     uintptr_t category=0;for(int32_t i=0;i<n;++i){std::string key;const auto at=cats+static_cast<size_t>(i)*0x78;
@@ -56,7 +56,7 @@ bool model_for(placement_ui_probe::Memory& m,Plan& p,std::string& e){
     return p.model!=0||fail(e,"Weapon selected catalogue model is null");
 }
 }
-bool read_plan(placement_ui_probe::Memory& m,uintptr_t image,uintptr_t toon,Plan& p,std::string& e){
+bool read_plan(native_memory::Memory& m,uintptr_t image,uintptr_t toon,Plan& p,std::string& e){
     p={};p.image=image;p.toon=toon;
     if(!get(m,toon,0x498,p.type,e)||!get(m,toon,0x6f0,p.actor,e)||!get(m,toon,0x170,p.shard,e)||
        !get(m,toon,0x4b0,p.ilvl,e)||!get(m,toon,0x4d8,p.variant,e)||!get(m,toon,0x4dc,p.prior_attack,e)||!text(m,toon+0x4b8,p.category,e)||
@@ -91,7 +91,7 @@ bool read_plan(placement_ui_probe::Memory& m,uintptr_t image,uintptr_t toon,Plan
     }
     return true;
 }
-bool read_attachment(placement_ui_probe::Memory& m,const Plan& p,bool& matching,std::string& e){
+bool read_attachment(native_memory::Memory& m,const Plan& p,bool& matching,std::string& e){
     matching=false;int32_t attack=0;if(!get(m,p.toon,0x4dc,attack,e))return false;
     if(!p.actor){matching=attack==p.attack;return true;}
     uintptr_t instance=0,transform=0;if(!get(m,p.skeleton,0xe8,instance,e)||!get(m,p.skeleton,0xf0,transform,e))return false;

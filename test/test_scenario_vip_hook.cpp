@@ -22,7 +22,7 @@ bool owner(uintptr_t receiver,vip::Receipt& r,std::string& e){++pins;r.receiver=
     if(reject){e="actual owner rejected";return false;}return true;}
 void publish(const vip::Receipt& r){++publishes;last=r;}
 }
-namespace placement_ui_probe {
+namespace native_memory {
 bool ProcessMemory::copy(uintptr_t address,void* out,size_t size,std::string& error){
     if(address==fixture::unreadable){error="actual hook read failure";return false;}
     const auto at=fixture::memory.find(address);

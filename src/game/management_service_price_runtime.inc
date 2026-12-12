@@ -30,7 +30,7 @@ bool read_price_graph(Runtime& r,const a::Context& context,const a::Binding& bin
     auto read=[&](uintptr_t p,size_t off,auto& value,std::string& cause){return at(r,p,off,value,cause);};
     region_saved_identity::Index regions;if(!region_saved_identity::capture(r.image,map,root,regions,read,error))return false;
     OwnerKeys region_keys;for(const auto& [id,pointer]:regions.saved)if(!region_keys.emplace(pointer,"world/region:"+std::to_string(id)).second)return fail(error,"Service price Region pointer duplicated");
-    std::vector<remove_diagnostics::LocalTarget> targets;if(!remove_diagnostics::identity_targets(targets,error))return false;
+    std::vector<world_targets::LocalTarget> targets;if(!world_targets::identity_targets(targets,error))return false;
     OwnerKeys building_keys;std::map<std::string,price_graph::BuildingSource> buildings;
     for(const auto& target:targets){uintptr_t klass=0,owner=0,region=0;if(!at(r,target.object,0,klass,error))return false;if(klass!=r.image+0x16df760)continue;
         if(!at(r,target.object,0x170,owner,error)||!at(r,target.object,0x178,region,error))return false;
@@ -42,7 +42,7 @@ bool read_price_graph(Runtime& r,const a::Context& context,const a::Binding& bin
     source_keys.erase(std::remove(source_keys.begin(),source_keys.end(),services.building_key),source_keys.end());source_keys.insert(source_keys.begin(),services.building_key);
     std::vector<price_graph::BuildingSource> sources;for(const auto& key:source_keys){const auto found=buildings.find(key);if(found==buildings.end())return fail(error,"Service price source Building disappeared");sources.push_back(found->second);}
     const auto get_text=[&](uintptr_t p,std::string& value,std::string& why){return text(r,p,value,4096,why);};
-    const auto destination=[&](uintptr_t p,std::string& key,std::string& why){uint64_t uid=0;if(!at(r,p,0x18,uid,why))return false;return remove_diagnostics::resolve_current_building_key(context.snapshot_uuid,p,uid,key,why);};
+    const auto destination=[&](uintptr_t p,std::string& key,std::string& why){uint64_t uid=0;if(!at(r,p,0x18,uid,why))return false;return world_targets::resolve_current_building_key(context.snapshot_uuid,p,uid,key,why);};
     const auto find=[&](uint64_t uid,uintptr_t& pointer,std::string& why){const auto seh=uid_lookup(r.image,uid,pointer);return seh?fail(why,"Service price source FindUID SEH="+std::to_string(seh)):true;};
     std::map<std::string,price_graph::SourceBuilding> sampled;std::vector<price_graph::ServiceSourcePin> pins;
     if(!price_graph::source_services(read,get_text,destination,find,r.image,root,sources,sampled,pins,error))return false;

@@ -25,7 +25,7 @@ bool scenery_observed(Memory& memory,uintptr_t object,uint64_t uid,dungeon_gizmo
 }
 bool scenery_record(Memory& memory,const dungeon_scene_identity_runtime::Census& census,uintptr_t object,uint64_t uid,
                     dungeon_gizmo_control::SceneryRow& out,std::string& error){
-    out={};if(!remove_diagnostics::scene_scenery::resolve(census.world,object,uid,out.key,error))return false;
+    out={};if(!world_targets::scene_scenery::resolve(census.world,object,uid,out.key,error))return false;
     return scenery_observed(memory,object,uid,out.value,error);
 }
 bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::DungeonInputIntent& intent,

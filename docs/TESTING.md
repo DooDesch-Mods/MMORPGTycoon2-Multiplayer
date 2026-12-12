@@ -55,9 +55,12 @@ python -X utf8 tools/e2e/chain.py tools/e2e/chains/lobby_load.json --set world_n
 Without `--run-id` the runner uses `_MPTest/fl/run.json`. The result is
 `artifacts/chains/<chain>-<UTC>/result.json`: every step with its parameters,
 state, evidence and the first error. `--list` prints all blocks and their
-parameters. Release builds have no MCP mailbox; there only the Framework and
-log blocks work (`open_app`, `host_lobby`, `join_lobby`, `refresh_worlds`,
-`select_saved_world`, `wait_for_phase`, `leave`, `kill_peer`, `expect_log`).
+parameters. The lab runs the same DLL as players. The MCP mailbox, probe
+operations and synthetic input open only in a profile that
+`tools/framework_local_test.py` started with its test configuration; in any
+other profile only the Framework and log blocks work (`open_app`, `host_lobby`,
+`join_lobby`, `refresh_worlds`, `select_saved_world`, `wait_for_phase`,
+`leave`, `kill_peer`, `expect_log`).
 
 Chain format:
 
@@ -87,6 +90,15 @@ a receipt for a `metagame.vrt` under `_MPTest` with `finishedTutorial "true"`.
 With that profile, `new_world_finished_tutorial` creates a world together and
 `bootstrap_rng_match` compares the Default RNG step count of both bootstrap
 certificates. Its divergence depends on frame timing; run it under CPU load.
+
+Every chain that ends in a shared world runs `digest_equal` last; the leave
+chains run it before the leave. It passes when the host `agreed_tick` of the
+per-tick world digest advances (default 3 ticks within 60 s) and no peer
+reports a `mismatch`, in the status file and in `read_ordered_world`. A
+failure names the differing digest components. It also fails when a peer log
+shows a hook the plugin refused because its target has no name in the
+generated Framework catalog (`src/hooks/framework_catalog.inc`); that covers
+every hook the chain's features install, not hooks of features it never starts.
 
 Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,

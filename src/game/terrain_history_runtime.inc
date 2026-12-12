@@ -260,8 +260,8 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(authority&&(money!=authority->before||!action::same_region_content(before.state,authority->region_before)||!action::same_terrain_content(state,authority->terrain_before))){
         e="Terrain history Client complete current state differs from Host";return action::Outcome::RejectedNoEffect;}
     for(const auto& [uid,key]:source.history_keys){
-        if(undoing){if(!remove_diagnostics::history_target_absent(request.snapshot_uuid,key,uid,e))return action::Outcome::RejectedNoEffect;}
-        else{remove_diagnostics::LocalTarget target;if(!remove_diagnostics::resolve_record_target(request.snapshot_uuid,key,target,e))return action::Outcome::RejectedNoEffect;
+        if(undoing){if(!world_targets::history_target_absent(request.snapshot_uuid,key,uid,e))return action::Outcome::RejectedNoEffect;}
+        else{world_targets::LocalTarget target;if(!world_targets::resolve_record_target(request.snapshot_uuid,key,target,e))return action::Outcome::RejectedNoEffect;
             if(target.uid!=uid){e="Terrain history current canonical Scenery full UID differs";return action::Outcome::RejectedNoEffect;}}
     }
     if(undoing)for(const auto& [uid,saved]:source.history_scenery){
@@ -350,8 +350,8 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     if(payload.failed)return unknown("Terrain history original restored Scenery payload differs: "+payload.json().dump());
     if(undoing)LOG_INFO("[UITerrain] History restored payload action={} receipt={}",request.action_uuid,payload.json().dump());
     if(undoing){for(const auto& [uid,key]:source.history_keys){
-        if(!remove_diagnostics::restore_redone_building(request.snapshot_uuid,key,uid,e))return unknown(e);op.keys.push_back(key);}}
-    else if(!remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,source.removed_scenery_uids,op.keys,e))return unknown(e);
+        if(!world_targets::restore_redone_building(request.snapshot_uuid,key,uid,e))return unknown(e);op.keys.push_back(key);}}
+    else if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,source.removed_scenery_uids,op.keys,e))return unknown(e);
     std::sort(op.keys.begin(),op.keys.end());
     if(!region::sha256(json(op.keys).dump(),op.evidence.region_retired_sha256,e))return unknown(e);
     if(authority&&(op.evidence.region_after!=authority->region_after||op.evidence.terrain_after!=authority->terrain_after||

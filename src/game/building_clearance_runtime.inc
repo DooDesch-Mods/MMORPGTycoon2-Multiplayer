@@ -32,7 +32,7 @@ bool ordered_owner(Runtime& r,const Local& value,std::string& error){
     if(!action::selected_session().current(context,error)||context!=value.ordered_context||
        !action::tick_commands::authority::active()||
        !action::tick_commands::authority::matches(context,value.binding,value.request,error)||
-       !remove_diagnostics::current_registry_world(context.snapshot_uuid,value.binding.native_epoch,value.binding.native_generation,error)||
+       !world_targets::current_registry_world(context.snapshot_uuid,value.binding.native_epoch,value.binding.native_generation,error)||
        !clearance_world(r,value,current,error)||!host::same_world(current.origin,value.sample.world.origin)){
         if(error.empty())error="Ordered clearance Context/Binding/native owner changed";return false;}
     return true;
@@ -49,8 +49,8 @@ bool read(Runtime& r,const action::Binding& binding,Local& out,std::string& erro
     if(!duplicate_edit::sample(r,binding,nullptr,{},out.sample,error))return false;
     // Saved Root Scenery also exists outside the current selectable Region
     // array. Its existing metadata census proves those exact saved owners.
-    std::vector<remove_diagnostics::LocalTarget> complete;
-    if(!remove_diagnostics::identity_targets(complete,error))return false;
+    std::vector<world_targets::LocalTarget> complete;
+    if(!world_targets::identity_targets(complete,error))return false;
     std::vector<std::string> extra;
     for(const auto& target:complete){
         if(!target.normal_scenery||out.sample.handles.contains(target.record_key))continue;
@@ -207,7 +207,7 @@ bool settle(const action::Binding& binding,const action::Request& request,const 
             std::vector<uint64_t> ids;std::vector<std::string> expected;
             for(const auto& [uid,key]:next->aliases){ids.push_back(uid);expected.push_back(key);}
             std::sort(expected.begin(),expected.end());
-            if(!remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,next->settlement.retired,error)||
+            if(!world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,next->settlement.retired,error)||
                next->settlement.retired!=expected)return q::fail(error,error.empty()?"Ordered clearance canonical retirement does not cover exact affected identities":error);
         }
         out.local=std::move(next);return true;
@@ -259,14 +259,14 @@ bool settle(const action::Binding& binding,const action::Request& request,const 
     for(auto uid:alive)if(!prior.live.contains(uid)&&(!next->restoring||!next->removed.contains(uid)))
         return q::fail(error,"Building clearance original operation created an unmatched Scenery UID="+std::to_string(uid));
     if(!graph(*r,inverse_graph,next->removed,!next->restoring,prior.live,next->initial,error))return false;
-    auto retire=[&](const auto& ids,auto& keys,std::string& why){return remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
+    auto retire=[&](const auto& ids,auto& keys,std::string& why){return world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
     auto restore=[&](uint64_t uid,const std::string& key,std::string& why){
         const auto expected=next->removed.find(uid);uintptr_t pointer=0;Saved actual;
         if(expected==next->removed.end()||!find(uid,pointer,why)||
            !scenery_make_history::live(r->memory,r->image,pointer,uid,expected->second.root,expected->second.region,find,actual,why)||
            !scenery_stroke_history::same_inputs(actual,expected->second))
             return q::fail(why,why.empty()?"Building clearance restored native full UID/owner/payload differs":why);
-        return remove_diagnostics::restore_redone_building(request.snapshot_uuid,key,uid,why);
+        return world_targets::restore_redone_building(request.snapshot_uuid,key,uid,why);
     };
     // The primary Building alias is admitted by the caller next. Its full
     // Record read is deferred until both sides of the native graph are bound.
@@ -335,9 +335,9 @@ bool publication(const Snapshot& value,const world_state::Origin& origin,std::ve
     }
     retired=value.local->settlement.retired;
     for(const auto& key:value.local->settlement.restored){
-        const auto handle=value.local->sample.handles.find(key);remove_diagnostics::LocalTarget target;native::BuildingState actual;world_state::LocalBinding row;
+        const auto handle=value.local->sample.handles.find(key);world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding row;
         if(handle==value.local->sample.handles.end()||
-           !remove_diagnostics::resolve_identity_destination(origin.snapshot_uuid,key,target,error)||target.uid!=handle->second.uid||!target.normal_scenery||
+           !world_targets::resolve_identity_destination(origin.snapshot_uuid,key,target,error)||target.uid!=handle->second.uid||!target.normal_scenery||
            !scenery_kiss::read_action_prop(target.uid,actual,error)||
            !world_state::bind_root_readback(origin,key,target,actual,row,error))return false;
         restored.push_back(std::move(row));

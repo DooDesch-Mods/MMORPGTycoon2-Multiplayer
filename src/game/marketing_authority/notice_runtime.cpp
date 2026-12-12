@@ -18,7 +18,7 @@ namespace native_alert=scenario_vip_authority::client_alert;
 namespace graph=scenario_vip_authority::alert_probe;
 namespace message=scenario_vip_authority::disconnect_read;
 using World=building_mixed_identity::opened_file::CurrentWorld;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 bool same_world(const World& a,const World& b){return a.game==b.game&&a.mode==b.mode&&a.state==b.state&&a.world==b.world&&a.map==b.map&&a.uuid==b.uuid&&a.sha256==b.sha256&&a.bytes==b.bytes&&a.world_epoch==b.world_epoch&&a.generation==b.generation;}
 Origin origin(const live::Frame& f){return {f.session,f.epoch,f.source_generation,f.snapshot};}
 bool authorize(const Origin& o,const action_session::Context& c,const action_session::Binding& b,bool teardown,std::string& e){

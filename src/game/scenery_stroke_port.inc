@@ -134,7 +134,7 @@ struct Port {
             if(found==before.props.handles.end()||!prior.emplace(uid,found->first).second)return q::fail(e,"Scenery before native full UID lacks its canonical alias");
             if(removed.contains(uid))aliases.emplace(uid,found->first);
         }
-        auto retire=[&](const auto& ids,auto& keys,std::string& why){return remove_diagnostics::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
+        auto retire=[&](const auto& ids,auto& keys,std::string& why){return world_targets::retire_region_scenery(request.snapshot_uuid,request.action_uuid,ids,keys,why);};
         auto restore=[](uint64_t,const std::string&,std::string& why){return q::fail(why,"Scenery forward stroke cannot restore a prior native alias");};
         auto records=[&](std::string& why){return sample(r,binding,request.scenery_stroke.region,aliases,after,why)&&
             (same_binding(before,after)||q::fail(why,"Scenery complete Record capture changed its World binding"));};

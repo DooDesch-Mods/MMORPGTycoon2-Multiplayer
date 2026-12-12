@@ -1,7 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-namespace mt2mp::action_session::ui_diagnostic::contract {
+namespace mt2mp::action_session::ui_native_call::contract {
 inline constexpr const char* exe_sha256="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb";
 inline constexpr uintptr_t select_prop_rva=0x2d9350;
 inline constexpr uint8_t select_prop_bytes[]={

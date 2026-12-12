@@ -348,9 +348,9 @@ bool execute_native_place(const json& args,json& out,std::string& e){
     if(!position.is_array()||position.size()!=3)return fail(e,"network position requires three coordinates");
     for(size_t i=0;i<3;++i){if(!position[i].is_number())return fail(e,"network coordinate not numeric");const auto value=position[i].get<double>();if(!std::isfinite(value)||std::abs(value)>std::numeric_limits<float>::max())return fail(e,"network coordinate outside finite float32");intent.position[i]=float(value);}
     if(!action::valid_network(intent)||!code(*r,true,e))return false;region::LocalView view;if(!region::identity(*r,intent.region,0,view,e))return false;
-    placement_ui_probe::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
-    placement_ui_probe::Request request;request.token=token;request.family=placement_ui_probe::Family::NetworkNode;request.type=intent.type;request.variant=intent.key;
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding binding;if(!placement_ui_probe::read_existing_tool(memory,context,request,binding,e))return false;
+    placement_tool::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
+    placement_tool::Request request;request.token=token;request.family=placement_tool::Family::NetworkNode;request.type=intent.type;request.variant=intent.key;
+    native_memory::ProcessMemory memory;placement_tool::Binding binding;if(!placement_tool::read_existing_tool(memory,context,request,binding,e))return false;
     uintptr_t def=0,actual_region=0;float height=0;bool legal=false;
     if(!definition(*r,binding.behaviour,intent,def,e)||!native_error(preflight(r->image,binding.behaviour,binding.cursor,intent,actual_region,height,legal),"UI preflight",e)||!legal||actual_region!=view.region)return fail(e,e.empty()?"network original UI position rejected":e);
     auto& job=state.jobs[token];job={{"token",token},{"attempted",0},{"returned",0},{"captured",false},{"submitted",false},{"confirmed",false},{"terminal",false},{"action_uuid",""},{"cause",""}};
@@ -378,7 +378,7 @@ json job_json(const std::string& token,const Input& job){return {{"token",token}
 json status(){json out=json::object();for(const auto& [token,job]:jobs)out[token]=job_json(token,job);return out;}
 bool enqueue(const json& args,bool pipe,json& out,std::string& e,bool remove=false){
     const auto controller=typed_action_runtime::controller_status();bool inside=false;
-    if(!Config::instance().local_test||!controller.value("ordered",false)||!controller.value("started",false)||controller.value("locked",true)||
+    if(!mt2mp::lab::unlocked()||!controller.value("ordered",false)||!controller.value("started",false)||controller.value("locked",true)||
        pending||unresolved()||jobs.size()>=64||!typed_action_runtime::original_go_admission(inside,e))
         return fail(e,e.empty()?"Ordered Network enqueue requires ready owned Controller":e);
     if(controller.value("pending",true)&&!inside)return fail(e,"Ordered Network enqueue outside OriginalGo requires idle Controller");

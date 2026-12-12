@@ -2,7 +2,7 @@
 #include "scene_clone/raw.h"
 #include <memory>
 
-namespace mt2mp::game::remove_diagnostics::scene_buildings {
+namespace mt2mp::game::world_targets::scene_buildings {
 struct Row {
     std::string key,scene;
     uintptr_t object=0,shard=0,region=0,manager=0;

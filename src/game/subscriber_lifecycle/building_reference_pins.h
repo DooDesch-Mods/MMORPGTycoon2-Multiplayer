@@ -1,7 +1,7 @@
 #pragma once
 #include "reference_map.h"
 #include "append_calls.h"
-#include "remove_diagnostics.h"
+#include "world_targets.h"
 #include "native_open_runtime.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/game/native_engine.h"
@@ -15,7 +15,7 @@ using World = building_mixed_identity::opened_file::CurrentWorld;
 // Resolve the shared binding while Save0 is required by its existing reader.
 // The drained SaveScope uses only these private pins and fresh native readbacks.
 class Pins final : public ref::BuildingReferences {
-    struct Pin { remove_diagnostics::LocalTarget target; native::BuildingState state; };
+    struct Pin { world_targets::LocalTarget target; native::BuildingState state; };
     uintptr_t image_ = 0;
     World world_;
     std::string snapshot_;
@@ -55,7 +55,7 @@ public:
         // A Building key requires an admitted shared snapshot and fails in identify.
         if(snapshot_.empty())return true;
         if(!current(e))return false;
-        nlohmann::json rows;if(!remove_diagnostics::bindings(rows,e))return false;
+        nlohmann::json rows;if(!world_targets::bindings(rows,e))return false;
         if(rows.at("world_epoch").get<uint64_t>()!=world.world_epoch||rows.at("world_generation").get<uint64_t>()!=world.generation)
             return fail(e,"Subscriber Building reference binding world differs");
         std::set<uintptr_t> objects;std::set<uint64_t> uids;
@@ -68,7 +68,7 @@ public:
             Pin pin;
             if(!ref::valid_building_key(key)||row.at("snapshot_id").get<std::string>()!=snapshot_)
                 return fail(e,"Subscriber Building reference shared identity invalid");
-            if(!remove_diagnostics::resolve_record_target(snapshot_,key,pin.target,e)||!native::read_building(uid,pin.state,e))return false;
+            if(!world_targets::resolve_record_target(snapshot_,key,pin.target,e)||!native::read_building(uid,pin.state,e))return false;
             if(pin.target.object!=object||pin.target.uid!=uid||pin.target.world_epoch!=world.world_epoch||
                 pin.target.world_generation!=world.generation||!objects.insert(object).second||!uids.insert(uid).second||pins_.contains(key))
                 return fail(e,"Subscriber Building reference binding is not unique/current");

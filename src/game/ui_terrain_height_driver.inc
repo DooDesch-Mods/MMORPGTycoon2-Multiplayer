@@ -2,7 +2,7 @@ namespace {
 uint32_t height_ui_sample(uintptr_t image,uintptr_t map,std::array<float,3>& point){
     __try{point[1]=reinterpret_cast<float(*)(void*,const void*)>(image+0x32ec10)(reinterpret_cast<void*>(map),point.data());return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
-uint32_t height_ui_input(uintptr_t image,unsigned step,const placement_ui_probe::Binding& b,const std::array<float,3>& point){
+uint32_t height_ui_input(uintptr_t image,unsigned step,const placement_tool::Binding& b,const std::array<float,3>& point){
     __try{
         if(step==0)reinterpret_cast<Unary>(image+0x587030)(reinterpret_cast<void*>(b.button));
         // Native Press resets the cell cache and tail-calls virtual Drag once.
@@ -42,10 +42,10 @@ bool native_height(const json& args,json& out,std::string& e){
     if(!native_error(height_ui_sample(r->image,map,point),"height UI Map.GetHeightAt",e))return false;
     int32_t actual_cell=-1;for(float value:point)if(!std::isfinite(value))return fail(e,"height native UI cell center not finite");
     if(point==std::array<float,3>{}||!terrain_height::index(grid,point,actual_cell,e)||actual_cell!=cell||!height_region_at(*r,point,before.region,receiver,e))return fail(e,e.empty()?"height native UI cell center/Region differs":e);
-    placement_ui_probe::Context context{r->image,uintptr_t(before.world.origin.state),before.world.origin.world_epoch,before.world.origin.generation,r->thread};
-    placement_ui_probe::Request request;request.token=token;request.family=placement_ui_probe::Family::TerrainHeight;request.terrain_style=up?1:0;
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding binding;uintptr_t cursor=0,model=0;
-    if(!placement_ui_probe::read_existing_tool(memory,context,request,binding,e)||!height_cursor(*r,binding.cursor,cursor,model,e))return false;
+    placement_tool::Context context{r->image,uintptr_t(before.world.origin.state),before.world.origin.world_epoch,before.world.origin.generation,r->thread};
+    placement_tool::Request request;request.token=token;request.family=placement_tool::Family::TerrainHeight;request.terrain_style=up?1:0;
+    native_memory::ProcessMemory memory;placement_tool::Binding binding;uintptr_t cursor=0,model=0;
+    if(!placement_tool::read_existing_tool(memory,context,request,binding,e)||!height_cursor(*r,binding.cursor,cursor,model,e))return false;
     auto& job=terrain.ui_jobs[token];job={{"token",token},{"id",id},{"cell",cell},{"up",up},{"radius",float(radius)},{"picked",point},{"before_sha256",digest},{"before_bits",std::bit_cast<uint32_t>(grid.values[size_t(cell)])},{"attempted",0},{"returned",0},{"captured",false},{"submitted",false},{"action_uuid",""},{"cause",""},{"input_restored",false}};
     terrain.ui_token=token;struct Reset{~Reset(){terrain.ui_token.clear();}} reset;const auto captured=terrain.captured;
     auto call=[&](unsigned step){job["attempted"]=job.at("attempted").get<unsigned>()+1;const auto seh=height_ui_input(r->image,step,binding,point);if(seh){e="height original UI callback SEH="+std::to_string(seh)+" step="+std::to_string(step);return false;}job["returned"]=job.at("returned").get<unsigned>()+1;return true;};

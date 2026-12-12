@@ -46,12 +46,12 @@ bool retire_scenery(const Sample& before,const dungeon_scene_identity_runtime::C
     std::set<uint64_t> live;for(const auto& pool:after.pools)for(const auto& member:pool.scenery.members){
         const auto found=before.scenery.find(member.uid);
         if(found==before.scenery.end()||found->second.second.object!=member.object||!live.insert(member.uid).second)return fail(error,"Dungeon cell Scenery cascade introduced/replaced a native member");}
-    std::vector<remove_diagnostics::scene_buildings::Row> retired;
+    std::vector<world_targets::scene_buildings::Row> retired;
     for(const auto& pool:before.scenes.pools)for(const auto& member:pool.scenery.members)if(!live.contains(member.uid)){
         const auto found=before.scenery.find(member.uid);if(found==before.scenery.end())return fail(error,"Dungeon cell Scenery cascade before proof is incomplete");
         retired.push_back({found->second.first,pool.scene.owner.key,member.object,pool.scene.owner.shard,pool.scene.owner.region,pool.managers[0],member.uid,true});}
-    remove_diagnostics::scene_buildings::Preview preview;
-    return remove_diagnostics::scene_buildings::preview(before.scenes.world,{},retired,{},preview,error)&&remove_diagnostics::scene_buildings::publish(preview,error);
+    world_targets::scene_buildings::Preview preview;
+    return world_targets::scene_buildings::preview(before.scenes.world,{},retired,{},preview,error)&&world_targets::scene_buildings::publish(preview,error);
 }
 bool add_owner(std::map<uintptr_t,std::string>& owners,uintptr_t pointer,const std::string& key,std::string& error){
     if(!pointer||key.empty())return fail(error,"Dungeon cell complete external owner is empty");
@@ -69,7 +69,7 @@ bool external_owners(Memory& memory,const a::Binding& binding,const std::string&
            !region_saved_identity::resolve(state.image,map,world.root,id,region,selected,at,error)||!add_owner(out,region,"region:"+std::to_string(id),error))return false;
     }
     host::LookupApi api;if(!host::resolve_lookup(memory.process,state.image,exe_sha,api,error))return false;
-    json bindings;if(!remove_diagnostics::bindings(bindings,error))return false;
+    json bindings;if(!world_targets::bindings(bindings,error))return false;
     for(const auto& row:bindings.at("bindings")){
         if(row.at("revoked").get<bool>())continue;
         if(row.at("unknown").get<bool>()||row.at("snapshot_id")!=snapshot)return fail(error,"Dungeon cell shared prop registry is unknown or belongs to another snapshot");
@@ -100,7 +100,7 @@ bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot
     MonsterMemory scenery_memory{memory};const auto scenery_find=[&](uint64_t uid,uintptr_t& object,std::string& cause){const auto seh=lookup(scenery_lookup.find,uid,object);
         return !seh||fail(cause,"Dungeon Scenery complete sample FindUID failed SEH="+std::to_string(seh));};
     for(const auto& pool:out.scenes.pools)for(const auto& member:pool.scenery.members){scenery_make_history::Saved saved;std::string key;
-        if(!remove_diagnostics::scene_scenery::resolve(out.scenes.world,member.object,member.uid,key,error)||
+        if(!world_targets::scene_scenery::resolve(out.scenes.world,member.object,member.uid,key,error)||
            !scenery_make_history::live(scenery_memory,state.image,member.object,member.uid,pool.scene.owner.shard,pool.scene.owner.region,scenery_find,saved,error)||
            !out.scenery.emplace(member.uid,std::pair{key,saved}).second)return fail(error,error.empty()?"Dungeon complete Scenery saved-input census repeats":error);}
     out.value=out.palette.value;out.value.cells.clear();

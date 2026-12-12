@@ -1,7 +1,7 @@
-#include "ui_remove/diagnostic/ui_diagnostic.h"
+#include "ui_remove/native_call/ui_native_call.h"
 namespace mt2mp::game::network_remove_runtime {
 namespace {
-namespace diagnostic=a::ui_diagnostic;
+namespace diagnostic=a::ui_native_call;
 struct ProbeTarget {a::Binding binding;a::Context context;network_identity::ObjectEntry target;};
 std::map<std::string,ProbeTarget> probe_targets;
 struct ProbeMemory final:ui::Memory {
@@ -34,7 +34,7 @@ public:
     }
     bool preflight(const diagnostic::Request& value,diagnostic::Context& out,std::string& e)override{
         request=value;
-        if(!Config::instance().local_test||!ui_remove_runtime::enabled()||!nr::input_admission(e)||!probe_current(owner,request,e))return fail(e,e.empty()?"Network Remove requires owned actual OriginalGo capture":e);
+        if(!mt2mp::lab::unlocked()||!ui_remove_runtime::enabled()||!nr::input_admission(e)||!probe_current(owner,request,e))return fail(e,e.empty()?"Network Remove requires owned actual OriginalGo capture":e);
         const auto shared=ui_remove_runtime::status();const auto controller=typed_action_runtime::status();
         if(shared.value("unknown",true)||shared.value("replay_active",true)||pending||capture_fault)return fail(e,"Network Remove UI capture is unresolved or Unknown");
         region::LocalView view;

@@ -44,7 +44,7 @@ bool world_path_ui_code(region::Runtime& r,std::string& error){
     }
     return code(r,true,error);
 }
-uint32_t world_path_ui_call(uintptr_t image,bool wall,unsigned step,const placement_ui_probe::Binding& b,const action::PathPoint& point,uintptr_t list=0){
+uint32_t world_path_ui_call(uintptr_t image,bool wall,unsigned step,const placement_tool::Binding& b,const action::PathPoint& point,uintptr_t list=0){
     __try{
         if(step==0)reinterpret_cast<void(*)(void*)>(image+0x587030)(reinterpret_cast<void*>(b.button));
         else if(step==1)reinterpret_cast<Press>(image+(wall?0x5f2010:0x5cf410))(reinterpret_cast<void*>(b.behaviour),reinterpret_cast<void*>(b.cursor),point.data());
@@ -110,11 +110,11 @@ bool native_world_path(const json& args,json& out,std::string& error){
     region::LocalView view;if(!region::identity(*r,int32_t(id),0,view,error)||!world_path_ui_code(*r,error))return false;
     if(wall)for(const auto& point:{start,end}){uintptr_t actual=0;const auto seh=terrain::point_region(r->image,view.world.root,point,actual);
         if(seh||actual!=view.region)return fail(error,"Wall endpoint original Region lookup differs SEH="+std::to_string(seh));}
-    placement_ui_probe::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
-    placement_ui_probe::Request request;request.token=token;request.family=wall?placement_ui_probe::Family::Wall:placement_ui_probe::Family::Pass;request.type=wall?"Wall":"Pass";request.variant.clear();
+    placement_tool::Context context{r->image,uintptr_t(view.world.origin.state),view.world.origin.world_epoch,view.world.origin.generation,r->thread};
+    placement_tool::Request request;request.token=token;request.family=wall?placement_tool::Family::Wall:placement_tool::Family::Pass;request.type=wall?"Wall":"Pass";request.variant.clear();
     if(wall){const auto seh=world_path_wall_type(r->image,request.category);if(seh||request.category<0||request.category>=11)return fail(error,"Wall original type lookup failed SEH="+std::to_string(seh));}
-    placement_ui_probe::ProcessMemory memory;placement_ui_probe::Binding binding;
-    if(!placement_ui_probe::read_existing_tool(memory,context,request,binding,error))return false;
+    native_memory::ProcessMemory memory;placement_tool::Binding binding;
+    if(!placement_tool::read_existing_tool(memory,context,request,binding,error))return false;
     const auto action_uuid=region::uuid(error);if(action_uuid.empty())return false;
     auto& job=path.jobs[token];job={{"token",token},{"kind",kind},{"action_uuid",action_uuid},{"attempted",0},{"returned",0},{"captured",false},{"submitted",false},{"confirmed",false},{"cause",""}};
     const auto accepted=world_path_runtime::capture.accepted,rejected=world_path_runtime::capture.rejected_count;

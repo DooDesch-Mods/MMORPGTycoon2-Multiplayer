@@ -60,7 +60,7 @@ void network_fault(NetworkJob& j,const std::string& cause){
 bool prepare_network_tab(const json& args,json& out,std::string& e)try {
     active_network_job=nullptr;out=json::object();Context q;
     if(!parse(args,q,e))return false;
-    if(!Config::instance().local_test)return fail(e,"Network tab requires owned local test runtime");
+    if(!mt2mp::lab::unlocked())return fail(e,"Network tab requires owned local test runtime");
     if(unresolved()||jobs.contains(q.token)||buildings_jobs.contains(q.token)||network_jobs.contains(q.token))return fail(e,"Network tab token used or previous native effect unresolved; no replay");
     if(network_jobs.size()>=32)return fail(e,"Network tab retained receipt capacity reached");
     NetworkJob initial;initial.base.context=q;

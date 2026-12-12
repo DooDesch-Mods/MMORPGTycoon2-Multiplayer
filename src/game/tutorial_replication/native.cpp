@@ -39,7 +39,7 @@
 #include "tutorial_observer.h"
 #include "native_open_runtime.h"
 #include "session_provider.h"
-#include "placement_ui_probe/ui_probe.h"
+#include "placement_tool/tool_reader.h"
 #include "mt2mp/hooks/hook_engine.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/game/native_engine.h"
@@ -62,7 +62,7 @@ Call original_commit=nullptr,original_advance=nullptr;
 void(*original_scenario_start)(void*,void*,void*)=nullptr;
 bool(*original_pay)(void*)=nullptr;
 void(*original_allocate)(void*,int32_t)=nullptr;
-placement_ui_probe::ProcessMemory memory;
+native_memory::ProcessMemory memory;
 uintptr_t image=0;uint32_t mainthread=0;
 tutorial_sync::OwnedSequenceEntry owned,owned_commit,owned_pay,owned_staff,owned_display,owned_scenario_start,owned_advance;
 void allocate_current(void*,int32_t);

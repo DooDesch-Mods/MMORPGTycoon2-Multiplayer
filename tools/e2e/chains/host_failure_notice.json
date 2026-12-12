@@ -2,6 +2,7 @@
   "name": "host-failure-notice",
   "description": "Needs a lab plugin build and MCP bridge with the native_pointer action lab_fail, which forces an ordered failure on the host; main and release builds refuse it. The client must receive the host failure notice, fail with the host cause and leave through Leave game; the host leaves too.",
   "steps": [
+    {"block": "digest_equal"},
     {"block": "mcp", "peer": "host", "tool": "game_native_pointer", "args": {"token": "0f6c1d52-7a3e-4b8d-9c21-5e4f3a2b1c0d", "action": "lab_fail"}},
     {"block": "expect_log", "peer": "host", "pattern": "\\[OrderedStartup\\] phase=failed", "timeout": 10, "since": "chain"},
     {"block": "expect_log", "peer": "host", "pattern": "Host failure notice sent to all Clients", "timeout": 10, "since": "chain"},
