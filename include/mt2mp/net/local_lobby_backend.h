@@ -4,17 +4,18 @@
 
 namespace mt2mp::net {
 
-// The relay has one lobby, so a join names this id and the backend ignores it.
+// The relay has one lobby, so a join names this id, the backend ignores it and every admission reports it.
 inline constexpr uint64_t relay_lobby_id = 1;
 
-// What the local relay lobby needs from the launcher-owned peer connection.
+// What the local relay lobby needs from the launcher-owned peer connection. It offers no session or
+// membership generation on purpose: that number starts at 0 and changes with membership, so it cannot
+// name the lobby.
 class LocalRelay {
 public:
     virtual ~LocalRelay() = default;
     virtual bool connected() const = 0;
     // 1 is the Host, 2 through 4 are Clients; 0 while the launcher has not assigned a peer.
     virtual uint64_t peer() const = 0;
-    virtual uint64_t session() const = 0;
     virtual uint8_t peer_mask() const = 0;
     // Joins the local lobby on the relay.
     virtual bool join(std::string& error) = 0;
@@ -32,7 +33,7 @@ public:
     void join(uint64_t, Done done) override { admit(false, std::move(done)); }
     void leave() override { joined_ = false; }
     bool in_lobby() const override { return joined_ && relay_.connected(); }
-    uint64_t lobby_id() const override { return joined_ ? relay_.session() : 0; }
+    uint64_t lobby_id() const override { return joined_ ? relay_lobby_id : 0; }
     uint64_t owner() const override { return joined_ ? 1 : 0; }
     std::vector<uint64_t> members() const override {
         std::vector<uint64_t> out;
@@ -55,7 +56,7 @@ public:
         return true;
     }
     // The relay's own cause for the last refused admission.
-    const std::string& last_error() const { return last_error_; }
+    std::string admission_error() const override { return last_error_; }
 
 private:
     void admit(bool as_host, Done done) {
@@ -70,7 +71,7 @@ private:
             if (last_error_.empty()) last_error_ = "local relay refused the lobby";
         } else {
             joined_ = true;
-            done(true, relay_.session());
+            done(true, relay_lobby_id);
             return;
         }
         joined_ = false;

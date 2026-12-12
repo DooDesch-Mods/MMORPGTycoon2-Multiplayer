@@ -20,6 +20,7 @@ public:
         return SteamMatchmaking::instance().publish_lobby_data(key, value, error);
     }
     bool set_joinable(bool value, std::string& error) override { return SteamMatchmaking::instance().set_lobby_joinable(value, error); }
+    std::string admission_error() const override { return SteamMatchmaking::instance().admission_error(); }
 };
 
 }  // namespace mt2mp::net

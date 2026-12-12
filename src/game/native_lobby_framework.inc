@@ -36,7 +36,6 @@ net::SteamLobbyBackend steam_backend;
 struct GameRelay final : net::LocalRelay {
     bool connected() const override {return net::session_wire::connected();}
     uint64_t peer() const override {return net::session_wire::local_peer();}
-    uint64_t session() const override {return net::session_wire::session_id();}
     uint8_t peer_mask() const override {return net::session_wire::peer_mask();}
     bool join(std::string& error) override {return net::join_local_lobby(error);}
 };

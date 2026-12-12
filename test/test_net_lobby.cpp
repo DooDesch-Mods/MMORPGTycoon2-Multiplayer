@@ -80,6 +80,8 @@ void host_failures() {
         host.host();
         require(host.lobby.state() == State::Failed && host.lobby.cause() == Cause::AdmissionFailed, "failed create ends in Failed");
         require(host.logged("admission_failed") && host.lobby.can(Action::Leave) && !host.lobby.can(Action::Host), "failure is logged, Leave works");
+        require(host.lobby.detail() == "lobby admission rejected: the lobby could not be created" &&
+                host.logged("[Lobby] admission_failed: lobby admission rejected: the lobby could not be created"), "a refusal names the backend's reason");
         host.lobby.leave(host.now);
         require(host.lobby.state() == State::Leaving, "Leave from Failed goes through Leaving");
         host.tick();
@@ -346,14 +348,15 @@ void search_rows() {
 }
 
 // The local relay lobby: admission completes at once, the launcher decides the role and no metadata crosses processes.
+// LocalRelay offers no session or membership generation, so the backend cannot report one as the lobby ID; the
+// game's relay had generation 0 at admission, which the lobby model refused as a missing ID.
 struct FakeRelay final : mt2mp::net::LocalRelay {
     bool up = true, refuse = false;
-    uint64_t peer_id = 1, session_id = 77;
+    uint64_t peer_id = 1;
     uint8_t mask = 0b0011;
     unsigned joins = 0;
     bool connected() const override { return up; }
     uint64_t peer() const override { return peer_id; }
-    uint64_t session() const override { return session_id; }
     uint8_t peer_mask() const override { return mask; }
     bool join(std::string& error) override {
         ++joins;
@@ -379,7 +382,7 @@ void local_relay_lobby() {
     std::string error;
     LocalPlayer host;
     require(host.lobby.host(false, "Local", host.now, error), "local Host accepted");
-    require(host.lobby.state() == State::Open && host.lobby.role() == Role::Host && host.lobby.lobby_id() == 77, "local Host admission completes at once");
+    require(host.lobby.state() == State::Open && host.lobby.role() == Role::Host && host.lobby.lobby_id() == mt2mp::net::relay_lobby_id, "local Host admission completes at once");
     require(host.backend.data("lobby_state") == "open" && host.backend.data("mt2mp_build") != "", "the Host keeps its published identity in memory");
     host.progress.preparing = true;
     host.lobby.update(host.progress, host.now);
@@ -411,28 +414,75 @@ void local_relay_lobby() {
     wrong_role.relay.peer_id = 2;
     require(wrong_role.lobby.host(false, "Local", wrong_role.now, error), "a Host request is started for a Client peer");
     require(wrong_role.lobby.state() == State::Failed && wrong_role.lobby.cause() == Cause::AdmissionFailed, "the launcher role wins over the request");
-    require(wrong_role.backend.last_error() == "local lobby action differs from launcher-owned Host/Client role", "the relay cause is kept");
+    require(wrong_role.backend.admission_error() == "local lobby action differs from launcher-owned Host/Client role", "the relay cause is kept");
     LocalPlayer client_as_host_peer;
     require(client_as_host_peer.lobby.join(1, client_as_host_peer.now, error) && client_as_host_peer.lobby.state() == State::Failed &&
-            client_as_host_peer.backend.last_error() == "local lobby action differs from launcher-owned Host/Client role", "a Join request is refused for the Host peer");
+            client_as_host_peer.backend.admission_error() == "local lobby action differs from launcher-owned Host/Client role", "a Join request is refused for the Host peer");
 
     LocalPlayer offline;
     offline.relay.up = false;
     require(offline.lobby.host(false, "Local", offline.now, error) && offline.lobby.state() == State::Failed &&
-            offline.backend.last_error() == "local lobby admission awaits confirmed launcher peer membership", "no admission without a connected relay");
+            offline.backend.admission_error() == "local lobby admission awaits confirmed launcher peer membership", "no admission without a connected relay");
     LocalPlayer refused;
     refused.relay.refuse = true;
-    require(refused.lobby.host(false, "Local", refused.now, error) && refused.lobby.state() == State::Failed && refused.backend.last_error() == "relay says no",
+    require(refused.lobby.host(false, "Local", refused.now, error) && refused.lobby.state() == State::Failed && refused.backend.admission_error() == "relay says no",
             "a relay refusal keeps its cause");
+    require(refused.lobby.detail() == "lobby admission rejected: relay says no" && refused.logged("[Lobby] admission_failed: lobby admission rejected: relay says no"),
+            "the model text carries the relay cause, not a transport name");
     refused.lobby.left();
     refused.relay.refuse = false;
     require(refused.lobby.host(false, "Local", refused.now, error) && refused.lobby.state() == State::Open, "admission works again after a refusal");
     require(!offline.backend.publish("x", "y", error) && !offline.backend.set_joinable(true, error), "a lobby that was never joined takes no metadata");
 }
 
+// A backend that reports success without a lobby ID, the shape of the relay bug.
+struct NoIdBackend final : Backend {
+    unsigned leaves = 0;
+    void create(int, bool, Done done) override { done(true, 0); }
+    void join(uint64_t, Done done) override { done(true, 0); }
+    void leave() override { ++leaves; }
+    bool in_lobby() const override { return false; }
+    uint64_t lobby_id() const override { return 0; }
+    uint64_t owner() const override { return 0; }
+    std::vector<uint64_t> members() const override { return {}; }
+    std::string data(const char*) const override { return {}; }
+    bool publish(const char*, const std::string&, std::string& error) override { error = "no lobby"; return false; }
+    bool set_joinable(bool, std::string& error) override { error = "no lobby"; return false; }
+    std::string admission_error() const override { return {}; }
+};
+
+void admission_ids() {
+    // The relay backend reports its lobby ID on every admission, for the Host and for a Client.
+    FakeRelay host_relay;
+    mt2mp::net::LocalLobbyBackend host_backend{host_relay};
+    bool ok = false;
+    uint64_t id = 0;
+    host_backend.create(4, false, [&](bool done_ok, uint64_t done_id) { ok = done_ok; id = done_id; });
+    require(ok && id == mt2mp::net::relay_lobby_id && host_backend.lobby_id() == id, "Host admission reports the relay lobby ID");
+    FakeRelay client_relay;
+    client_relay.peer_id = 3;
+    mt2mp::net::LocalLobbyBackend client_backend{client_relay};
+    ok = false;
+    id = 0;
+    client_backend.join(mt2mp::net::relay_lobby_id, [&](bool done_ok, uint64_t done_id) { ok = done_ok; id = done_id; });
+    require(ok && id == mt2mp::net::relay_lobby_id && client_backend.lobby_id() == id, "Client admission reports the relay lobby ID");
+
+    // Success without an ID is its own failure, logged with its own text, and the backend is left.
+    NoIdBackend backend;
+    std::vector<std::string> log;
+    Lobby lobby(backend, build(), [&](LogLevel, const std::string& text) { log.push_back(text); });
+    std::string error;
+    require(lobby.host(false, "Hosty", Clock::time_point{std::chrono::seconds(1000)}, error), "admission with no ID is started");
+    require(lobby.state() == State::Failed && lobby.cause() == Cause::AdmissionFailed && lobby.detail() == "lobby admission returned no lobby ID",
+            "success without an ID fails with its own text");
+    require(std::find(log.begin(), log.end(), "[Lobby] admission_failed: lobby admission returned no lobby ID") != log.end(), "the missing ID is logged");
+    require(backend.leaves == 1, "the backend is left after a success without an ID");
+}
+
 int main() {
     try {
         local_relay_lobby();
+        admission_ids();
         idle_policy();
         host_admission();
         host_failures();
