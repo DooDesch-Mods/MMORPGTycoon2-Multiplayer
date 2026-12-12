@@ -18,27 +18,36 @@ namespace a = action_session;
 class World {
 public:
     virtual ~World() = default;
+    // The binding still names the loaded world and snapshot.
     virtual bool current(const a::Binding&, const std::string& snapshot_uuid, std::string& error) = 0;
-    // Retires the shared world rows the pending Controller request produced, before the family retires its receipt.
+    // The request targets the scene that is loaded (world or one Dungeon).
+    virtual bool scope(const a::Request&, std::string& error) = 0;
+    // Host revision of the Controller request that is executing now.
+    virtual uint64_t revision() = 0;
+    // Retires the shared world rows an action produced; keys are rows the action removed or replaced.
+    virtual bool retire_effects(uint64_t revision, const a::Request&, const std::vector<std::string>& keys, std::string& error) = 0;
+    // Re-binds the Building rows an Undo brought back and publishes them as restored.
+    virtual bool restore_buildings(uint64_t revision, const a::Request&, const std::vector<std::string>& keys, std::string& error) = 0;
+    // retire_effects for the pending Controller request; fails when the Controller holds another request.
     virtual bool retire_rows(const a::Request&, const std::vector<std::string>& keys, std::string& error) = 0;
 };
 
 struct Native {
     const Family* family = nullptr;
-    // Key of the family status in typed_action_runtime::status().
+    // Key of the family status in typed_action_runtime::status(); empty when another surface reports it.
     std::string_view status_key;
     live_host_state::apply_timing::Part timing{};
+    // Hook installation of the action session; nullptr when the capture preparation installs the family.
     bool (*enable)(std::string&) = nullptr;
     // Capture pumps of the ordered session, in order.
     std::span<void (*const)()> pumps{};
     // Per-frame tick of the live state-copy session.
     void (*tick)() = nullptr;
-    a::Outcome (*perform)(const a::Binding&, const a::Request&, const a::Evidence*, std::string&) = nullptr;
-    bool (*observe)(const a::Binding&, const a::Request&, a::Evidence&, std::string&) = nullptr;
-    bool (*retire)(const a::Binding&, const a::Request&, std::string&) = nullptr;
-    // True when retirement first retires the shared world rows of the action.
-    bool world_rows = false;
+    a::Outcome (*perform)(World&, const a::Binding&, const a::Request&, const a::Evidence*, std::string&) = nullptr;
+    bool (*observe)(World&, const a::Binding&, const a::Request&, a::Evidence&, std::string&) = nullptr;
+    bool (*retire)(World&, const a::Binding&, const a::Request&, std::string&) = nullptr;
     nlohmann::json (*status)() = nullptr;
+    // True while a captured edit waits in the family; Leave waits for it.
     bool (*pending_ui)() = nullptr;
     bool (*retire_lobby)(std::string&) = nullptr;
 };
@@ -53,8 +62,8 @@ void tick();
 void status(nlohmann::json& out);
 bool pending_ui();
 bool retire_lobby(std::string& error);
-a::Outcome perform(const Native&, const a::Binding&, const a::Request&, const a::Evidence* host, std::string& error);
-bool observe(const Native&, const a::Binding&, const a::Request&, a::Evidence& out, std::string& error);
+a::Outcome perform(World&, const Native&, const a::Binding&, const a::Request&, const a::Evidence* host, std::string& error);
+bool observe(World&, const Native&, const a::Binding&, const a::Request&, a::Evidence& out, std::string& error);
 bool retire(World&, const Native&, const a::Binding&, const a::Request&, std::string& error);
 
 // Hook installation shared by every family.
@@ -71,7 +80,10 @@ struct Hook {
     void* detour = nullptr;
     void** original = nullptr;
 };
-// Checks the game executable and Mainthread, every code proof and hook body, then creates and enables the hooks.
-// image receives the game module base.
+// Checks the game executable and Mainthread, every code proof and every hook body; image receives the game module base.
+bool prove(const Family&, uint32_t thread, uintptr_t& image, std::span<const CodeProof> proofs, std::span<const Hook> hooks, std::string& error);
+// Creates and enables proven hooks.
+bool attach(const Family&, uintptr_t image, std::span<const Hook> hooks, std::string& error);
+// prove, then attach.
 bool install(const Family&, uint32_t thread, uintptr_t& image, std::span<const CodeProof> proofs, std::span<const Hook> hooks, std::string& error);
 }

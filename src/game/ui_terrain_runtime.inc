@@ -315,16 +315,16 @@ bool enable(std::string& e) {
     auto* r=runtime(e);if(!r)return false;
     if(terrain.attempted)return fail(e,"terrain hook installation already attempted");terrain.attempted=true;
     if(!terrain_settlement::enable(*r,e)||!native_code(*r,false,e))return false;
-    struct Hook{uintptr_t rva;void* replacement;void** original;};
-    const Hook hooks[]{
-        {0x5e6e50,reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&terrain.press)},
-        {0x5e6b00,reinterpret_cast<void*>(&start_entry),reinterpret_cast<void**>(&terrain.start)},
-        {0x5e65c0,reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&terrain.paint)},
-        {0x5e6c00,reinterpret_cast<void*>(&end_entry),reinterpret_cast<void**>(&terrain.end)},
-        {0x5e7370,reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&terrain.finished)},
-        {0x5e6df0,reinterpret_cast<void*>(&cancel_entry),reinterpret_cast<void**>(&terrain.cancel)}};
-    for(const auto& h:hooks){const auto status=MH_CreateHook(reinterpret_cast<void*>(r->image+h.rva),h.replacement,h.original);if(status!=MH_OK||!*h.original)return fail(e,"terrain MH_CreateHook RVA="+std::to_string(h.rva)+" status="+std::to_string(status));}
-    if(!mt2mp::hooks::enable_prepared_routes(r->image,hooks,"terrain hook",e))return false;
+    namespace fam=families;
+    constexpr std::string_view paint="Terrain paint";
+    const fam::Hook routes[]{
+        {paint,{0x5e6e50,16,"3f93d8928215cdf2c963c7e83e5626090436a103345702eab9a2e2df8a21dc99"},reinterpret_cast<void*>(&press_entry),reinterpret_cast<void**>(&terrain.press)},
+        {paint,{0x5e6b00,16,"57440887f29b963c893716c799b9494d3e94cb2a69d8e76e66d91eea8b330120"},reinterpret_cast<void*>(&start_entry),reinterpret_cast<void**>(&terrain.start)},
+        {paint,{0x5e65c0,16,"b6ed601670f9cb773d1a75ed62d116d2ff978b58daa30a4b75c14cedca08e1a4"},reinterpret_cast<void*>(&paint_entry),reinterpret_cast<void**>(&terrain.paint)},
+        {paint,{0x5e6c00,16,"a3c527c83dce2c23119ac451e2fb4cec7077333a9bfa0ab29e725796d47f13a7"},reinterpret_cast<void*>(&end_entry),reinterpret_cast<void**>(&terrain.end)},
+        {paint,{0x5e7370,16,"4742273e7d287e5bc35c50722c6ea545f194778f2e98c4d6ae9f0c8781efc286"},reinterpret_cast<void*>(&finished_entry),reinterpret_cast<void**>(&terrain.finished)},
+        {paint,{0x5e6df0,16,"ab8f8b1b1450738194e26402c91f844f28c2d1ebd0b93d245e0b72b3eaf4d98f"},reinterpret_cast<void*>(&cancel_entry),reinterpret_cast<void**>(&terrain.cancel)}};
+    if(!fam::install(fam::terrain::family,r->thread,r->image,{},routes,e))return false;
     if(!native_code(*r,true,e)||!height_enable(*r,e))return false;terrain.ready=true;return true;
 }
 void tick() {
