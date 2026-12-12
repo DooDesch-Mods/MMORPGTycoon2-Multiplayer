@@ -687,16 +687,18 @@ def digest_equal(ctx, name, advance, timeout):
     digest_mismatches(name, 'read_ordered_world', live)
     ticks = {peer: value.get('tick') for peer, value in live.items()}
     components = {peer: value.get('components') or {} for peer, value in live.items()}
+    # Components the plugin names as report-only warn without ending the session; they are reported and do
+    # not fail the block.
+    report_only = {key for value in live.values() for key in value.get('report_only') or ()}
     if len(set(ticks.values())) == 1:
         # Peers that report the same tick must hold the same hash for every component both could read.
         host = components['host']
         differing = sorted({key for peer, values in components.items() for key, value in values.items()
-                            if value is not None and host.get(key) is not None and value != host[key]})
+                            if key not in report_only and value is not None and host.get(key) is not None
+                            and value != host[key]})
         if differing:
             fail(name, 'postcondition', f'state digest differs at tick {ticks["host"]}: components {", ".join(differing)}; {components}')
     unread = {peer: sorted(key for key, value in values.items() if value is None) for peer, values in components.items()}
-    # A difference that only warns (object_ids while the preview ID redirect is not installed) is reported here
-    # and does not fail the block.
     reported = {peer: value['report'] for peer, value in live.items() if value.get('report')}
     return {'agreed_tick': [start, live['host'].get('agreed_tick')], 'ticks': ticks,
             'unread': {peer: keys for peer, keys in unread.items() if keys}, 'reported': reported}
