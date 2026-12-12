@@ -145,14 +145,14 @@ void tick(){if(!captured)return;auto value=std::move(*captured);captured.reset()
     if(!typed_action_runtime::network_binding(value.snapshot,binding,e)||binding!=value.binding){reject(e.empty()?"Boss phase captured world changed":e);return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_boss_phase(id,value.intent,e)){reject(e);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||!installed||GetCurrentThreadId()!=r->thread||request.action!=action::Action::ReorderBossPhase||!action::valid_boss_phase(request.boss_phase)){
         e="Boss phase runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Boss phase action already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){e="Boss phase exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
+       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){e="Boss phase exact pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!sample(*r,binding,request.snapshot_uuid,before,e))return action::Outcome::RejectedNoEffect;
     const auto& intent=request.boss_phase;
     if(size_t(intent.character_id)>=before.local.size()||before.value.bosses[size_t(intent.character_id)].deleted||
@@ -160,8 +160,6 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        (intent.kind==action::BossPhaseKind::Reorder&&(size_t(intent.boundary)>before.local[size_t(intent.character_id)].phases.size()||intent.boundary==intent.phase||intent.boundary==intent.phase+1))||
        (intent.kind!=action::BossPhaseKind::Reorder&&intent.kind!=action::BossPhaseKind::Create&&property_same(before.value.bosses[size_t(intent.character_id)].phases[size_t(intent.phase)],intent))){e="Boss phase current type/phase/boundary is absent or unchanged";return action::Outcome::RejectedNoEffect;}
     if(!property_membership_valid(before.value.bosses[size_t(intent.character_id)],intent)){e="Boss phase current ability membership/name/index differs";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_boss_phase_effect(request,*authority)||authority->boss_phase_before!=before.value||authority->before!=before.money)){
-        e="Boss phase Client complete current types/phases/abilities/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.before=std::move(before);
     op.evidence.before=op.before.money;op.evidence.boss_phase_before=op.before.value;
     const auto unknown=[&](const std::string& why){e=op.cause=why;return action::Outcome::Unknown;};
@@ -171,8 +169,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(list){const auto presentation=refresh(*r,window,list);if(presentation)return unknown("Boss phase original list refresh failed SEH="+std::to_string(presentation));}
     if(!sample(*r,binding,request.snapshot_uuid,op.after,e))return unknown(e);
     op.evidence.after=op.after.money;op.evidence.boss_phase_after=op.after.value;
-    if(!same_local(op.before,op.after,&intent)||!action::valid_boss_phase_effect(request,op.evidence)||
-       (authority&&(authority->boss_phase_after!=op.after.value||authority->after!=op.after.money)))return unknown("Boss phase original pointer/UID/order/ability/event result, Undo/RNG/Ledger differs");
+    if(!same_local(op.before,op.after,&intent)||!action::valid_boss_phase_effect(request,op.evidence))return unknown("Boss phase original pointer/UID/order/ability/event result, Undo/RNG/Ledger differs");
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){

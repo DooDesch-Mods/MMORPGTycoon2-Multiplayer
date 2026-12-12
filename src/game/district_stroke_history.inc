@@ -22,10 +22,10 @@ bool restored_keys(const Operation& source,const inverse::Graph& graph,
     }return true;
 }
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.snapshot_uuid!=net::current_snapshot_id()||
-       bool(authority)==Config::instance().is_host||!history_source(binding,request,original,error)||!code(*runtime,error)||
+       !Config::instance().is_host||!history_source(binding,request,original,error)||!code(*runtime,error)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="District history current request/role/Controller unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){error="District history already attempted; no replay";return action::Outcome::Unknown;}
@@ -36,8 +36,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     before.regions.emplace(region_pointer,original->region);
     const auto retained=original->inverses.find(pointer);
     if(retained==original->inverses.end()||retained->second!=graph){error="District history original graph differs from retained inverse";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_district_stroke_effect(request,*authority)||authority->district_stroke->before!=before.wire||authority->before!=before.money)){
-        error="District history Client complete current values/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::district_stroke_wire_fits(request,before.money,before.wire,error))return action::Outcome::RejectedNoEffect;
     std::map<int32_t,std::map<uint64_t,std::string>> restored;
     if(!restored_keys(*original,graph,restored,error))return action::Outcome::RejectedNoEffect;
@@ -51,7 +49,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     value.returned=true;uintptr_t opposite_graph=0;
     const auto direction=request.action==action::Action::UndoBuilding?action::Action::RedoBuilding:action::Action::UndoBuilding;
     if(!building_history_slice::graph_for(direction,request.target_action_uuid,opposite_graph,error)||
-       !after_original(*runtime,value,authority,opposite_graph,restored,error,&graph))return failed();
+       !after_original(*runtime,value,opposite_graph,restored,error,&graph))return failed();
     original->inverses[value.graph.pointer]=value.graph;
     if(!merge_keys(value.keys,original->keys,error)){value.confirmed=false;return failed();}
     return action::Outcome::Confirmed;

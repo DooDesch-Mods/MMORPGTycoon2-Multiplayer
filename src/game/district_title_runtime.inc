@@ -87,20 +87,18 @@ void tick(){
     if(!restore_source(*r,value,e)){live_host_state::economic_fence().journal_failed(e);reject(e);return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_district_title(id,value.key,value.intent,e)){reject(e);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||!installed||r->thread!=GetCurrentThreadId()||request.action!=action::Action::MoveDistrictTitle||!action::valid_district_title(request.district_title)){
         e="District title runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="District title already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host||request.snapshot_uuid!=net::current_snapshot_id()){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host||request.snapshot_uuid!=net::current_snapshot_id()){
         e="District title exact pending Controller/role/snapshot differs";return action::Outcome::RejectedNoEffect;}
     district_saved_identity::Current target;action::DistrictState before;action::Ledger money;witness::UndoWitness undo;
     if(!district_saved_identity_runtime::resolve(request.canonical_record_key,target,e)||
        !district_text::sample(*r,binding,target,before,money,undo,e)||!inside(*r,target.row.pointer,request.district_title,e))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!action::valid_district_title_effect(request,*authority)||authority->district_before!=before||authority->before!=money)){
-        e="District title Client complete before state/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::district_title_wire_fits(request,before,money,e))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request,target}).first->second;
     op.evidence.before=money;op.evidence.district_before=before;op.undo=undo;
@@ -111,7 +109,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!district_text::sample(*r,binding,target,after,after_money,after_undo,e))return unknown(e);
     if(undo!=after_undo)return unknown("District title original changed native Undo");
     op.evidence.after=after_money;op.evidence.district_after=after;
-    if(!action::valid_district_title_effect(request,op.evidence)||(authority&&(authority->district_after!=after||authority->after!=after_money)))
+    if(!action::valid_district_title_effect(request,op.evidence))
         return unknown("District title original complete after state differs from requested/Host result");
     op.confirmed=true;return action::Outcome::Confirmed;
 }

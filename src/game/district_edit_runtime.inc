@@ -131,18 +131,16 @@ void tick(){
     const auto id=uuid(error);
     if(id.empty()||!typed_action_runtime::submit_district_property(id,value.key,value.value,error)){reject(error);return;}++submissions;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* runtime=published.load(std::memory_order_acquire);uint64_t revision=0;
     if(!runtime||!runtime->ready||!installed||runtime->thread!=GetCurrentThreadId()||request.action!=action::Action::EditDistrict||
-       request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
        !property::valid(request.district_property)||!code(*runtime,error)||!contract::pending(typed_action_runtime::controller_status(),request,revision,error)){
         if(error.empty())error="District property exact request/current Controller/role unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="District property original already attempted; no replay";return action::Outcome::Unknown;}
     district_saved_identity::Current target;action::DistrictState before;action::Ledger money;witness::UndoWitness undo;uint32_t floor=0;
     if(!district_saved_identity_runtime::resolve(request.canonical_record_key,target,error)||
        !district_text::sample(*runtime,binding,target,before,money,undo,error)||!continent(*runtime,target.row.pointer,floor,error))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!action::valid_district_property_effect(request,*authority)||authority->district_before!=before||authority->before!=money||authority->district_continent_height!=floor)){
-        error="District property Client complete current state/Ledger/continent differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::district_property_wire_fits(request,before,money,floor,error))return action::Outcome::RejectedNoEffect;
     auto& operation=operations.emplace(request.action_uuid,Operation{binding,request,target}).first->second;
     operation.evidence.before=money;operation.evidence.district_before=before;operation.evidence.district_continent_height=floor;
@@ -165,8 +163,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         operation.inverse.emplace(operation.graph,std::move(stored));operation.evidence.undo_confirmed=true;
     }else if(undo!=after_undo)return unknown("District property without native history changed Undo");
     operation.undo=after_undo;operation.evidence.after=after_money;operation.evidence.district_after=after;
-    if(!action::valid_district_property_effect(request,operation.evidence)||
-       (authority&&(authority->district_after!=after||authority->after!=after_money)))return unknown("District original complete property result differs from request/Host");
+    if(!action::valid_district_property_effect(request,operation.evidence))return unknown("District original complete property result differs from request/Host");
     operation.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error){

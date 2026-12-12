@@ -51,7 +51,7 @@ public:
         if(request.action==action::Action::DuplicateSelection)return perform_duplicate(binding,request,error);
         if(request.action==action::Action::MoveGroup||request.action==action::Action::RemoveGroup)return perform_group_object(binding,request,error);
         if(request.action==action::Action::SceneryBrushStroke||request.action==action::Action::SceneryEraseStroke)return perform_scenery_stroke(binding,request,error);
-        if(request.action==action::Action::EditGroup)return ui_move_runtime::group_edit::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::EditGroup)return ui_move_runtime::group_edit::perform(binding,request,error);
         if(request.action==action::Action::EditModularBuilding)return perform_modular(binding,request,error);
         if(request.action==action::Action::MoveBuilding)return perform_move(binding,request,error);
         if(request.action==action::Action::RemoveSnapshotBuilding)return execute_remove(binding,request,error);
@@ -273,7 +273,7 @@ private:
         if(!measured("construction_before",[&]{return developer_staff::construction::capture_placement(construction_before,error);}))return action::Outcome::RejectedNoEffect;
         retire_absent_construction(construction_before);
         ui_move_runtime::building_clearance::Snapshot clearance_before;
-        if(!request.dungeon_building&&!measured("clearance_before",[&]{return ui_move_runtime::building_clearance::capture(binding,request,clearance_before,error,nullptr);}))return action::Outcome::RejectedNoEffect;
+        if(!request.dungeon_building&&!measured("clearance_before",[&]{return ui_move_runtime::building_clearance::capture(binding,request,clearance_before,error);}))return action::Outcome::RejectedNoEffect;
         if(clearance_before.local){std::vector<world_state::LocalBinding> current_scenery;
             if(!ui_move_runtime::building_clearance::current_bindings(clearance_before,world_.origin(),current_scenery,error))return action::Outcome::RejectedNoEffect;
             for(const auto& row:current_scenery)if(!world_.refresh_current(world_.origin(),row.object_key,row,error))return action::Outcome::RejectedNoEffect;}
@@ -302,7 +302,7 @@ private:
         change.after=operation.state;
         if(operation.clearance_after.local){
             std::vector<std::string> retired;std::vector<world_state::LocalBinding> created;
-            if(!measured("clearance_finish",[&]{return ui_move_runtime::building_clearance::finish(binding,request,operation.clearance_before,operation.clearance_after,nullptr,error);})||
+            if(!measured("clearance_finish",[&]{return ui_move_runtime::building_clearance::finish(binding,request,operation.clearance_before,operation.clearance_after,error);})||
                !measured("clearance_publication",[&]{return ui_move_runtime::building_clearance::publication(operation.clearance_after,world_.origin(),retired,created,error);}))return action::Outcome::Unknown;
             created.push_back(observed);
             if(measured("clearance_commit",[&]{return world_.commit_scenery_stroke(world_.origin(),change.revision,request.action_uuid,retired,created,error);})!=world_state::Admission::New)return action::Outcome::Unknown;
@@ -441,7 +441,7 @@ private:
             changes.push_back({world_state::Kind::Move,revision,request.action_uuid,row.key,row.before,row.after});uids.push_back(target.uid);
             if(world_.prepare(world_.origin(),changes.back(),error)!=world_state::Admission::New)return action::Outcome::RejectedNoEffect;
         }
-        const auto outcome=ui_move_runtime::selection_move::perform_history(binding,request,nullptr,error);
+        const auto outcome=ui_move_runtime::selection_move::perform_history(binding,request,error);
         if(outcome!=action::Outcome::Confirmed)return outcome;
         action::Evidence selection_effect;
         if(!ui_move_runtime::selection_move::observe_history(binding,request,selection_effect,error)||!selection_effect.selection_move_after||
@@ -474,7 +474,7 @@ private:
             changes.push_back({world_state::Kind::Move,revision,request.action_uuid,row.key,row.before,row.after});uids.push_back(target.uid);
             if(world_.prepare(world_.origin(),changes.back(),error)!=world_state::Admission::New)return action::Outcome::RejectedNoEffect;
         }
-        const auto outcome=ui_move_runtime::selection_move::perform(binding,request,nullptr,error);
+        const auto outcome=ui_move_runtime::selection_move::perform(binding,request,error);
         if(outcome!=action::Outcome::Confirmed)return outcome;
         action::Evidence selection_effect;
         if(!ui_move_runtime::selection_move::observe(binding,request,selection_effect,error)||!selection_effect.selection_move_after||
@@ -506,7 +506,7 @@ private:
                !world_.refresh_current(world_.origin(),key,observed,error))return action::Outcome::RejectedNoEffect;
             before.emplace(key,std::move(observed));
         }
-        const auto result=history?ui_move_runtime::group_object::perform_history(binding,request,nullptr,error):ui_move_runtime::group_object::perform(binding,request,nullptr,error);
+        const auto result=history?ui_move_runtime::group_object::perform_history(binding,request,error):ui_move_runtime::group_object::perform(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         action::GroupObjectState native_before,native_after;
         if(!ui_move_runtime::group_object::publication(binding,request,native_before,native_after,error))return action::Outcome::Unknown;
@@ -530,7 +530,7 @@ private:
         uint64_t revision=0;
         if(!current(binding,request.snapshot_uuid,error)||!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error))return action::Outcome::RejectedNoEffect;
         if(revision<=world_.revision()){error="Scenery stroke shared revision must advance once for its complete graph";return action::Outcome::RejectedNoEffect;}
-        const auto result=ui_move_runtime::scenery_stroke::perform(binding,request,nullptr,error);
+        const auto result=ui_move_runtime::scenery_stroke::perform(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         action::SceneryStrokeEffect effect;if(!ui_move_runtime::scenery_stroke::publication(binding,request,effect,error))return action::Outcome::Unknown;
         std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);
@@ -559,7 +559,7 @@ private:
             retire_absent_construction(construction_before);
             duplicate_construction_.emplace(request.action_uuid,DuplicateConstruction{request,binding});
         }
-        const auto result=ui_move_runtime::duplicate_edit::perform(binding,request,nullptr,error);
+        const auto result=ui_move_runtime::duplicate_edit::perform(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         std::vector<world_state::LocalBinding> created;std::map<uint64_t,std::string> construction_targets;
         for(const auto& row:request.duplicate.rows)for(const auto& key:row.created_keys){
@@ -601,7 +601,7 @@ private:
                 removed.push_back(key);
             }else if(!world_targets::history_target_absent(request.snapshot_uuid,key,uid,error))return action::Outcome::RejectedNoEffect;
         }
-        const auto result=ui_move_runtime::duplicate_edit::perform_history(binding,request,nullptr,error);
+        const auto result=ui_move_runtime::duplicate_edit::perform_history(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         if(undo){
             if(!world_.retire_native_effects(world_.origin(),revision,request.action_uuid,removed,error))return action::Outcome::Unknown;
@@ -637,7 +637,7 @@ private:
         developer_staff::construction::PlacementBefore construction_before;
         if(prefab){if(!developer_staff::construction::capture_placement(construction_before,error))return action::Outcome::RejectedNoEffect;
             retire_absent_construction(construction_before);construction=modular_construction_.emplace(request.action_uuid,DuplicateConstruction{request,binding}).first;}
-        const auto result=ui_move_runtime::modular::perform(binding,request,nullptr,error);if(result!=action::Outcome::Confirmed)return result;
+        const auto result=ui_move_runtime::modular::perform(binding,request,error);if(result!=action::Outcome::Confirmed)return result;
         action::ModularEffect effect;if(!ui_move_runtime::modular::publication(binding,request,effect,error))return action::Outcome::Unknown;
         std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);std::vector<world_state::LocalBinding> created;
         for(const auto& row:effect.created){world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;
@@ -673,7 +673,7 @@ private:
             if(!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)||
                !ui_move_runtime::scenery_stroke::history_targets(binding,request,targets,error))return action::Outcome::RejectedNoEffect;
             if(revision<=world_.revision()){error="Scenery history shared revision must advance once for its complete graph";return action::Outcome::RejectedNoEffect;}
-            const auto result=ui_move_runtime::scenery_stroke::perform_history(binding,request,nullptr,error);
+            const auto result=ui_move_runtime::scenery_stroke::perform_history(binding,request,error);
             if(result!=action::Outcome::Confirmed)return result;
             action::SceneryStrokeEffect effect;if(!ui_move_runtime::scenery_stroke::history_publication(binding,request,effect,error))return action::Outcome::Unknown;
             std::vector<std::string> removed;for(const auto& row:effect.removed)removed.push_back(row.key);
@@ -687,7 +687,7 @@ private:
                 action::Outcome::Confirmed:action::Outcome::Unknown;
         }
         if(request.canonical_record_key=="duplicate:"+request.target_action_uuid)return perform_duplicate_history(binding,request,error);
-        if(request.canonical_record_key=="groups:"+request.target_action_uuid)return ui_move_runtime::group_edit::perform_history(binding,request,nullptr,error);
+        if(request.canonical_record_key=="groups:"+request.target_action_uuid)return ui_move_runtime::group_edit::perform_history(binding,request,error);
         if(request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding) {
             error="building history direction invalid";return action::Outcome::RejectedNoEffect;
         }
@@ -755,7 +755,7 @@ private:
         action::Ledger expected;
         if(!building_history_slice::cash_effect(before,destroying?amount:-amount,expected,error))return action::Outcome::RejectedNoEffect;
         ui_move_runtime::building_clearance::Snapshot clearance_before;
-        if(clearance&&!ui_move_runtime::building_clearance::prepare_history(binding,request,placed->second.clearance_after,clearance_before,error,nullptr))return action::Outcome::RejectedNoEffect;
+        if(clearance&&!ui_move_runtime::building_clearance::prepare_history(binding,request,placed->second.clearance_after,clearance_before,error))return action::Outcome::RejectedNoEffect;
         if(clearance){std::vector<world_state::LocalBinding> current_scenery;
             if(!ui_move_runtime::building_clearance::current_bindings(clearance_before,world_.origin(),current_scenery,error))return action::Outcome::RejectedNoEffect;
             for(const auto& scenery_binding:current_scenery)if(!world_.refresh_current(world_.origin(),scenery_binding.object_key,scenery_binding,error))return action::Outcome::RejectedNoEffect;}
@@ -791,7 +791,7 @@ private:
         }
         if(clearance){
             std::vector<std::string> retired;std::vector<world_state::LocalBinding> restored;
-            if(!ui_move_runtime::building_clearance::finish(binding,request,operation.clearance_before,operation.clearance_after,nullptr,error)||
+            if(!ui_move_runtime::building_clearance::finish(binding,request,operation.clearance_before,operation.clearance_after,error)||
                !ui_move_runtime::building_clearance::publication(operation.clearance_after,world_.origin(),retired,restored,error))return action::Outcome::Unknown;
             if(destroying)retired.push_back(request.canonical_record_key);
             else{world_targets::LocalTarget target;native::BuildingState actual;world_state::LocalBinding observed;

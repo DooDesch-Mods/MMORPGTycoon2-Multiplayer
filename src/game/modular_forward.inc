@@ -4,24 +4,18 @@ bool targets(const action::Binding& binding,const action::Request& request,std::
     if(!module_sample(*r,binding,input.region,source?source->aliases:std::map<uint64_t,std::string>{},current,e))return false;
     for(const auto& [key,row]:current.props.objects)if((row.family==Family::Scenery&&row.region==input.region)||(row.family==Family::Building&&(input.mode?key==input.target:(source&&std::any_of(source->buildings.begin(),source->buildings.end(),[&](const auto& value){return source->aliases.at(value.first)==key;})))))out.push_back(key);return true;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
-    if(history_request(request))return perform_history(binding,request,authority,e);
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
+    if(history_request(request))return perform_history(binding,request,e);
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
-    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditModularBuilding||!action::valid_modular(request.modular)||request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){if(e.empty())e="Modular exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
+    if(!r||!installed||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::EditModularBuilding||!action::valid_modular(request.modular)||request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||!contract::pending(typed_action_runtime::controller_status(),request,revision,e)){if(e.empty())e="Modular exact pending action/role is unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)||quarantined.contains(request.action_uuid)){e="Modular original transaction already attempted; no replay";return action::Outcome::Unknown;}
-    if(authority&&!action::valid_modular_effect(request,*authority)){e="Modular Host evidence is invalid";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!module_sample(*r,binding,request.modular.region,{},before,e,request.modular.target))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!content_equal(before.state,*authority->modular_before)||before.props.money!=authority->before)){e="Modular Client complete objects/bugs/Release/Ledger differ from Host";return action::Outcome::RejectedNoEffect;}
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request}).first->second;
     op.port=std::make_shared<Port>(Port{*r,binding,request,std::move(before),{},op.receipt});auto& port=*op.port;
-    // Seed before native preparation. Keep a separate attempt flag because the
-    // transaction receipt starts at its first reconstruction operation.
-    bool seeded=false;if(authority){seeded=true;if(!authority_seed(*r,port.before,authority,e)){op.receipt.attempted=true;op.cause=e;return action::Outcome::Unknown;}}
     const bool returned=modular_transaction::execute(port,request.modular,op.receipt,e);
-    if(!returned){op.receipt.attempted=op.receipt.attempted||seeded;op.cause=e;if(port.no_effect&&op.receipt.cleanup_cause.empty())return action::Outcome::RejectedNoEffect;return op.receipt.attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;}
+    if(!returned){op.cause=e;if(port.no_effect&&op.receipt.cleanup_cause.empty())return action::Outcome::RejectedNoEffect;return op.receipt.attempted?action::Outcome::Unknown:action::Outcome::RejectedNoEffect;}
     op.graph=op.receipt.graph;op.evidence.before=port.before.props.money;op.evidence.after=port.after.props.money;op.evidence.modular_before=port.before.state;op.evidence.modular_after=port.after.state;op.evidence.modular_result=port.effect;op.evidence.undo_confirmed=true;op.evidence.selection_confirmed=port.selection_restored;
     if(!action::valid_modular_effect(request,op.evidence)||!wire_fits(request,op.evidence,e)){op.cause=e.empty()?"Modular original complete effect fails the action contract":e;e=op.cause;return action::Outcome::Unknown;}
-    if(authority&&!evidence_equal(op.evidence,*authority)){e=op.cause="Modular actual original complete result differs from Host";return action::Outcome::Unknown;}
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){

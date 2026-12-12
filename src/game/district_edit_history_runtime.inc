@@ -18,10 +18,10 @@ bool history_result(const action::DistrictState& current,const history::Stored& 
     return expected==after;
 }
 }
-action::Outcome perform_history(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
+action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* runtime=published.load(std::memory_order_acquire);Operation* original=nullptr;uint64_t revision=0;
     if(!runtime||!runtime->ready||runtime->thread!=GetCurrentThreadId()||!installed||
-       request.snapshot_uuid!=net::current_snapshot_id()||bool(authority)==Config::instance().is_host||
+       request.snapshot_uuid!=net::current_snapshot_id()||!Config::instance().is_host||
        !history_source(binding,request,original,error)||!contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!code(*runtime,error)){
         if(error.empty())error="District history exact current request/role/Controller unavailable";return action::Outcome::RejectedNoEffect;}
     if(history_operations.contains(request.action_uuid)){error="District history original already attempted; no replay";return action::Outcome::Unknown;}
@@ -31,8 +31,6 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
        !history::graph(runtime->memory,runtime->image,graph,stored,error))return action::Outcome::RejectedNoEffect;
     const auto retained=original->inverse.find(graph);
     if(retained==original->inverse.end()||retained->second!=stored){error="District history original inverse payload no longer matches its retained proof";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_district_property_effect(request,*authority)||authority->district_before!=before||authority->before!=money)){
-        error="District history Client complete state/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     action::Evidence predicted;predicted.before=predicted.after=money;predicted.district_before=before;
     predicted.district_after=history::project(before,stored);predicted.undo_confirmed=true;
     if(!action::district_history_wire_fits(request,predicted,error))return action::Outcome::RejectedNoEffect;
@@ -52,8 +50,7 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
         return unknown("District original history complete projection/Ledger/inverse differs");
     original->inverse[operation.graph]=inverse;operation.inverse.emplace(operation.graph,std::move(inverse));
     operation.undo=std::move(after_undo);operation.evidence.after=after_money;operation.evidence.district_after=after;operation.evidence.undo_confirmed=true;
-    if(!action::valid_district_property_effect(request,operation.evidence)||
-       (authority&&(authority->district_after!=after||authority->after!=after_money)))return unknown("District history original result differs from Host");
+    if(!action::valid_district_property_effect(request,operation.evidence))return unknown("District history original result differs from Host");
     operation.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe_history(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error){

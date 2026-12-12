@@ -304,7 +304,7 @@ public:
         uint64_t revision=0;
         if(!current(binding,request.snapshot_uuid,error)||!ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)||revision<=world_.revision()){
             if(error.empty())error="Boss shared native revision must advance once";return action::Outcome::RejectedNoEffect;}
-        const auto result=ui_move_runtime::boss_placement::perform(binding,request,nullptr,error);
+        const auto result=ui_move_runtime::boss_placement::perform(binding,request,error);
         if(result!=action::Outcome::Confirmed)return result;
         return world_.retire_native_effects(world_.origin(),revision,request.action_uuid,{},error)?action::Outcome::Confirmed:action::Outcome::Unknown;
     }
@@ -396,8 +396,8 @@ public:
     action::Outcome perform_history(const action::Binding& binding,const action::Request& request,std::string& error) {
         if(!scope(request,error))return action::Outcome::RejectedNoEffect;
         if(!current(binding,request.snapshot_uuid,error))return action::Outcome::RejectedNoEffect;
-        if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,nullptr,error);
-        if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,nullptr,error);
+        if(request.canonical_record_key=="district-edit:"+request.target_action_uuid)return ui_move_runtime::district_edit::perform_history(binding,request,error);
+        if(request.canonical_record_key=="district-stroke:"+request.target_action_uuid)return ui_move_runtime::district_stroke::perform_history(binding,request,error);
         if(request.canonical_record_key=="zone-edit:"+request.target_action_uuid)return npc_probe::zone_edit_runtime::perform_history(binding,request,nullptr,error);
         if(request.action!=action::Action::UndoBuilding&&request.action!=action::Action::RedoBuilding) {
             error="building history direction invalid";return action::Outcome::RejectedNoEffect;
@@ -448,14 +448,14 @@ public:
             return perform_history(binding,request,error);
         if((request.action==action::Action::PlaceNetworkNode||request.action==action::Action::PlaceNetworkPipe))return ui_network_runtime::perform(binding,request,nullptr,error);
         if(request.action==action::Action::PlaceBoss)return perform_boss_placement(binding,request,error);
-        if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::EditServiceMembership)return ui_move_runtime::service_membership::perform(binding,request,error);
+        if(request.action==action::Action::ReorderBossPhase)return ui_move_runtime::boss_phase::perform(binding,request,error);
+        if(request.action==action::Action::EditDistrict)return ui_move_runtime::district_edit::perform(binding,request,error);
+        if(request.action==action::Action::DistrictStroke)return ui_move_runtime::district_stroke::perform(binding,request,error);
         if(request.action==action::Action::EditZone)return npc_probe::zone_edit_runtime::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,nullptr,error);
-        if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,nullptr,error);
+        if(request.action==action::Action::MoveDistrictTitle)return ui_move_runtime::district_title::perform(binding,request,error);
+        if(request.action==action::Action::EditDistrictText)return ui_move_runtime::district_text::perform(binding,request,error);
+        if(request.action==action::Action::EditPropText)return ui_move_runtime::prop_text::perform(binding,request,error);
         return action::Engine::execute_action(binding,request,error);
     }
     // Every peer executes each ordered command itself; native execution exists only inside the consumed command.

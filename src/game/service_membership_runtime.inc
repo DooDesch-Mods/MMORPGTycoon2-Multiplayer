@@ -131,17 +131,15 @@ void tick(){if(!captured)return;auto value=std::move(*captured);captured.reset()
     if(!typed_action_runtime::network_binding(value.snapshot,binding,e)||binding!=value.binding){reject(e.empty()?"Service membership captured World changed":e);return;}
     const auto id=uuid(e);if(id.empty()||!typed_action_runtime::submit_service_membership(id,value.key,value.intent,e)){reject(e);return;}++submitted;
 }
-action::Outcome perform(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);
     if(!r||!r->ready||!installed||GetCurrentThreadId()!=r->thread||request.action!=action::Action::EditServiceMembership||!action::service_membership_intent_valid(request.service_membership)){
         e="Service membership runtime/request unavailable";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){e="Service membership already attempted; no replay";return action::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();
-    if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){e="Service membership pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
+    if(!controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){e="Service membership pending Controller/role differs";return action::Outcome::RejectedNoEffect;}
     Sample before;if(!sample(*r,binding,request.snapshot_uuid,request.canonical_record_key,before,e))return action::Outcome::RejectedNoEffect;
     action::ServiceMembershipState expected;if(!action::service_membership_expected(request.service_membership,before.value,expected)){e="Service membership exact current service/type/bounds differs";return action::Outcome::RejectedNoEffect;}
-    if(authority&&(!action::valid_service_membership_effect(request,*authority)||authority->service_membership_before!=before.value||authority->before!=before.money)){
-        e="Service membership Client complete before rows/configs/Characters/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     if(!action::service_membership_wire_fits(request,before.value,before.money,e))return action::Outcome::RejectedNoEffect;
     auto& op=operations.emplace(request.action_uuid,Operation{binding,request,before}).first->second;
     op.evidence.before=before.money;op.evidence.service_membership_before=before.value;
@@ -151,7 +149,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     if(!sample(*r,binding,request.snapshot_uuid,request.canonical_record_key,op.after,e))return unknown(e);
     op.evidence.after=op.after.money;op.evidence.service_membership_after=op.after.value;
     if(!unchanged(before,op.after)||!service_membership_reader::transition(request.service_membership,before.value,before.local,op.after.local)||
-       !action::valid_service_membership_effect(request,op.evidence)||(authority&&(authority->service_membership_after!=op.after.value||authority->after!=op.after.money)))return unknown("Service membership original complete effect/owner/survivors differs");
+       !action::valid_service_membership_effect(request,op.evidence))return unknown("Service membership original complete effect/owner/survivors differs");
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e){

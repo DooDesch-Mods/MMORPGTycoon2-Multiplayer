@@ -35,13 +35,12 @@ bool ordered_scope(const action::Binding& binding,const action::Request& request
     if(Config::instance().is_host!=(context.role==action::Role::Host))return q::fail(e,"Ordered Scenery actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,e);
 }
-bool execution_admission(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& e){
+bool execution_admission(const action::Binding& binding,const action::Request& request,std::string& e){
     if(action::tick_commands::authority::active()){
-        if(authority)return q::fail(e,"Ordered Scenery execution forbids Host result and RNG adoption");
         return ordered_scope(binding,request,e);
     }
     if(typed_action_runtime::controller_status().value("ordered",false))return q::fail(e,"Ordered Scenery execution requires consumed command scope");
-    return bool(authority)!=Config::instance().is_host||q::fail(e,"Scenery legacy execution role differs");
+    return Config::instance().is_host||q::fail(e,"Scenery legacy execution role differs");
 }
 bool capture_binding(const std::string& snapshot,action::Binding& binding,std::optional<action::Context>& context,std::string& e){
     context.reset();

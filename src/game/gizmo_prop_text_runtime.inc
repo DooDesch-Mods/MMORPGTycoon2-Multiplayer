@@ -23,12 +23,12 @@ bool gizmo_wire(const action::Request& request,const action::PropTextState& befo
     for(auto& scene:proof.prop_text_after->gizmos->scenes)for(auto& row:scene.rows)if(row.key==request.canonical_record_key)row.value.name=request.prop_text.text;
     std::vector<uint8_t> bytes;return action::encode(*packet,bytes,error);
 }
-action::Outcome perform_gizmo(const action::Binding& binding,const action::Request& request,const action::Evidence* authority,std::string& error){
+action::Outcome perform_gizmo(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* runtime=published.load(std::memory_order_acquire);const auto controller=typed_action_runtime::controller_status();
     if(!runtime||!runtime->ready||!installed||GetCurrentThreadId()!=runtime->thread||request.action!=action::Action::EditPropText||
        request.prop_text.gizmo_scene.empty()||!action::valid_prop_text(request.prop_text)||
        !controller.value("started",false)||controller.value("locked",true)||!controller.value("pending",false)||
-       controller.value("action_uuid",std::string{})!=request.action_uuid||bool(authority)==Config::instance().is_host){
+       controller.value("action_uuid",std::string{})!=request.action_uuid||!Config::instance().is_host){
         error="Gizmo Rename requires exact pending Prop text role/Mainthread/Controller";return action::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Gizmo Rename already attempted; no replay";return action::Outcome::Unknown;}
     action::PropTextState before;before.gizmos.emplace();dungeon_gizmo_identity::Member member;
@@ -36,11 +36,7 @@ action::Outcome perform_gizmo(const action::Binding& binding,const action::Reque
     if(!gizmo_text::rename_read(binding,request.snapshot_uuid,request.canonical_record_key,request.prop_text.gizmo_scene,*before.gizmos,member,money,undo,error))
         return action::Outcome::RejectedNoEffect;
     const auto local_before=*before.gizmos;
-    if(authority&&authority->prop_text_before&&authority->prop_text_before->gizmos)
-        before.gizmos->global_random=authority->prop_text_before->gizmos->global_random;
     if(!gizmo_wire(request,before,money,error))return action::Outcome::RejectedNoEffect;
-    if(authority&&(!action::valid_prop_text_effect(request,*authority)||authority->prop_text_before!=before||authority->before!=money)){
-        error="Gizmo Rename Client complete authored scene/Ledger differs from Host";return action::Outcome::RejectedNoEffect;}
     auto& operation=operations.try_emplace(request.action_uuid).first->second;operation.binding=binding;operation.request=request;
     operation.gizmo=member;operation.gizmo_random=local_before.global_random;operation.undo=undo;operation.evidence.before=money;operation.evidence.prop_text_before=before;
     const auto unknown=[&](const std::string& why){operation.cause=error=why.empty()?"Gizmo Rename original effect is Unknown without cause":why;return action::Outcome::Unknown;};
@@ -52,8 +48,7 @@ action::Outcome perform_gizmo(const action::Binding& binding,const action::Reque
     if(actual!=member||undo!=after_undo||after.gizmos->global_random!=local_before.global_random)return unknown("Gizmo Rename changed the original complete lifetime, RNG or Undo owner");
     after.gizmos->global_random=before.gizmos->global_random;
     operation.evidence.after=after_money;operation.evidence.prop_text_after=after;
-    if(!action::valid_prop_text_effect(request,operation.evidence)||
-       (authority&&(authority->prop_text_after!=after||authority->after!=after_money)))return unknown("Gizmo Rename full original result differs from exact requested/Host state");
+    if(!action::valid_prop_text_effect(request,operation.evidence))return unknown("Gizmo Rename full original result differs from exact requested/Host state");
     operation.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe_gizmo(const Operation& operation,action::Evidence& evidence,std::string& error){
