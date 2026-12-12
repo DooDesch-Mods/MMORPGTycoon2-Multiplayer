@@ -7,7 +7,7 @@
       "name": "api_describe"
     },
     {
-      "doc": "List the native UI tree: action bars, their tabs, content panes and the controls below them (slots, palette entries, buttons), each with a stable id, its kind, name, visible, clickable and active flags and its parent id.",
+      "doc": "List the native UI tree: action bars, their tabs, content panes and the controls below them (slots, palette entries, buttons), each with a stable id, its kind, name, visible, clickable and active flags, its parent id and, when readable, its layout rectangle and window-pixel centre.",
       "fields": [
         {
           "doc": "Only the elements of the action bar with this name.",
@@ -39,7 +39,7 @@
       "name": "ui_state"
     },
     {
-      "doc": "Press one UI element by its id through the game's own press path (no pointer coordinates) and read it back. Supported: action bar tabs. confirmed is true when the element is active afterwards.",
+      "doc": "Press one UI element by its id; the caller passes no coordinates. A tab runs the game's own press path and confirmed is true when it is active afterwards. A control below a content pane gets one synthetic click at its centre: the result is queued with confirmed false, and the caller reads the effect (state_tool) and never presses again.",
       "fields": [
         {
           "doc": "Element id from ui_list.",
@@ -73,13 +73,21 @@
           "name": "bytes",
           "required": false,
           "type": "integer"
+        },
+        {
+          "doc": "Offset of a pointer field of the element; dump the object it points to instead.",
+          "max": 4096,
+          "min": 0,
+          "name": "follow",
+          "required": false,
+          "type": "integer"
         }
       ],
       "kind": "read",
       "name": "ui_raw"
     },
     {
-      "doc": "Select a toolbar family (the action bar tab) and report the slots below it. confirmed is true when the family tab is active and its content is ready.",
+      "doc": "Select a toolbar family (the action bar tab) and report the slots below it. confirmed is true when the family tab is active and its content is ready. With slot, the tab must already be ready and the slot gets one click; the result is queued and carries cursor_before, and the caller confirms with state_tool.",
       "fields": [
         {
           "doc": "Toolbar family.",
@@ -101,7 +109,7 @@
           "type": "string"
         },
         {
-          "doc": "Slot index within the family content; reported, not pressed.",
+          "doc": "Slot index within the family content, pressed once after the tab is selected.",
           "max": 255,
           "min": 0,
           "name": "slot",

@@ -6,6 +6,9 @@
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/game/native_engine.h"
+#include "mt2mp/hooks/hook_window.h"
+#include "pointer_input.h"
+#include <SDL3/SDL.h>
 #include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "native_memory/process_memory.h"
@@ -36,10 +39,28 @@ struct Tree{
     uintptr_t image=0;
     std::vector<ui_tree::Node> nodes;
     std::vector<std::string> problems;
+    ui_tree::Geometry geometry;
 };
 bool read_tree(Tree& tree,std::string& error){
     native_memory::ProcessMemory memory;
-    return native_image(tree.image,error)&&ui_tree::read(memory,tree.image,tree.nodes,tree.problems,error);
+    return native_image(tree.image,error)&&ui_tree::read(memory,tree.image,tree.nodes,tree.problems,tree.geometry,error);
+}
+
+// The owned game window's client size in pixels, the unit of the pointer input.
+bool window_size(int& width,int& height,std::string& error){
+    auto* window=hooks::get_game_window();
+    if(!window)return fail(error,"The game window is not available");
+    if(!SDL_GetWindowSize(window,&width,&height)||width<=0||height<=0)return fail(error,std::string("The window size is unavailable: ")+SDL_GetError());
+    return true;
+}
+
+// The element as JSON plus its window-pixel centre when its rectangle and the window size are known.
+json node_json(const ui_tree::Node& node,const Tree& tree){
+    auto out=ui_tree::to_json(node);
+    int width=0,height=0;double x=0,y=0;std::string error;
+    if(node.has_rect&&window_size(width,height,error)&&ui_tree::center(node,tree.geometry,width,height,x,y,error))
+        out["center"]={{"x",x},{"y",y}};
+    return out;
 }
 
 json problems_json(const Tree& tree){return tree.problems;}
@@ -107,10 +128,17 @@ json active_tabs(const std::vector<ui_tree::Node>& nodes){
 }
 
 // Bytes at an element's native object as hex.
-bool raw_bytes(const ui_tree::Node& node,size_t count,json& result,std::string& error){
+// follow >= 0 dumps the object that the pointer field at that offset points to instead.
+bool raw_bytes(const ui_tree::Node& node,size_t count,int64_t follow,json& result,std::string& error){
     native_memory::ProcessMemory memory;
     std::vector<unsigned char> bytes(count);
-    if(!memory.copy(node.address,bytes.data(),bytes.size(),error))return false;
+    uintptr_t address=node.address;
+    if(follow>=0){
+        if(!memory.copy(node.address+size_t(follow),&address,sizeof(address),error))return false;
+        if(!address)return fail(error,"The pointer field at offset "+std::to_string(follow)+" is null");
+        result["followed"]=follow;result["address"]=ui_tree::detail::hex(address);
+    }
+    if(!memory.copy(address,bytes.data(),bytes.size(),error))return false;
     static const char digits[]="0123456789abcdef";
     std::string hex;
     for(const auto byte:bytes){hex+=digits[byte>>4];hex+=digits[byte&15];}
@@ -130,9 +158,13 @@ bool ui_list(const json& args,json& result,std::string& error){
             const auto prefix="bar:"+bar;
             if(node.id!=prefix&&node.id.compare(0,prefix.size()+1,prefix+"/")!=0)continue;
         }
-        nodes.push_back(ui_tree::to_json(node));
+        nodes.push_back(node_json(node,tree));
     }
     result["count"]=nodes.size();result["nodes"]=std::move(nodes);result["problems"]=problems_json(tree);
+    result["root"]={{"w",tree.geometry.root_w},{"h",tree.geometry.root_h}};
+    int width=0,height=0;std::string window_error;
+    if(window_size(width,height,window_error))result["window"]={{"w",width},{"h",height}};
+    else result["window_error"]=window_error;
     return true;
 }
 
@@ -141,7 +173,7 @@ bool ui_state(const json& args,json& result,std::string& error){
     if(!read_tree(tree,error))return false;
     const auto* node=ui_tree::find(tree.nodes,args.at("id").get<std::string>());
     if(!node)return fail(error,"UI element "+args.at("id").get<std::string>()+" is not in the tree");
-    result["node"]=ui_tree::to_json(*node);
+    result["node"]=node_json(*node,tree);
     return true;
 }
 
@@ -150,7 +182,35 @@ bool ui_raw(const json& args,json& result,std::string& error){
     if(!read_tree(tree,error))return false;
     const auto* node=ui_tree::find(tree.nodes,args.at("id").get<std::string>());
     if(!node)return fail(error,"UI element "+args.at("id").get<std::string>()+" is not in the tree");
-    return raw_bytes(*node,size_t(args.value("bytes",int64_t{256})),result,error);
+    return raw_bytes(*node,size_t(args.value("bytes",int64_t{256})),args.value("follow",int64_t{-1}),result,error);
+}
+
+json cursor_of(const json& tool_state){return tool_state.contains("cursor")?tool_state.at("cursor"):json(nullptr);}
+bool state_tool_state(json& result,std::string& error);
+
+// A control below a content pane is pressed with one synthetic click at its centre through the pointer input of
+// the test window. The gesture runs over the next frames, so the result is queued, never confirmed here: the
+// caller reads the effect (state_tool cursor) and never presses again.
+bool click_control(const ui_tree::Node& node,const Tree& tree,const std::string& token,json& result,std::string& error){
+    for(auto walk=&node;walk;){
+        if(!walk->visible)return fail(error,"UI element "+walk->id+" is not shown; its toolbar is closed or its tab is not selected");
+        walk=walk->parent.empty()?nullptr:ui_tree::find(tree.nodes,walk->parent);
+    }
+    if(!node.clickable)return fail(error,"UI element "+node.id+" is not clickable");
+    int width=0,height=0;double x=0,y=0;
+    if(!window_size(width,height,error)||!ui_tree::center(node,tree.geometry,width,height,x,y,error))return false;
+    json gesture={{"token",token},{"action","click"},{"x",x},{"y",y}},receipt,state;
+    std::string state_error;
+    // The cursor behavior before the press is what the caller compares against to confirm the effect.
+    result["cursor_before"]=state_tool_state(state,state_error)?cursor_of(state):json(nullptr);
+    try{
+        if(!game::pointer_input::queue(gesture,receipt,error))return false;
+    }catch(const std::exception& cause){
+        return fail(error,std::string("The pointer gesture was refused: ")+cause.what());
+    }
+    result["pressed"]=true;result["queued"]=true;result["confirmed"]=false;
+    result["gesture"]=receipt;result["center"]={{"x",x},{"y",y}};
+    return true;
 }
 
 bool ui_click(const json& args,json& result,std::string& error){
@@ -160,17 +220,28 @@ bool ui_click(const json& args,json& result,std::string& error){
     const auto id=args.at("id").get<std::string>();
     const auto* node=ui_tree::find(tree.nodes,id);
     if(!node)return fail(error,"UI element "+id+" is not in the tree");
-    result["before"]=ui_tree::to_json(*node);
-    if(node->kind!="tab")return fail(error,"UI element "+id+" is a "+node->kind+"; only tabs have a native press path");
+    result["before"]=node_json(*node,tree);
+    const auto token=args.at("token").get<std::string>();
+    if(node->kind=="child")return click_control(*node,tree,token,result,error);
+    if(node->kind!="tab")return fail(error,"UI element "+id+" is a "+node->kind+"; only tabs and the controls below a content pane can be pressed");
     if(!node->visible||!node->clickable)return fail(error,"UI element "+id+" is not visible and clickable");
-    const bool ok=select_tab(*node,args.at("token").get<std::string>(),result,error);
+    const bool ok=select_tab(*node,token,result,error);
     Tree after;
     std::string read_error;
     if(read_tree(after,read_error)){
-        if(const auto* now=ui_tree::find(after.nodes,id))result["after"]=ui_tree::to_json(*now);
+        if(const auto* now=ui_tree::find(after.nodes,id))result["after"]=node_json(*now,after);
     }else result["after_error"]=read_error;
     return ok;
 }
+
+// The slots of a family: the direct children of its content pane that carry a name or an icon child, in order.
+std::vector<const ui_tree::Node*> slots_of(const Tree& tree,const std::string& family){
+    const std::string content="bar:Edit/content:"+family;
+    std::vector<const ui_tree::Node*> slots;
+    for(const auto& node:tree.nodes)if(node.kind=="child"&&node.parent==content)slots.push_back(&node);
+    return slots;
+}
+
 
 bool tool_select(const json& args,json& result,std::string& error){
     result["confirmed"]=false;
@@ -181,25 +252,30 @@ bool tool_select(const json& args,json& result,std::string& error){
     if(!tab)return fail(error,"Toolbar family "+family+" has no visible tab");
     if(!tab->clickable)return fail(error,"Toolbar family "+family+" is not clickable");
     result["family"]=family;
-    const bool ok=select_tab(*tab,args.at("token").get<std::string>(),result,error);
+    const auto token=args.at("token").get<std::string>();
+    const bool ok=select_tab(*tab,token,result,error);
     Tree after;
     std::string read_error;
     json slots=json::array();
     if(read_tree(after,read_error)){
-        const std::string content="/content:"+family;
-        for(const auto& node:after.nodes)
-            if(node.kind=="child"&&node.parent.find(content)!=std::string::npos&&node.visible)
-                slots.push_back(ui_tree::to_json(node));
+        for(const auto* node:slots_of(after,family))slots.push_back(node_json(*node,after));
     }else result["after_error"]=read_error;
     result["slots"]=slots;
     if(!ok)return false;
-    if(args.contains("slot")){
-        // Pressing a control below a tab needs its native press path, which is not mapped yet; the tab is
-        // selected and the controls are listed so the missing path can be found with ui_raw.
-        const auto slot=args.at("slot").get<int64_t>();
-        result["slot"]=slot;result["slot_pressed"]=false;
-        return fail(error,"Slot "+std::to_string(slot)+" was not pressed: controls below a tab have no native press path yet");
-    }
+    if(!args.contains("slot"))return true;
+    // The tab is selected; the slot gets one click through its content pane. The family tab press and the slot
+    // click share the token only through the pointer gesture, so a tab that was just pressed and is not ready
+    // yet is refused before any click is queued.
+    const auto slot=args.at("slot").get<int64_t>();
+    result["slot"]=slot;result["slot_pressed"]=false;result["confirmed"]=false;
+    if(!result.value("ready",false))return fail(error,"Tab "+family+" is not ready yet; call again once it is selected");
+    const auto list=slots_of(after,family);
+    if(size_t(slot)>=list.size())return fail(error,"Family "+family+" has "+std::to_string(list.size())+" slots; slot "+std::to_string(slot)+" does not exist");
+    json click=json::object();
+    if(!click_control(*list[size_t(slot)],after,token,click,error))return false;
+    result["slot_id"]=list[size_t(slot)]->id;result["slot_pressed"]=true;result["queued"]=true;result["gesture"]=click.at("gesture");
+    result["cursor_before"]=click.at("cursor_before");
+    result["center"]=click.at("center");
     return true;
 }
 
@@ -241,7 +317,7 @@ bool state_digest(const json&,json& result,std::string&){
     return true;
 }
 
-bool state_tool(const json&,json& result,std::string& error){
+bool state_tool_state(json& result,std::string& error){
     Tree tree;
     if(!read_tree(tree,error))return false;
     result["active_tabs"]=active_tabs(tree.nodes);
@@ -268,6 +344,8 @@ bool state_tool(const json&,json& result,std::string& error){
     }
     return true;
 }
+
+bool state_tool(const json&,json& result,std::string& error){return state_tool_state(result,error);}
 
 void log_to_plugin(Level level,const std::string& message){
     switch(level){

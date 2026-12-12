@@ -76,6 +76,36 @@ class LabApiBlocks(unittest.TestCase):
         self.assertEqual(evidence['slots'], ['slot1'])
         self.assertEqual(len(runner.presses('game_tool_select')), 1)
 
+    def test_control_click_is_confirmed_by_the_cursor_and_never_repeated(self):
+        before = {'current': 'a', 'desired': 'a'}
+        runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'queued': True, 'center': {'x': 1, 'y': 2}, 'cursor_before': before}],
+                                 'game_state_tool': [{'cursor': before}, {'cursor': before}, {'cursor': {'current': 'b', 'desired': 'a'}}]})
+        evidence = run(runner, block='ui_click', peer='host', id='bar:Edit/content:Interact/16e1560:1', wait=5)
+        self.assertTrue(evidence['queued'])
+        self.assertEqual(evidence['cursor_after']['current'], 'b')
+        self.assertEqual(len(runner.presses('game_ui_click')), 1)
+
+    def test_control_click_without_a_cursor_change_fails(self):
+        cursor = {'cursor': {'current': 'a', 'desired': 'a'}}
+        runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'queued': True, 'cursor_before': cursor['cursor']}],
+                                 'game_state_tool': [cursor]})
+        with self.assertRaisesRegex(BlockError, 'did not change the cursor'):
+            run(runner, block='ui_click', peer='host', id='bar:Edit/content:Interact/16e1560:1', wait=0.05)
+        self.assertEqual(len(runner.presses('game_ui_click')), 1)
+
+    def test_tool_select_slot_presses_once_after_the_tab(self):
+        before = {'current': 'a', 'desired': 'a'}
+        runner = ScriptedRunner({'game_tool_select': [{'confirmed': True, 'pressed': True, 'slots': [{'id': 's0'}, {'id': 's1'}]},
+                                                      {'confirmed': False, 'slot_id': 's1', 'queued': True, 'cursor_before': before}],
+                                 'game_state_tool': [{'cursor': {'current': 'b', 'desired': 'a'}}]})
+        evidence = run(runner, block='tool_select', peer='host', family='Interact', slot=1, wait=5)
+        self.assertEqual(evidence['slot_id'], 's1')
+        calls = [call[2] for call in runner.presses('game_tool_select')]
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn('slot', calls[0])
+        self.assertEqual(calls[1]['slot'], 1)
+        self.assertNotEqual(calls[0]['token'], calls[1]['token'])
+
     def test_tool_select_failure_names_the_active_tabs(self):
         runner = ScriptedRunner({'game_tool_select': [{'confirmed': False, 'pressed': True}],
                                  'game_state_tool': [{'active_tabs': [{'name': 'Network'}]}]})

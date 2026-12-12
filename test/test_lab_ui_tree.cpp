@@ -1,4 +1,6 @@
 #include "../src/lab/ui_tree.h"
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -69,10 +71,11 @@ struct Fake{
     void registry(const std::vector<uintptr_t>& bars){set_array(image,L::registry,bars);}
 };
 
-std::vector<Node> read_all(Fake& fake,std::vector<std::string>* problems=nullptr){
-    std::vector<Node> nodes;std::vector<std::string> found;std::string error;
-    require(read(fake,Fake::image,nodes,found,error),"tree read: "+error);
+std::vector<Node> read_all(Fake& fake,std::vector<std::string>* problems=nullptr,Geometry* out=nullptr){
+    std::vector<Node> nodes;std::vector<std::string> found;std::string error;Geometry geometry;
+    require(read(fake,Fake::image,nodes,found,geometry,error),"tree read: "+error);
     if(problems)*problems=found;
+    if(out)*out=geometry;
     return nodes;
 }
 
@@ -156,12 +159,12 @@ void damaged_objects(){
     require(classes==1&&unreadable>=1,"each damaged element is reported once with its cause");
 
     Fake empty;
-    std::vector<Node> nodes_out;std::vector<std::string> problems_out;std::string error;
+    std::vector<Node> nodes_out;std::vector<std::string> problems_out;std::string error;Geometry unused;
     empty.put<int32_t>(Fake::image+L::registry+16,-1);
-    require(!read(empty,Fake::image,nodes_out,problems_out,error)&&error.find("bound")!=std::string::npos,"a damaged registry fails with its cause");
+    require(!read(empty,Fake::image,nodes_out,problems_out,unused,error)&&error.find("bound")!=std::string::npos,"a damaged registry fails with its cause");
     Fake unmapped;
     unmapped.blocks.clear();
-    require(!read(unmapped,Fake::image,nodes_out,problems_out,error)&&error.find("unreadable")!=std::string::npos,"an unreadable registry fails with its cause");
+    require(!read(unmapped,Fake::image,nodes_out,problems_out,unused,error)&&error.find("unreadable")!=std::string::npos,"an unreadable registry fails with its cause");
 }
 
 void bounded_walk(){
@@ -195,7 +198,63 @@ void bounded_walk(){
     require(chained.size()==size_t(L::max_depth)+1,"the walk stops at the depth limit");
 }
 
+void set_rect(Fake& fake,uintptr_t object,float x,float y,float w,float h){
+    fake.put<std::array<float,2>>(object+L::position,{x,y});
+    fake.put<std::array<float,2>>(object+L::size,{w,h});
+}
+
+// Positions are relative to the parent; the bar sits in the root pane, whose size is the layout area.
+void geometry(){
+    Fake fake;
+    const auto slot=fake.pane(0x16e1560,"Build Ramp",true,true);
+    set_rect(fake,slot,62,9,44,44);
+    const auto empty_slot=fake.pane(0x16e1560,"",true,true);   // no size: no rectangle
+    const auto content=fake.pane(L::content_type,"Terrain",true,false);
+    set_rect(fake,content,4,44,653,62);
+    fake.set_array(content,L::children,{slot,empty_slot});
+    const auto tab=fake.tab("Terrain",false);
+    set_rect(fake,tab,529,4,70,38);
+    const auto bar=fake.pane(L::bar_type,"Edit",true,false);
+    set_rect(fake,bar,5,659.5f,653,110);
+    fake.set_array(bar,L::tabs,{tab});
+    fake.set_array(bar,L::contents,{content});
+    fake.set_array(bar,L::children,{});
+    fake.registry({bar});
+
+    std::vector<std::string> problems;Geometry geometry;
+    const auto nodes=read_all(fake,&problems,&geometry);
+    require(problems.empty(),"a bar with rectangles reads without problems");
+    require(geometry.root_w==0&&geometry.root_h==774.5f,"the layout height is the bar bottom plus its margin");
+    const auto* bar_node=find(nodes,"bar:Edit");
+    require(bar_node&&bar_node->has_rect&&bar_node->x==5&&bar_node->y==659.5f&&bar_node->w==653&&bar_node->h==110,"a bar is placed in the root");
+    const auto* tab_node=find(nodes,"bar:Edit/tab:Terrain");
+    require(tab_node&&tab_node->has_rect&&tab_node->x==534&&tab_node->y==663.5f,"a tab is placed relative to its bar");
+    const auto* slot_node=find(nodes,"bar:Edit/content:Terrain/16e1560:Build_Ramp");
+    require(slot_node&&slot_node->has_rect&&slot_node->x==71&&slot_node->y==712.5f&&slot_node->w==44&&slot_node->h==44,"a slot adds the bar and content origins");
+    const auto* unsized=find(nodes,"bar:Edit/content:Terrain/16e1560:1");
+    require(unsized&&!unsized->has_rect&&!to_json(*unsized).contains("layout"),"an element without a size has no rectangle");
+    require(to_json(*slot_node).at("layout").at("x")==71,"the rectangle is in the node json");
+
+    double x=0,y=0;std::string error;
+    require(center(*slot_node,geometry,1376,774,x,y,error)&&std::abs(x-93*774.0/774.5)<1e-6&&std::abs(y-734.5*774.0/774.5)<1e-6,"the centre scales with the window height");
+    require(center(*slot_node,geometry,1280,720,x,y,error)&&std::abs(x-93*720.0/774.5)<1e-6&&std::abs(y-734.5*720.0/774.5)<1e-6,"the centre follows the window scale");
+    Geometry wide=geometry;wide.root_w=1376;
+    require(center(*slot_node,wide,1280,720,x,y,error)&&std::abs(x-93*1280.0/1376)<1e-6,"a known root width sets the horizontal scale");
+    require(!center(*slot_node,wide,1280,900,x,y,error)&&error.find("scale differs")!=std::string::npos,"axes that disagree on the scale are refused");
+    require(!center(*unsized,geometry,1280,720,x,y,error)&&error.find("no readable rectangle")!=std::string::npos,"no centre without a rectangle");
+    require(!center(*slot_node,Geometry{},1280,720,x,y,error)&&error.find("root size")!=std::string::npos,"no centre without a layout height");
+    Fake hidden_bar;
+    const auto hidden=hidden_bar.pane(L::bar_type,"Edit",false,false);set_rect(hidden_bar,hidden,5,659.5f,653,110);
+    hidden_bar.set_array(hidden,L::tabs,{});hidden_bar.set_array(hidden,L::contents,{});hidden_bar.set_array(hidden,L::children,{});
+    hidden_bar.registry({hidden});
+    Geometry none;read_all(hidden_bar,nullptr,&none);
+    require(none.root_h==0,"a bar that is not shown gives no layout height");
+    Node outside=*slot_node;outside.y=2000;
+    require(!center(outside,geometry,1376,774,x,y,error)&&error.find("outside the window")!=std::string::npos,"a centre outside the window is refused");
+}
+
 int main()try{
+    geometry();
     edit_bar();
     stable_ids();
     damaged_objects();

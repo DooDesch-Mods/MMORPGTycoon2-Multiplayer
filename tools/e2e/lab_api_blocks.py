@@ -68,10 +68,30 @@ def expect_ui(ctx, name, peer, id, expect, timeout):
     return {'node': node}
 
 
-@block('ui_click', 'Press a UI element by id (action bar tabs) through the game press path and wait until the plugin '
-       'confirms it. Never presses twice.', peer=REQUIRED, id=REQUIRED, wait=10)
+def cursor_changed(ctx, name, peer, before):
+    """Poll probe: the cursor behavior differs from the one read before the press."""
+    def probe():
+        cursor = read(ctx, name, peer, 'state_tool').get('cursor')
+        if not isinstance(cursor, dict):
+            return False, cursor
+        changed = (cursor.get('current'), cursor.get('desired')) != ((before or {}).get('current'), (before or {}).get('desired'))
+        return changed, cursor
+    return probe
+
+
+@block('ui_click', 'Press a UI element by id. A tab is confirmed when it is active; a control below a content pane is '
+       'clicked once at its centre and confirmed when the cursor behavior changes (wait seconds). Never presses twice.',
+       peer=REQUIRED, id=REQUIRED, wait=10)
 def ui_click(ctx, name, peer, id, wait):
     result = read(ctx, name, peer, 'ui_click', {'id': id, 'token': str(uuid.uuid4())})
+    if result.get('queued') is True:
+        before = result.get('cursor_before')
+        done, cursor = wait_for(wait, cursor_changed(ctx, name, peer, before))
+        if not done:
+            fail(name, 'postcondition', f'{peer} click on {id} did not change the cursor within {wait}s: '
+                 f'before={before} now={cursor} press={result}')
+        return {'queued': True, 'center': result.get('center'), 'cursor_before': before, 'cursor_after': cursor}
+
     def probe():
         node = read(ctx, name, peer, 'ui_state', {'id': id})['node']
         return node.get('active') is True, node
@@ -83,8 +103,9 @@ def ui_click(ctx, name, peer, id, wait):
 
 
 @block('tool_select', 'Select a toolbar family on a peer through the typed API and wait until its tab is active and its '
-       'content ready; returns the slots listed below it.', peer=REQUIRED, family=REQUIRED, wait=10)
-def tool_select(ctx, name, peer, family, wait):
+       'content ready; returns the slots listed below it. With slot the slot is clicked once afterwards and the block waits '
+       'until the cursor behavior changes.', peer=REQUIRED, family=REQUIRED, slot=None, wait=10)
+def tool_select(ctx, name, peer, family, slot, wait):
     result = read(ctx, name, peer, 'tool_select', {'family': family, 'token': str(uuid.uuid4())})
 
     def probe():
@@ -95,7 +116,17 @@ def tool_select(ctx, name, peer, family, wait):
         done, active = wait_for(wait, probe)
         if not done:
             fail(name, 'postcondition', f'{peer} family {family} not active within {wait}s: press={result} active={active}')
-    return {'pressed': result.get('pressed'), 'slots': [slot['id'] for slot in result.get('slots', [])]}
+    evidence = {'pressed': result.get('pressed'), 'slots': [item['id'] for item in result.get('slots', [])]}
+    if slot is None:
+        return evidence
+    clicked = read(ctx, name, peer, 'tool_select', {'family': family, 'slot': slot, 'token': str(uuid.uuid4())})
+    before = clicked.get('cursor_before')
+    done, cursor = wait_for(wait, cursor_changed(ctx, name, peer, before))
+    if not done:
+        fail(name, 'postcondition', f'{peer} slot {slot} of {family} did not change the cursor within {wait}s: '
+             f'before={before} now={cursor} press={clicked}')
+    evidence.update(slot_id=clicked.get('slot_id'), center=clicked.get('center'), cursor_before=before, cursor_after=cursor)
+    return evidence
 
 
 @block('read_state', 'Read one typed game-state operation (state_world, state_session, state_digest, state_tool) '
