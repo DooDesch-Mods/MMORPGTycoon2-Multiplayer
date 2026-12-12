@@ -1,5 +1,6 @@
 #include "mt2mp/net/memory_link.h"
 #include "mt2mp/net/session.h"
+#include "vendor/nlohmann/json.hpp"
 #include <cstring>
 #include <iostream>
 #include <memory>
@@ -29,9 +30,10 @@ struct World {
     std::array<bool,5> running{};
     Clock::time_point now=Clock::time_point{}+std::chrono::hours(1);
     uint8_t members;
+    std::array<uint8_t,5> optional{};
     explicit World(uint8_t mask):members(mask){}
     Session& add(uint8_t slot,session_binding::Build own=build(),uint64_t instance=0){
-        Identity id;id.lobby=lobby_id;id.session=session_id;id.own=slot;id.members=members;id.instance=instance?instance:100+slot;id.build=own;
+        Identity id;id.lobby=lobby_id;id.session=session_id;id.own=slot;id.members=members;id.optional=optional[slot];id.instance=instance?instance:100+slot;id.build=own;
         sessions[slot]=std::make_unique<Session>(network.endpoint(slot),id,[this,slot](LogLevel level,const std::string& line){logs[slot].lines.emplace_back(level,line);});
         return *sessions[slot];
     }
@@ -116,7 +118,7 @@ void build_identity(){
     World files(two);files.add(1);files.add(2,build("0.1.0",'d'));files.connect();
     require(files.at(2).failure().detail.find("Your Multiplayer files differ from the host's")!=std::string::npos,"file difference named for the host");
     World garbage(two);garbage.add(1);garbage.add(2);garbage.start(1);
-    garbage.network.inject(1,2,raw_frame(lobby_id,session_id,102,0,1,link::control_channel,text("{\"type\":\"hello\",\"for_instance\":0,\"build\":{}}")));
+    garbage.network.inject(1,2,raw_frame(lobby_id,session_id,102,0,0,link::control_channel,text("{\"type\":\"hello\",\"for_instance\":0,\"build\":{}}")));
     garbage.advance(250);
     require(garbage.at(1).state()==State::Ended&&garbage.at(1).failure().cause==Cause::ProtocolError,"hello without a build identity is a protocol error");
 }
@@ -243,7 +245,50 @@ void restart(){
     require(toClient.size()==1&&toClient[0].payload==a&&toHost.size()==1&&toHost[0].payload==b,"new streams deliver from sequence 1");
     require(world.at(2).discarded_epoch()>0,"frames for the old process were dropped");
 }
+std::vector<uint8_t> hello_frame(uint64_t instance,const session_binding::Build& own){
+    const auto body=nlohmann::json{{"type","hello"},{"for_instance",0},{"build",session_binding::encode_build(own)}}.dump();
+    return raw_frame(lobby_id,session_id,instance,0,0,link::control_channel,text(body.c_str()));
+}
+void optional_members(){
+    // The relay layout: the Host is required, every other slot may come and go.
+    World world(0b1111);world.optional[1]=0b1110;world.optional[2]=0b1100;world.optional[3]=0b1010;
+    world.add(1);world.start(1);world.advance(5000);
+    require(world.at(1).connected()&&world.at(1).present()==0b0001,"a Host with optional members is connected alone");
+    world.advance(40000);
+    require(world.at(1).connected()&&world.at(1).departed()==0,"absent optional members are not judged silent");
+    std::string error;const auto a=text("nobody");
+    require(world.at(1).send(4,a.data(),uint32_t(a.size()),0,error)&&!world.at(1).send(4,a.data(),uint32_t(a.size()),2,error),"a broadcast reaches nobody, a named absent target is refused");
+    world.add(2);world.start(2);world.advance(1500);
+    require(world.at(2).connected()&&world.at(1).present()==0b0011&&world.at(2).present()==0b0011,"a client that joins later is heard and acknowledged");
+    const auto b=text("welcome");
+    require(world.at(1).send(4,b.data(),uint32_t(b.size()),0,error),"Host sends to the joined client");world.advance(250);
+    const auto got=world.at(2).drain(10);
+    require(got.size()==1&&got[0].payload==b,"the first message of the new stream arrives");
+    world.add(3);world.start(3);world.advance(2500);
+    require(world.at(1).present()==0b0111&&world.at(2).present()==0b0111&&world.at(3).present()==0b0111,"clients find each other through repeated hellos");
+    const auto c=text("between clients");
+    require(world.at(2).send(5,c.data(),uint32_t(c.size()),3,error),"a client sends to another client");world.advance(250);
+    const auto between=world.at(3).drain(10);
+    require(between.size()==1&&between[0].slot==2&&between[0].payload==c,"the client message arrives with its sender");
+    const auto roster=text("{\"roster\":1}");
+    require(world.at(1).send(link::membership_channel,roster.data(),uint32_t(roster.size()),2,error),"the membership channel is open to the layer above");world.advance(250);
+    const auto lane=world.at(2).drain(10);
+    require(lane.size()==1&&lane[0].channel==link::membership_channel,"a membership message arrives on its own channel");
+    const auto application=text("app");
+    world.at(1).send(4,application.data(),3,2,error);world.at(1).send(link::membership_channel,roster.data(),uint32_t(roster.size()),2,error);world.advance(250);
+    const auto wanted=world.at(2).drain(10,[](uint8_t channel){return channel==link::membership_channel;});
+    require(wanted.size()==1&&wanted[0].channel==link::membership_channel&&world.at(2).drain(10).size()==1,"drain can leave other channels queued");
+    world.running[3]=false;world.advance(22000);
+    require(world.at(1).connected()&&world.at(1).departed()==0b0100&&world.at(2).connected()&&world.at(2).departed()==0,"a lost client departs from the Host, the other client does not judge it");
+    world.network.inject(1,3,hello_frame(103,build()));world.advance(250);
+    require(world.at(1).departed()==0b0100&&world.at(1).present()==0b0011,"the old process of a departed client stays out");
+    world.network.reconnect(3);world.add(3,build(),777);world.start(3);world.advance(2500);
+    require(world.at(1).departed()==0&&world.at(1).remote_instance(3)==777&&world.at(1).restarted_mask()&0b0100&&world.at(1).present()==0b0111,"a restarted process takes the slot again");
+    require(world.at(3).connected()&&world.logs[1].has(LogLevel::Info,"returned with a new process"),"the returned client is connected");
+    world.network.inject(1,3,raw_frame(lobby_id,session_id,777,0,0,4,text("x")));world.advance(250);
+    require(world.at(1).state()==State::Ended&&world.at(1).failure().detail.find("unsequenced outside the control channel")!=std::string::npos,"an unsequenced application frame is a protocol error");
+}
 int main()try{
-    handshake();ordering();late_acknowledgement();build_identity();silence();unanswered_hello();leave();link_faults();packet_checks();stream_gap();restart();
+    handshake();ordering();late_acknowledgement();build_identity();silence();unanswered_hello();leave();link_faults();packet_checks();stream_gap();restart();optional_members();
     std::cout<<checks<<" net session cases passed\n";return 0;
-}catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}
+}catch(const std::exception& cause){std::cerr<<cause.what()<<" (check "<<checks<<")\n";return 1;}
