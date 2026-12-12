@@ -451,7 +451,7 @@ public:
 MonsterLivePort monster_live_port;
 void live_update_entry(uintptr_t object,float dt){
     bool natural=false;std::string natural_error;if(!interventions::actors::live::monster_update(object,dt,natural,natural_error))return;if(natural)return;
-    if(!monster_live_port.active()||management_runtime::intervention_replaying()){reinterpret_cast<LiveUpdate>(live_update_hook.original)(object,dt);return;}
+    if(!monster_live_port.active()||families::management::intervention_replaying()){reinterpret_cast<LiveUpdate>(live_update_hook.original)(object,dt);return;}
     bool owned=false;LiveLocal local;std::string error;
     try{const auto caller=uintptr_t(_ReturnAddress());Memory m;
         if(!monster_live_port.classify(object,owned,local,error)){monster_live_port.failed(error);return;}
@@ -464,7 +464,7 @@ void live_update_entry(uintptr_t object,float dt){
 }
 float live_adjust_entry(uintptr_t object,int32_t attribute,float delta,uintptr_t source,bool fifth){
     bool shared_actor=false;std::string actor_error;if(!interventions::actors::live::adjustment(object,shared_actor,actor_error))return 0.0f;if(shared_actor)return 0.0f;
-    if(!monster_live_port.active()||management_runtime::intervention_replaying())return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);
+    if(!monster_live_port.active()||families::management::intervention_replaying())return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);
     bool owned=false;LiveLocal local;std::string error;
     try{Memory m;if(!monster_live_port.classify(object,owned,local,error)){monster_live_port.failed(error);return 0.0f;}
         if(!owned)return reinterpret_cast<LiveAdjust>(live_adjust_hook.original)(object,attribute,delta,source,fifth);

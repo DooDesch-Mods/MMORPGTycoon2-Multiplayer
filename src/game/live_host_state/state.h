@@ -4,7 +4,7 @@
 #include "vip_transitions.h"
 #include "monster_state.h"
 #include "marketing_authority/state.h"
-#include "management_live_state.h"
+#include "../families/management/live_state.h"
 #include "release_cycle_state.h"
 #include "control_input/control_replica.h"
 #include "party_frame_state.h"

@@ -172,8 +172,8 @@ void unshared(){
     need(!host->controller.submit_building_status(uuid,BuildingStatusIntent{},1,cause)&&!host->controller.status().locked&&
          host->controller.can_retire_lobby(),"Host unshared refusal blocked retirement");
     need(client->controller.submit_logo(uuid,logo(),2,cause),"shared action refused after unshared refusal");
-    need(tc::ordered_unshared_action(Action::PlaceBoss)&&!tc::ordered_unshared_action(Action::SetLogo)&&
-         !tc::ordered_unshared_action(Action::EditGroup),"ordered unshared action set differs");
+    need(!mt2mp::game::families::unshared(Action::PlaceBoss).empty()&&mt2mp::game::families::unshared(Action::SetLogo).empty()&&
+         mt2mp::game::families::unshared(Action::EditGroup).empty(),"ordered unshared action set differs");
     Request probe;
     for(const auto action:{Action::PlaceBoss,Action::EditModularBuilding,Action::DistrictStroke,Action::EditZone,Action::ReleaseCycle}){
         probe.action=action;std::string why;

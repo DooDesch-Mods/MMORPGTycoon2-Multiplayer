@@ -1,24 +1,6 @@
 #pragma once
 #include "action_session.h"
 namespace mt2mp::action_session::tick_commands {
-// Actions that the ordered executor never admits (TypedNativeEngine::execute_action
-// names none of them). A submit of one would only be rejected after ordering, and that
-// rejection locks the tick executor for the whole session, so the Controller refuses them
-// before ordering and the capture that produced them is consumed.
-inline bool ordered_unshared_action(Action action){
-    switch(action){
-    case Action::SetRegionPreset:case Action::SetBugFix:case Action::StartResearch:case Action::SetResearchWorkers:
-    case Action::CommitResearch:case Action::EditPropText:case Action::ReorderBossPhase:case Action::EditServiceMembership:
-    case Action::EditDistrictText:case Action::MoveDistrictTitle:case Action::MoveGroup:case Action::RemoveGroup:
-    case Action::PlaceBoss:case Action::DungeonInput:case Action::EditDistrict:case Action::EditZone:
-    case Action::DistrictStroke:case Action::EditModularBuilding:case Action::ReleaseCycle:case Action::Intervention:
-    case Action::SetCharacterHealth:case Action::SetCharacterMana:case Action::SetCharacterRage:case Action::SetCharacterSpeed:
-    case Action::EditCharacterMembership:case Action::EditAbilityMembership:case Action::SetBuildingStatus:
-    case Action::SetDungeonAtmosphere:case Action::SetDungeonPalette:case Action::EditDungeonGizmo:case Action::SetDungeonLighting:
-        return true;
-    default:return false;
-    }
-}
 inline bool ordered_dungeon_creation(const Request& request){
     return request.dungeon_building&&request.action==Action::PlaceBuilding&&
         request.dungeon_scene=="world"&&request.building.type=="DungeonExterior";

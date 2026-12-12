@@ -1,58 +1,60 @@
 #include "mt2mp/hooks/original_body.h"
-#include "district_edit_runtime.h"
-#include "management_runtime.h"
-#include "management_live_port.h"
-#include "dungeon_gizmo_runtime.h"
-#include "world_zone_runtime.h"
-#include "toon_thought_lifetime.h"
-#include "character_calendar_native.h"
-#include "service_live_reader.h"
-#include "general_project_runtime.h"
-#include "subscriber_lifecycle/save_scope.h"
-#include "gm_ticket_publication.h"
-#include "gm_ticket_reference.h"
-#include "gm_ticket_native.h"
-#include "gm_policy_native.h"
-#include "gm_policy_spatial.h"
-#include "game_rules_native.h"
-#include "game_rules_event_observer.h"
-#include "intervention_census.h"
-#include "intervention_records.h"
-#include "intervention_native.h"
-#include "intervention_actor_live.h"
-#include "intervention_actor_native.h"
-#include "control_input/control_runtime.h"
-#include "tutorial_replication/native.h"
+#include "../../district_edit_runtime.h"
+#include "runtime.h"
+#include "family.h"
+#include "../runtime.h"
+#include "live_port.h"
+#include "../../dungeon_gizmo_runtime.h"
+#include "../../world_zone_runtime.h"
+#include "../../toon_thought_lifetime.h"
+#include "../../character_calendar_native.h"
+#include "../../service_live_reader.h"
+#include "../../general_project_runtime.h"
+#include "../../subscriber_lifecycle/save_scope.h"
+#include "../../gm_ticket_publication.h"
+#include "../../gm_ticket_reference.h"
+#include "../../gm_ticket_native.h"
+#include "../../gm_policy_native.h"
+#include "../../gm_policy_spatial.h"
+#include "../../game_rules_native.h"
+#include "../../game_rules_event_observer.h"
+#include "../../intervention_census.h"
+#include "../../intervention_records.h"
+#include "../../intervention_native.h"
+#include "../../intervention_actor_live.h"
+#include "../../intervention_actor_native.h"
+#include "../../control_input/control_runtime.h"
+#include "../../tutorial_replication/native.h"
 #include <algorithm>
 #include <cmath>
-#include "release_ui_owner.h"
+#include "../../release_ui_owner.h"
 #include <bit>
 #include <functional>
 #include <cstring>
-#include "typed_action_runtime.h"
-#include "typed_action/tick_authority.h"
+#include "../../typed_action_runtime.h"
+#include "../../typed_action/tick_authority.h"
 #include "mt2mp/core/config.h"
-#include "session_provider.h"
-#include "native_open_runtime.h"
-#include "hud_time_runtime.h"
-#include "initial_release/release_entry.h"
-#include "initial_release/release_bytes.h"
-#include "monster_target_key.h"
-#include "live_host_state/native_port.h"
-#include "live_host_state/economic_fence.h"
-#include "live_host_state/memory_query_timing.h"
-#include "placement_tool/tool_reader.h"
-#include "marketing_authority/readback.h"
-#include "world_targets.h"
-#include "ui_remove/native_call/ui_native_call.h"
-#include "region_saved_identity.h"
-#include "dungeon_scene_identity_runtime.h"
-#include "ui_path_runtime.h"
-#include "management_service_graph_read.h"
-#include "management_service_graph_transition.h"
-#include "management_service_sources.h"
-#include "management_service_lock.h"
-#include "management_service_price_witness.h"
+#include "../../session_provider.h"
+#include "../../native_open_runtime.h"
+#include "../../hud_time_runtime.h"
+#include "../../initial_release/release_entry.h"
+#include "../../initial_release/release_bytes.h"
+#include "../../monster_target_key.h"
+#include "../../live_host_state/native_port.h"
+#include "../../live_host_state/economic_fence.h"
+#include "../../live_host_state/memory_query_timing.h"
+#include "../../placement_tool/tool_reader.h"
+#include "../../marketing_authority/readback.h"
+#include "../../world_targets.h"
+#include "../../ui_remove/native_call/ui_native_call.h"
+#include "../../region_saved_identity.h"
+#include "../../dungeon_scene_identity_runtime.h"
+#include "../../ui_path_runtime.h"
+#include "service_graph_read.h"
+#include "service_graph_transition.h"
+#include "service_sources.h"
+#include "service_lock.h"
+#include "service_price_witness.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/core/hash.h"
 #include "mt2mp/core/logger.h"
@@ -69,7 +71,7 @@ namespace mt2mp::game::developer_staff {uint32_t original_show(uintptr_t,uintptr
 #include <tuple>
 #include <cstdio>
 
-namespace mt2mp::game::management_runtime {
+namespace mt2mp::game::families::management {
 namespace {
 namespace a=action_session;namespace live=live_host_state;
 using Void=void(*)(void*);using Funds=bool(*)(void*,int32_t);
@@ -157,8 +159,8 @@ uint32_t uid_lookup(uintptr_t image,uint64_t uid,uintptr_t& result)noexcept{
     __try{result=uintptr_t(reinterpret_cast<void*(*)(uint64_t)>(image+0x481f60)(uid));return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 
-#include "toon_thought_lifetime.inc"
-#include "building_uptime_native.inc"
+#include "../../toon_thought_lifetime.inc"
+#include "../../building_uptime_native.inc"
 bool read_services(Runtime&,const a::Context&,const a::Binding&,const a::ManagementIntent&,Local&,a::ManagementState&,std::string&);
 bool read_employment(Runtime& r,Local& local,int32_t& count,std::vector<std::array<uint8_t,2>>& flags,std::string& e){
     uintptr_t data=0;int32_t size=0,capacity=0;flags.clear();
@@ -221,8 +223,8 @@ bool capture(Runtime& r,void* receiver,const a::ManagementIntent& intent,uintptr
     if(ordered&&intent.op==a::ManagementOp::HireGameMaster){bool affordable=false;const auto fault=hire_afford(r.image,local.pin.business,affordable);if(fault||!affordable||local.lounge_count>=50){reject(r,"Management Hire original affordability/capacity failed SEH="+std::to_string(fault));return false;}}
     auto id=uuid(e);if(id.empty()){reject(r,e);return false;}r.pending=Pending{c,b,intent,id,ordered};++r.captures;return true;
 }
-#include "management_service_price_runtime.inc"
-#include "management_services.inc"
+#include "service_price_runtime.inc"
+#include "services.inc"
 void gm(bool hire,void* receiver,uintptr_t caller){auto* r=published.load(std::memory_order_acquire);const auto original=hire?r->hire:r->fire;
     if(r->replay||!net::session_wire::connected()||caller!=r->image+(hire?0x6f1af7:0x6f1a90)){original(receiver);return;}
     if(hire&&typed_action_runtime::controller_status().value("ordered",false)){reject(*r,"Ordered Management Hire requires before-payment UI capture");return;}
@@ -322,7 +324,7 @@ uint32_t original(Call& c){uint32_t seh=0;auto& r=*c.runtime;__try{
     if(c.price_constructed){__try{price_destroy(r,c.price);c.price_cleaned=true;}__except(EXCEPTION_EXECUTE_HANDLER){if(!seh)seh=GetExceptionCode();}}
     return seh;
 }
-#include "gm_ticket_hooks.inc"
+#include "../../gm_ticket_hooks.inc"
 }
 bool capture_loan(bool repay,void* receiver,const void* key,uintptr_t caller,bool& accepted){
     auto* r=published.load(std::memory_order_acquire);if(!r||r->replay||!net::session_wire::connected()||caller!=r->image+(repay?0x73af5d:0x73af13))return false;
@@ -335,25 +337,27 @@ bool enable(std::string& e){
     if(GetCurrentThreadId()!=r->thread)return fail(e,"Management hook requires bound Mainthread");if(r->ready){e.clear();return true;}
     if(r->attempted)return fail(e,"Management hook installation failed earlier; no retry: "+r->install_cause);r->attempted=true;
     struct Keep {Runtime& r;std::string& e;~Keep(){if(!e.empty())r.install_cause=e;}} keep{*r,e};
-    uint32_t thread=0;std::string sha;if(!native::read_resolver_receipt(r->image,thread,sha,e)||thread!=r->thread||sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb")return fail(e,"Management exact EXE/Mainthread differs: "+e);
+    // FindUID and the affordability check are called by the commit path, so their bodies are proven too. The preview
+    // ID redirect hooks FindUID during a session, so its body is checked against the original bytes.
     std::vector<unsigned char> lookup_body(176);if(!r->memory.copy(r->image+0x481f60,lookup_body.data(),lookup_body.size(),e))return fail(e,e);
     if(!mt2mp::hooks::framework::verify_original_hash(r->image+0x481f60,lookup_body.data(),lookup_body.size(),"d2c2be1bb3209723b1b5fe48ad4aaf8bb1c8676b35caaa63b000f5b298e090af",e))return fail(e,"Management original FindUID body differs: "+e);
-    std::vector<unsigned char> afford_body(32);if(!r->memory.copy(r->image+0x55200,afford_body.data(),afford_body.size(),e)||mt2mp::sha256(afford_body)!="f743600a807eb2caf8a0e9f7bed2dae3fa941212661a1bd6505b313b2300c040")return fail(e,e.empty()?"Management original affordability body differs":e);
-    struct Hook {uintptr_t rva;size_t size;const char* sha;void* entry;void** original;};
-    const Hook hooks[]{
-        {0x56e40,304,"c5b44c3816ea9a57c45fbcd369e872a97344d90edb3694a7a7975fd7e85e3a51",reinterpret_cast<void*>(&hire_entry),reinterpret_cast<void**>(&r->hire)},
-        {0x56f70,304,"341f7769a454e4f667585a23a9c30a267e68646f80f88e43e33aa856258382cb",reinterpret_cast<void*>(&fire_entry),reinterpret_cast<void**>(&r->fire)},
-        {0x6f1a10,624,"200b4dc37700b313069f52dc1541dceb36f34daf6808804ea8cc5764b3bbcec6",reinterpret_cast<void*>(&gm_window_entry),reinterpret_cast<void**>(&r->gm_window)},
-        {0x4f2740,128,"e51e77374b75b3a17ba6f2858006f9b42d27a09ab3208afd19d551a5bda006c3",reinterpret_cast<void*>(&funds_entry),reinterpret_cast<void**>(&r->funds)},
-        {0x7dad60,1024,"4ff76cd3c613a1d2baf1963ed81f464d19e917a7b6771bd662336becb2dc5f61",reinterpret_cast<void*>(&statistics_entry),reinterpret_cast<void**>(&r->statistics)},
-        {0x773860,1296,"066f3c6e942a539d9737fe7cc2ce5397e96b944d151ae1646a6d2624e70946d3",reinterpret_cast<void*>(&overview_entry),reinterpret_cast<void**>(&r->overview)},
-        {0x4e4cf0,208,"56173936120b308354ec56fc03eca6fceff126431cee86b9cd8928563433770a",reinterpret_cast<void*>(&toggle_release_entry),reinterpret_cast<void**>(&r->toggle_release)},
-        {0x247e80,176,"513c63d4012882696f0158796185cbbfe0dc2d8ca2a3188ba84321d591e1b75e",reinterpret_cast<void*>(&service_price_entry),reinterpret_cast<void**>(&r->service_price)},
-        {0x247f30,128,"67332d01603728f50056a6163c40da65b7cf9af94af6249f69a544cb8dc86dea",reinterpret_cast<void*>(&service_sync_entry),reinterpret_cast<void**>(&r->service_sync)},
-        {0x2e1a80,144,"48660869b4e82c0650efae7a0aea9f0b31d3697377bc57c4e7c6cafd3c8c14f6",reinterpret_cast<void*>(&purchase_statistic_entry),reinterpret_cast<void**>(&r->purchase_statistic)}};
-    for(const auto& h:hooks){std::vector<unsigned char> body(h.size);if(!r->memory.copy(r->image+h.rva,body.data(),body.size(),e)||mt2mp::sha256(body)!=h.sha)return fail(e,e.empty()?"Management original body differs RVA="+std::to_string(h.rva):e);}
-    for(const auto& h:hooks){const auto created=MH_CreateHook(reinterpret_cast<void*>(r->image+h.rva),h.entry,h.original);if(created!=MH_OK||!*h.original)return fail(e,"Management hook create failed RVA="+std::to_string(h.rva)+" status="+std::to_string(created)+" original="+hook_cause());
-        const auto enabled=MH_EnableHook(reinterpret_cast<void*>(r->image+h.rva));if(enabled!=MH_OK)return fail(e,"Management hook enable failed RVA="+std::to_string(h.rva)+" status="+std::to_string(enabled)+" original="+hook_cause());}
+    constexpr CodeProof callees[]{
+        {0x55200,32,"f743600a807eb2caf8a0e9f7bed2dae3fa941212661a1bd6505b313b2300c040"}};
+    constexpr std::string_view world="Co-op source-first world and management batch",batch="Co-op source-first management batch",
+        gm="GameMaster management window command",service="Co-op source-first service pricing and character Rename UI",
+        statistic="Co-op source-first building text, Boss phase order and statistic purchase";
+    const Hook routes[]{
+        {world,{0x56e40,304,"c5b44c3816ea9a57c45fbcd369e872a97344d90edb3694a7a7975fd7e85e3a51"},reinterpret_cast<void*>(&hire_entry),reinterpret_cast<void**>(&r->hire)},
+        {world,{0x56f70,304,"341f7769a454e4f667585a23a9c30a267e68646f80f88e43e33aa856258382cb"},reinterpret_cast<void*>(&fire_entry),reinterpret_cast<void**>(&r->fire)},
+        {gm,{0x6f1a10,624,"200b4dc37700b313069f52dc1541dceb36f34daf6808804ea8cc5764b3bbcec6"},reinterpret_cast<void*>(&gm_window_entry),reinterpret_cast<void**>(&r->gm_window)},
+        {world,{0x4f2740,128,"e51e77374b75b3a17ba6f2858006f9b42d27a09ab3208afd19d551a5bda006c3"},reinterpret_cast<void*>(&funds_entry),reinterpret_cast<void**>(&r->funds)},
+        {world,{0x7dad60,1024,"4ff76cd3c613a1d2baf1963ed81f464d19e917a7b6771bd662336becb2dc5f61"},reinterpret_cast<void*>(&statistics_entry),reinterpret_cast<void**>(&r->statistics)},
+        {batch,{0x773860,1296,"066f3c6e942a539d9737fe7cc2ce5397e96b944d151ae1646a6d2624e70946d3"},reinterpret_cast<void*>(&overview_entry),reinterpret_cast<void**>(&r->overview)},
+        {batch,{0x4e4cf0,208,"56173936120b308354ec56fc03eca6fceff126431cee86b9cd8928563433770a"},reinterpret_cast<void*>(&toggle_release_entry),reinterpret_cast<void**>(&r->toggle_release)},
+        {service,{0x247e80,176,"513c63d4012882696f0158796185cbbfe0dc2d8ca2a3188ba84321d591e1b75e"},reinterpret_cast<void*>(&service_price_entry),reinterpret_cast<void**>(&r->service_price)},
+        {service,{0x247f30,128,"67332d01603728f50056a6163c40da65b7cf9af94af6249f69a544cb8dc86dea"},reinterpret_cast<void*>(&service_sync_entry),reinterpret_cast<void**>(&r->service_sync)},
+        {statistic,{0x2e1a80,144,"48660869b4e82c0650efae7a0aea9f0b31d3697377bc57c4e7c6cafd3c8c14f6"},reinterpret_cast<void*>(&purchase_statistic_entry),reinterpret_cast<void**>(&r->purchase_statistic)}};
+    if(!install(family,r->thread,r->image,callees,routes,e))return fail(e,e+" original="+hook_cause());
     if(!gm_enable(*r,e)||!policy_enable(*r,e)||!rules_enable(*r,e)||!intervention_enable(*r,e)||!interventions::actors::live::enable(e)||!control_input::runtime::enable(e)||!thought_native::enable(*r,e)||!uptime_native::enable(*r,e))return false;r->ready=true;e.clear();return true;
 }
 namespace {
@@ -395,10 +399,10 @@ bool gm_ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e
     }catch(const std::exception& ex){e=std::string("GM UI fixture exception: ")+ex.what();}catch(...){e="GM UI fixture nonstandard exception";}
     out["ui_attempted"]=attempted;if(r&&r->gm_ui_proofs.contains(token)){r->gm_ui_locked=true;r->gm_ui_cause=e;out["cause"]=e;r->gm_ui_proofs[token]=out;}return false;
 }
-#include "management_loan_ui.inc"
-#include "management_campaign_ui.inc"
-#include "management_service_ui.inc"
-#include "management_service_price_ui.inc"
+#include "loan_ui.inc"
+#include "campaign_ui.inc"
+#include "service_ui.inc"
+#include "service_price_ui.inc"
 bool pending_ui(){auto* r=published.load(std::memory_order_acquire);return r&&(r->pending.has_value()||policy_pending()||rules_pending()||intervention_pending()||control_input::runtime::pending()||r->replay);}
 bool ordered_pending(const a::Context& c,const a::Binding& b,int32_t amount,std::string& id){auto* r=published.load(std::memory_order_acquire);if(!r||GetCurrentThreadId()!=r->thread||r->replay||!r->pending)return false;const auto& p=*r->pending;if(!p.ordered||p.context!=c||p.binding!=b||!a::ordered_management(p.intent)||p.intent.value!=amount)return false;id=p.id;return !id.empty();}
 bool retire_lobby(std::string& e){
@@ -485,14 +489,14 @@ nlohmann::json status(){auto* r=published.load(std::memory_order_acquire);if(!r)
     {"after",v.evidence.management_after?a::management_state_observation(*v.evidence.management_after):nlohmann::json(nullptr)},
     {"ledger_before",a::management_ledger_observation(v.evidence.before)},{"ledger_after",a::management_ledger_observation(v.evidence.after)},{"price_changed_destinations",v.price_changed_destinations}};
     return {{"ready",r->ready},{"pending",r->pending.has_value()},{"captures",r->captures},{"submitted",r->submitted},{"rejected",r->rejected},{"cause",r->cause},{"operations",operations},{"game_rules",rules_status()},{"gm_policy",policy_status()},{"interventions",intervention_status()},{"building_uptime",{{"suppressed",uptime_native::suppressed},{"forwarded",uptime_native::forwarded},{"failed",uptime_native::failed},{"cause",uptime_native::fault}}}};}
-#include "management_live_port.inc"
-#include "gm_policy_runtime.inc"
-#include "game_rules_runtime.inc"
-#include "game_rules_ui.inc"
-#include "game_rules_numeric_ui.inc"
-#include "game_rules_event_observer.inc"
-#include "gm_policy_ui.inc"
-#include "intervention_runtime.inc"
-#include "intervention_subscriber_live.inc"
+#include "live_port.inc"
+#include "../../gm_policy_runtime.inc"
+#include "../../game_rules_runtime.inc"
+#include "../../game_rules_ui.inc"
+#include "../../game_rules_numeric_ui.inc"
+#include "../../game_rules_event_observer.inc"
+#include "../../gm_policy_ui.inc"
+#include "../../intervention_runtime.inc"
+#include "../../intervention_subscriber_live.inc"
 bool intervention_replaying(){const auto* r=published.load(std::memory_order_acquire);return control_input::runtime::replaying()||(r&&GetCurrentThreadId()==r->thread&&r->replay&&interventions_runtime.original_active);}
 }

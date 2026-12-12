@@ -11,7 +11,7 @@
 #include "mt2mp/core/framework_runtime.h"
 #include "release_reference_reader.h"
 #include "general_project_runtime.h"
-#include "management_runtime.h"
+#include "families/management/runtime.h"
 #include "hud_time_runtime.h"
 #include "initial_release/release_entry.h"
 #include "initial_release/release_bytes.h"
@@ -228,7 +228,7 @@ bool enable(std::string& e){auto* r=published.load(std::memory_order_acquire);if
 }
 bool read_ordered_state(Runtime& r,nlohmann::json& out,std::string& e){
     out=nlohmann::json::object();
-    if(!r.ready||GetCurrentThreadId()!=r.thread||r.unknown||r.pending||management_runtime::pending_ui()||cycle_runtime.pending||!cycle_runtime.finalize_id.empty())return fail(e,"Release ordered read requires ready Mainthread and no retained input");
+    if(!r.ready||GetCurrentThreadId()!=r.thread||r.unknown||r.pending||families::management::pending_ui()||cycle_runtime.pending||!cycle_runtime.finalize_id.empty())return fail(e,"Release ordered read requires ready Mainthread and no retained input");
     bool inside=false;if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"Release ordered read requires actual original Go scope":e);
     a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||!ordered||Config::instance().is_host!=(c.role==a::Role::Host))return fail(e,e.empty()?"Release ordered read requires actual role and idle binding":e);
     p::Local local;p::State state;a::Ledger ledger;if(!sample(r,c,b,local,state,ledger,e,true))return false;
@@ -244,7 +244,7 @@ bool ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
         const auto command=args.at("command").get<std::string>(),snapshot=args.at("snapshot_uuid").get<std::string>();token=args.at("token").get<std::string>();
         if((command!="Show"&&command!="SetMinor"&&command!="SetHotfix"&&command!="AllocatePayment")||!monster_target_key::uuid(token)||!monster_target_key::uuid(snapshot))return fail(e,"Release UI fixture command or UUID invalid");
         if(r->ui_proofs.contains(token)){out=r->ui_proofs.at(token);out["replay_rejected"]=true;return fail(e,"Release UI fixture token consumed; no replay");}
-        if(r->ui_proof_locked)return fail(e,r->ui_proof_cause);if(r->ui_proofs.size()>=64||r->pending||management_runtime::pending_ui()||cycle_runtime.pending||!cycle_runtime.finalize_id.empty())return fail(e,"Release UI fixture requires empty pending owners and retained capacity");
+        if(r->ui_proof_locked)return fail(e,r->ui_proof_cause);if(r->ui_proofs.size()>=64||r->pending||families::management::pending_ui()||cycle_runtime.pending||!cycle_runtime.finalize_id.empty())return fail(e,"Release UI fixture requires empty pending owners and retained capacity");
         bool inside=false;if(!typed_action_runtime::original_go_admission(inside,e)||!inside)return fail(e,e.empty()?"Release UI fixture requires actual original Go scope":e);
         a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||!ordered||Config::instance().is_host!=(c.role==a::Role::Host))return fail(e,e.empty()?"Release UI fixture requires actual ordered role and idle binding":e);
         building_mixed_identity::opened_file::CurrentWorld world;if(!native_open_runtime::read_current_world(world,e)||world.uuid!=snapshot||c.snapshot_uuid!=snapshot||world.world_epoch!=b.native_epoch||world.generation!=b.native_generation||args.at("epoch").get<uint64_t>()!=b.native_epoch||args.at("generation").get<uint64_t>()!=b.native_generation)return fail(e,e.empty()?"Release UI fixture actual Origin/Binding differs":e);
@@ -255,14 +255,14 @@ bool ui_fixture(const nlohmann::json& args,nlohmann::json& out,std::string& e){
         if(!target)return fail(e,"Release UI fixture requires one actual matching planner window"+(window_error.empty()?std::string{}:": "+window_error));
         if(command=="Show"){if(!hud_time_runtime::verify_window_show_hook(r->image+0x827210,e))return false;}
         else for(const auto& guard:initial_release::bytes::guards)if(guard.rva==0x970590||guard.rva==0x9708c0||guard.rva==0x111f720){std::vector<unsigned char> actual(guard.size);if(!r->memory.copy(r->image+guard.rva,actual.data(),actual.size(),e)||std::memcmp(actual.data(),guard.data,guard.size))return fail(e,e.empty()?"Release UI fixture original record body differs":e);}
-        const auto captures=r->captures,rejected_before=r->rejected;const auto management_before=management_runtime::status();out["token"]=token;out["command"]=command;out["desired_funds"]=desired;out["unknown"]=true;r->ui_proofs.emplace(token,out);r->ui_proof_locked=true;r->ui_proof_cause="Release UI fixture call unconfirmed; no replay";out["ui_attempted"]=true;r->ui_proofs[token]=out;
+        const auto captures=r->captures,rejected_before=r->rejected;const auto management_before=families::management::status();out["token"]=token;out["command"]=command;out["desired_funds"]=desired;out["unknown"]=true;r->ui_proofs.emplace(token,out);r->ui_proof_locked=true;r->ui_proof_cause="Release UI fixture call unconfirmed; no replay";out["ui_attempted"]=true;r->ui_proofs[token]=out;
         UiFixtureCall call;bool ok=false;std::string id;e.clear();
-        if(command=="Show"){attempted=true;const auto exception=developer_staff::original_show(r->image,target);out["exception"]=exception;out["ui_returned"]=exception==0;ok=!exception&&window(*r,target,1,e)&&!r->pending&&!management_runtime::pending_ui()&&!cycle_runtime.pending;out["shown"]=ok;}
+        if(command=="Show"){attempted=true;const auto exception=developer_staff::original_show(r->image,target);out["exception"]=exception;out["ui_returned"]=exception==0;ok=!exception&&window(*r,target,1,e)&&!r->pending&&!families::management::pending_ui()&&!cycle_runtime.pending;out["shown"]=ok;}
         else{attempted=true;invoke_fixture(r->image,target,command.c_str(),call);out["record_constructed"]=call.constructed;out["callback_attempted"]=call.attempted;out["ui_returned"]=call.returned;out["ui_accepted"]=call.accepted;out["record_confirmed"]=call.label;out["record_cleanup_confirmed"]=call.cleaned;out["exception"]=call.exception;out["cleanup_exception"]=call.cleanup_exception;
             ok=call.constructed&&call.label&&call.attempted&&call.returned&&call.accepted&&call.cleaned&&!call.exception&&!call.cleanup_exception;
-            if(ok){if(command=="AllocatePayment")ok=management_runtime::ordered_pending(c,b,desired,id);else{ok=r->captures==captures+1&&r->pending&&r->pending->ordered&&r->pending->context==c&&r->pending->binding==b&&p::ordered_type(r->pending->intent)&&r->pending->intent.type==(command=="SetMinor"?2:1);if(ok)id=r->pending->id;}}}
+            if(ok){if(command=="AllocatePayment")ok=families::management::ordered_pending(c,b,desired,id);else{ok=r->captures==captures+1&&r->pending&&r->pending->ordered&&r->pending->context==c&&r->pending->binding==b&&p::ordered_type(r->pending->intent)&&r->pending->intent.type==(command=="SetMinor"?2:1);if(ok)id=r->pending->id;}}}
         std::string read_error;if(!sample(*r,c,b,after_local,after,after_money,read_error,true)||after_local!=local||after!=before||after_money!=money){ok=false;if(read_error.empty())read_error="Release UI fixture changed gameplay/RNG/owners/Ledger before ordering";}
-        if(!ok){if(!read_error.empty())e=read_error;else if(e.empty()){if(command=="AllocatePayment"){const auto current=management_runtime::status();if(current.value("rejected",uint64_t{})>management_before.value("rejected",uint64_t{}))e=current.value("cause",std::string{});}else if(r->rejected>rejected_before)e=r->cause;if(e.empty())e="Release UI fixture original callback or capture unconfirmed";}r->ui_proof_cause=e;out["cause"]=e;r->ui_proofs[token]=out;return false;}
+        if(!ok){if(!read_error.empty())e=read_error;else if(e.empty()){if(command=="AllocatePayment"){const auto current=families::management::status();if(current.value("rejected",uint64_t{})>management_before.value("rejected",uint64_t{}))e=current.value("cause",std::string{});}else if(r->rejected>rejected_before)e=r->cause;if(e.empty())e="Release UI fixture original callback or capture unconfirmed";}r->ui_proof_cause=e;out["cause"]=e;r->ui_proofs[token]=out;return false;}
         if(command!="Show"){out["captured"]=true;out["action_uuid"]=id;}out["unknown"]=false;r->ui_proofs[token]=out;r->ui_proof_locked=false;r->ui_proof_cause.clear();e.clear();return true;
     }catch(const std::exception& ex){e=std::string("Release UI fixture exception: ")+ex.what();}
     catch(...){e="Release UI fixture nonstandard exception";}

@@ -6,20 +6,20 @@
 #include <vector>
 #include <type_traits>
 #include <stdexcept>
-#include "typed_action/management_action.h"
-#include "service_live_state.h"
-#include "analytics_state.h"
-#include "subscriber_demand_state.h"
-#include "scenario_intro_state.h"
-#include "toon_thought_state.h"
-#include "dungeon_gizmo_live_state.h"
-#include "general_project_codec.h"
-#include "gm_ticket_publication.h"
-#include "gm_policy_state.h"
-#include "game_rules_state.h"
-#include "subscriber_intervention.h"
-#include "intervention_actor_state.h"
-#include "intervention_actor_lifecycle.h"
+#include "action.h"
+#include "../../service_live_state.h"
+#include "../../analytics_state.h"
+#include "../../subscriber_demand_state.h"
+#include "../../scenario_intro_state.h"
+#include "../../toon_thought_state.h"
+#include "../../dungeon_gizmo_live_state.h"
+#include "../../general_project_codec.h"
+#include "../../gm_ticket_publication.h"
+#include "../../gm_policy_state.h"
+#include "../../game_rules_state.h"
+#include "../../subscriber_intervention.h"
+#include "../../intervention_actor_state.h"
+#include "../../intervention_actor_lifecycle.h"
 #include <optional>
 
 namespace mt2mp::game::management_simulation {

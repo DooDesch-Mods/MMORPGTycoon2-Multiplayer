@@ -1,6 +1,6 @@
 #pragma once
-#include "management_service_graph.h"
-#include "service_membership_reader.h"
+#include "service_graph.h"
+#include "../../service_membership_reader.h"
 #include <map>
 #include <set>
 
