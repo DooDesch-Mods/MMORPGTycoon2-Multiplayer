@@ -16,16 +16,18 @@ bool ordered_render(const OrderedView& view,const MT2FW_MT2_StepReceipt* receipt
     const auto lobby_id=steam_member?steam.current_lobby_id():uint64_t{};
     const auto member_count=steam_member?steam.get_lobby_members().size():size_t{};
     const bool free_slot=member_count>=1&&member_count<4;
-    const bool ready=view.admission_ready&&view.started&&!view.leaving&&view.failure.empty()&&view.admission_error.empty()&&
-        receipt&&receipt->phase==MT2FW_MT2_STEP_HELD&&free_slot;
-    if(steam_member&&steam.is_host()&&!publication_failed){
-        const std::string next=!view.failure.empty()||!view.admission_error.empty()?"unavailable":view.leaving?"leaving":view.admission_ready?"playing":"preparing";
-        std::string detail;
-        if(!ordered_publication.publish(steam,lobby_id,next,ready,detail))metadata_failure(detail);
+    const bool session_ready=view.admission_ready&&view.started&&!view.leaving&&view.failure.empty()&&view.admission_error.empty()&&
+        receipt&&receipt->phase==MT2FW_MT2_STEP_HELD;
+    const bool ready=session_ready&&free_slot;
+    if(steam_member&&!publication_failed){
+        net::lobby::Progress progress;
+        progress.preparing=true;progress.playing=view.admission_ready;progress.session_ready=session_ready;
+        progress.failed=!view.failure.empty()||!view.admission_error.empty();
+        update_steam_lobby(progress,view.leaving&&!progress.failed);
     }
+    auto* lobby=lobby_model();
     const bool invite_ready=ready&&!publication_failed&&
-        (steam.is_host()?ordered_publication.lobby==lobby_id&&ordered_publication.joinable:
-         steam.get_lobby_data("lobby_state")=="playing");
+        (steam.is_host()?lobby&&lobby->published_joinable(lobby_id):steam.get_lobby_data("lobby_state")=="playing");
     native::WorldStatus world;
     if(!native::read_world_status(world,error))return false;
     const bool title_active=world.active_mode_index==2&&!world.title_transition_pending;

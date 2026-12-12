@@ -7,6 +7,9 @@
 #include "placement_tool/tool_reader.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/hook_engine.h"
+#include "mt2mp/net/launch_invite.h"
+#include "mt2mp/net/lobby.h"
+#include "mt2mp/net/steam_lobby_backend.h"
 #include "mt2mp/net/steam_matchmaking.h"
 #include "mt2mp/net/steam_networking.h"
 #include "mt2mp/net/snapshot_sync.h"
@@ -35,6 +38,7 @@
 
 
 #include <deque>
+#include <memory>
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/net/steam_avatars.h"
 #include "mt2mp/core/hash.h"

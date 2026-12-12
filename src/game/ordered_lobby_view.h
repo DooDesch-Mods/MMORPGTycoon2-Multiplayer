@@ -1,6 +1,5 @@
 #pragma once
 #include <native_steps_draft.h>
-#include "ordered_lobby_admission.h"
 #include "ordered_failure_text.h"
 #include <string>
 #include <string_view>
