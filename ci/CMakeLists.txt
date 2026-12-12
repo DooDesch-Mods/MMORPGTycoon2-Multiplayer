@@ -252,6 +252,7 @@ include(network_object_checks.cmake)
 
 include(logo_action_checks.cmake)
 include(family_register_checks.cmake)
+include(host_result_guard_checks.cmake)
 
 add_executable(mt2mp_test_move_selection_refresh "${MT2MP_SOURCE_ROOT}/test/test_move_selection_refresh.cpp")
 target_include_directories(mt2mp_test_move_selection_refresh PRIVATE "${MT2MP_SOURCE_ROOT}/src/game")
