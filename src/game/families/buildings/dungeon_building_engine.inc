@@ -6,25 +6,24 @@ bool dungeon_world_rows(const npc_probe::dungeon_building::Snapshot& sample,
     for(const auto& owner:owners)rows.push_back({world_.origin(),owner.key,owner.uid,owner.state});
     return true;
 }
-action::Outcome perform_dungeon_building(const action::Binding& binding,const action::Request& request,
-    const action::Evidence* authority,std::string& error){
+// Dungeon Building actions run only inside their consumed ordered command; every peer executes them itself.
+action::Outcome perform_dungeon_building(const action::Binding& binding,const action::Request& request,std::string& error){
     namespace sample=npc_probe::dungeon_building;
     using A=action::Action;
-    const bool ordered=action::tick_commands::authority::active();
     const bool history=request.action==A::UndoBuilding||request.action==A::RedoBuilding;
     action::Context context;
-    if(ordered&&(authority||!action::tick_commands::ordered_dungeon_action(request)||
+    if(!action::tick_commands::authority::active()){
+        error="Ordered Dungeon action requires current consumed command scope";return action::Outcome::RejectedNoEffect;
+    }
+    if(!action::tick_commands::ordered_dungeon_action(request)||
        !action::selected_session().current(context,error)||
        Config::instance().is_host!=(context.role==action::Role::Host)||
-       !action::tick_commands::authority::matches(context,binding,request,error))){
+       !action::tick_commands::authority::matches(context,binding,request,error)){
         if(error.empty())error="Ordered Dungeon action requires current consumed original command without Host state";
         return action::Outcome::RejectedNoEffect;
     }
-    if(!ordered&&typed_action_runtime::controller_status().value("ordered",false)){
-        error="Ordered Dungeon action requires current consumed command scope";return action::Outcome::RejectedNoEffect;
-    }
     if(!request.dungeon_building||!action::valid_dungeon_building_scene(request.dungeon_scene)||
-       !current(binding,request.snapshot_uuid,error)||(!ordered&&!live_state_)||active_dungeon_building_){
+       !current(binding,request.snapshot_uuid,error)||active_dungeon_building_){
         if(error.empty())error="Dungeon Building requires its current idle Engine and Party owner";
         return action::Outcome::RejectedNoEffect;
     }
@@ -36,9 +35,7 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
     }
     uint64_t revision=0;
     if(!action::selected_session().current(context,error)||
-       !ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)||
-       (!ordered&&(context.role==action::Role::Client)!=(authority!=nullptr))||
-       (authority&&!authority->dungeon_building_effect)){
+       !ui_move_runtime::contract::pending(typed_action_runtime::status(),request,revision,error)){
         if(error.empty())error="Dungeon Building current role or complete Host proof differs";
         return action::Outcome::RejectedNoEffect;
     }
@@ -73,11 +70,8 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
             return action::Outcome::RejectedNoEffect;
         }
     }
-    auto operation=std::make_unique<DungeonOperation>();operation->request=request;operation->binding=binding;operation->ordered=ordered;
+    auto operation=std::make_unique<DungeonOperation>();operation->request=request;operation->binding=binding;operation->ordered=true;
     if(!read_ledger(operation->ledger_before,error))return action::Outcome::RejectedNoEffect;
-    if(authority&&operation->ledger_before!=authority->before){
-        error="Dungeon Building complete Client Ledger BEFORE differs from Host";return action::Outcome::RejectedNoEffect;
-    }
     sample::Snapshot history_seed,children_seed;
     if(consumed&&!sample::prepare_history_seed(binding,request.snapshot_uuid,consumed->inverse_sample,history_seed,error))
         return action::Outcome::RejectedNoEffect;
@@ -88,13 +82,6 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
     if(!dungeon_world_rows(operation->before,initial_rows,error))return action::Outcome::RejectedNoEffect;
     for(const auto& row:initial_rows)if(world_.rows().contains(row.object_key)&&
        !world_.refresh_current(world_.origin(),row.object_key,row,error))return action::Outcome::RejectedNoEffect;
-    if(authority){
-        auto compared=operation->before.value;compared.random=authority->dungeon_building_effect->before.random;
-        if(compared!=authority->dungeon_building_effect->before){
-            error="Dungeon Building complete Client authored/Quest/reference BEFORE differs from Host";
-            return action::Outcome::RejectedNoEffect;
-        }
-    }
     if(request.action!=A::PlaceBuilding){
         if(!history||consumed->inverse_destroying||consumed->inverse_moving){
             sample::BuildingOwner target;
@@ -103,45 +90,31 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
                 if(error.empty())error="Dungeon Building current target scene differs from request";
                 return action::Outcome::RejectedNoEffect;
             }
-            if(ordered){
-                dungeon_scene_identity_runtime::Census census;std::vector<sample::BuildingOwner> owners;
-                if(!sample::read_owners(operation->before,census,owners,error))return action::Outcome::RejectedNoEffect;
-                const auto pool=std::find_if(census.pools.begin(),census.pools.end(),[&](const auto& row){return row.scene.owner.key==request.dungeon_scene;});
-                if(target.state.type!="DungeonPortal"||pool==census.pools.end()||pool->scene.owner.type!=1||
-                   std::count_if(census.pools.begin(),census.pools.end(),[&](const auto& row){
-                       return row.scene.owner.exterior_key==pool->scene.owner.exterior_key;})!=1){
-                    error="Ordered Dungeon edit requires actual Portal in its exact editable template without live Instances";
-                    return action::Outcome::RejectedNoEffect;
-                }
+            dungeon_scene_identity_runtime::Census census;std::vector<sample::BuildingOwner> owners;
+            if(!sample::read_owners(operation->before,census,owners,error))return action::Outcome::RejectedNoEffect;
+            const auto pool=std::find_if(census.pools.begin(),census.pools.end(),[&](const auto& row){return row.scene.owner.key==request.dungeon_scene;});
+            if(target.state.type!="DungeonPortal"||pool==census.pools.end()||pool->scene.owner.type!=1||
+               std::count_if(census.pools.begin(),census.pools.end(),[&](const auto& row){
+                   return row.scene.owner.exterior_key==pool->scene.owner.exterior_key;})!=1){
+                error="Ordered Dungeon edit requires actual Portal in its exact editable template without live Instances";
+                return action::Outcome::RejectedNoEffect;
             }
         }
     }
-    if(ordered){
-        if(!ordered_dungeon_scenes_.bind(context,binding,error)||!ordered_dungeon_scenes_.prepare(context,binding,error))return action::Outcome::RejectedNoEffect;
-    }else if(!live_state_->begin_dungeon_building(request,error))return action::Outcome::RejectedNoEffect;
-    const auto prior_random=operation->before.value.random;
-    if(authority&&!sample::seed(binding,request.snapshot_uuid,authority->dungeon_building_effect->before.random,error)){
-        const auto original=error;std::string cancellation;
-        if(!live_state_->cancel_dungeon_building(request,cancellation))error=cancellation+" original="+original;
-        return action::Outcome::Unknown;
-    }
-    if(authority)operation->before.value.random=authority->dungeon_building_effect->before.random;
+    if(!ordered_dungeon_scenes_.bind(context,binding,error)||!ordered_dungeon_scenes_.prepare(context,binding,error))return action::Outcome::RejectedNoEffect;
     auto& saved=*dungeon_buildings_.emplace(request.action_uuid,std::move(operation)).first->second;
     active_dungeon_building_=&saved.request;
     struct Reset {const action::Request*& scope;~Reset(){scope=nullptr;}} reset{active_dungeon_building_};
     action::Outcome outcome=action::Outcome::RejectedNoEffect;
-    if(request.action==A::PlaceBuilding)outcome=perform_place(binding,request,authority,error);
-    else if(request.action==A::MoveBuilding)outcome=perform_move(binding,request,authority,error);
-    else if(request.action==A::RemoveSnapshotBuilding)
-        outcome=perform_remove(binding,request,ordered?action::ui_capture::ReplayPurpose::OrderedExecution:authority?action::ui_capture::ReplayPurpose::ConfirmedHostApplication:
-            action::ui_capture::ReplayPurpose::HostExecution,authority,error);
-    else if(history)outcome=perform_building_history(binding,request,authority,error);
+    if(request.action==A::PlaceBuilding)outcome=perform_place(binding,request,error);
+    else if(request.action==A::MoveBuilding)outcome=perform_move(binding,request,error);
+    else if(request.action==A::RemoveSnapshotBuilding)outcome=perform_remove(binding,request,error);
+    else if(history)outcome=perform_building_history(binding,request,error);
     else error="Dungeon Building original action family is invalid";
     if(outcome!=action::Outcome::Confirmed){
         if(outcome==action::Outcome::RejectedNoEffect){
             const auto original=error;std::string cancellation;
-            if(!(ordered?ordered_dungeon_scenes_.cancel_prepare(context,binding,cancellation):live_state_->cancel_dungeon_building(request,cancellation))||
-               (authority&&!sample::seed(binding,request.snapshot_uuid,prior_random,cancellation))){
+            if(!ordered_dungeon_scenes_.cancel_prepare(context,binding,cancellation)){
                 error=cancellation+" original="+original;return action::Outcome::Unknown;
             }
         }
@@ -167,11 +140,8 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
        !dungeon_building_graph::held(saved.before,request.canonical_record_key,saved.inverse_graph,held_node,error))
         return action::Outcome::Unknown;
     bool publication_attempted=false;
-    if(ordered){
-        dungeon_scene_identity_runtime::Census admitted;
-        if(!ordered_dungeon_scenes_.confirm_template(context,binding,request,nullptr,saved.effect.mapping,admitted,publication_attempted,error,held_node))return action::Outcome::Unknown;
-    }else if(!live_state_->finish_dungeon_building(request,authority?&authority->dungeon_building_effect->mapping:nullptr,
-        saved.effect.mapping,publication_attempted,error,held_node))return action::Outcome::Unknown;
+    dungeon_scene_identity_runtime::Census admitted;
+    if(!ordered_dungeon_scenes_.confirm_template(context,binding,request,nullptr,saved.effect.mapping,admitted,publication_attempted,error,held_node))return action::Outcome::Unknown;
     std::vector<uintptr_t> inverse_operations;sample::Snapshot after_seed;
     if(!dungeon_building_graph::operations(saved.inverse_graph,inverse_operations,error)||
        !sample::publish_children(binding,request.snapshot_uuid,request,saved.before,
@@ -194,13 +164,6 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
     if((saved.inverse_moving&&(!inverse.cash.empty()||saved.ledger_before!=saved.ledger_after))||
        (!saved.inverse_moving&&(inverse.cash.size()!=1||int64_t(inverse.cash.front().amount)!=inverse_cash))){
         error="Dungeon Building inverse Cash differs from the actual complete original effect";return action::Outcome::Unknown;
-    }
-    if(authority&&saved.ledger_after!=authority->after){
-        error="Dungeon Building actual complete Ledger AFTER differs from Host";return action::Outcome::Unknown;
-    }
-    if(authority&&saved.effect!=*authority->dungeon_building_effect){
-        error="Dungeon Building actual complete authored/Quest/reference/mapping/inverse result differs from Host";
-        return action::Outcome::Unknown;
     }
     std::vector<world_state::LocalBinding> before_rows,after_rows;
     if(!dungeon_world_rows(saved.before,before_rows,error)||!dungeon_world_rows(saved.after,after_rows,error)||

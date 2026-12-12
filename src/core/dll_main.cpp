@@ -2198,12 +2198,6 @@ static void diagnostics_tick() {
             if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("live state requires exact empty arguments");
             response["ok"]=true;response["result"]=game::typed_action_runtime::status();
         }
-        else if(lab_operation=="start_typed_actions") {
-            if(!request.at("args").is_object()||!request.at("args").empty())throw std::runtime_error("typed action start requires empty arguments");
-            std::string error;response["ok"]=game::typed_action_runtime::start(error);
-            response["result"]=game::typed_action_runtime::status();
-            if(!response["ok"].get<bool>())response["error"]={{"code","TYPED_ACTION_START_REJECTED"},{"message",error}};
-        }
         else if(lab_operation=="native_build_button"||lab_operation=="read_build_ui") {
             std::string error;json result;
             response["ok"]=lab_operation=="native_build_button"?game::placement_ui_diagnostics::probe(request.at("args"),result,error):game::placement_ui_diagnostics::receipt(request.at("args"),result,error);

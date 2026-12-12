@@ -83,8 +83,8 @@ bool retire_lobby(std::string& error) {
     return true;
 }
 
-a::Outcome perform(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    return entry.perform(world, binding, request, host, error);
+a::Outcome perform(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, std::string& error) {
+    return entry.perform(world, binding, request, error);
 }
 
 bool observe(World& world, const Native& entry, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {

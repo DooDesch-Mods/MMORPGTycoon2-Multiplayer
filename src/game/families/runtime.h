@@ -46,7 +46,7 @@ struct Native {
     std::span<void (*const)()> pumps{};
     // Per-frame tick of the live state-copy session.
     void (*tick)() = nullptr;
-    a::Outcome (*perform)(World&, const a::Binding&, const a::Request&, const a::Evidence*, std::string&) = nullptr;
+    a::Outcome (*perform)(World&, const a::Binding&, const a::Request&, std::string&) = nullptr;
     bool (*observe)(World&, const a::Binding&, const a::Request&, a::Evidence&, std::string&) = nullptr;
     bool (*retire)(World&, const a::Binding&, const a::Request&, std::string&) = nullptr;
     nlohmann::json (*status)() = nullptr;
@@ -67,7 +67,7 @@ void tick();
 void status(nlohmann::json& out);
 bool pending_ui();
 bool retire_lobby(std::string& error);
-a::Outcome perform(World&, const Native&, const a::Binding&, const a::Request&, const a::Evidence* host, std::string& error);
+a::Outcome perform(World&, const Native&, const a::Binding&, const a::Request&, std::string& error);
 bool observe(World&, const Native&, const a::Binding&, const a::Request&, a::Evidence& out, std::string& error);
 bool retire(World&, const Native&, const a::Binding&, const a::Request&, std::string& error);
 

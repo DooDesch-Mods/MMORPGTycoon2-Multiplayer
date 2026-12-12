@@ -7,8 +7,8 @@ namespace rt = npc_probe::zone_action_runtime;
 namespace {
 void (*const pumps[])(){rt::tick};
 
-a::Outcome run(World&, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    return rt::perform(binding, request, host, error);
+a::Outcome run(World&, const a::Binding& binding, const a::Request& request, std::string& error) {
+    return rt::perform(binding, request, nullptr, error);
 }
 bool look(World&, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
     return rt::observe(binding, request, out, error);

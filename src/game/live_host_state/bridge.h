@@ -150,7 +150,6 @@ public:
     bool tick(uint64_t existing_action_revision,bool existing_action_pending,std::string&,
         std::chrono::steady_clock::time_point now=std::chrono::steady_clock::now());
     bool before_result(uint64_t sender,const action_session::Message&,uint64_t previous,std::string&);
-    action_session::AuthorityReadiness before_ready(uint64_t sender,const action_session::Message&,uint64_t previous,std::string&);
     uint64_t next_publication_revision()const{return host_revision_==UINT64_MAX?0:host_revision_+1;}
     bool locked()const{return locked_;}
     const std::string& publication_wait()const{return publication_wait_;}

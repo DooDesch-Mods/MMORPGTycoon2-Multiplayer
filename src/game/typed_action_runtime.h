@@ -24,7 +24,6 @@ namespace mt2mp::action_session {struct ModularIntent;struct BuildingState;struc
 namespace mt2mp::game::developer_staff::construction {struct LocalJob;}
 namespace mt2mp::game::district_property {struct Value;}
 namespace mt2mp::game::typed_action_runtime {
-bool start(std::string&);
 // Bind before the selected load advances. The actual Framework service validates
 // the current provider token and immutable session; this API creates neither.
 // The real proof owner must retain callback/user storage until unbind succeeds,
@@ -78,7 +77,6 @@ bool tick_ordered_ui_capture(std::string&,bool held_service=false);
 bool read_subscriber_weapon(int32_t serialized_id,nlohmann::json& out,std::string& error);
 void tick();
 void tick_after_transport();
-bool enable_live_state(std::string&);
 bool live_state_active();
 bool read_character_membership_actors(const action_session::Binding&,const action_session::Request&,
     nlohmann::json& economy,nlohmann::json& monsters,std::string&);

@@ -255,24 +255,11 @@ bool Bridge::before_result(uint64_t sender,const action_session::Message& result
     if(gate!=Admission::New&&gate!=Admission::Duplicate)return fail(e,"live authority before-result refused: "+e);
     if(gate==Admission::New){
         bool waiting=false;if(!application_ready(waiting,e))return false;
-        // The Controller has committed this HostResult by now; only before_ready may defer it.
+        // The Controller has committed this HostResult by now; a native save that began since cannot defer it.
         if(waiting)return fail(e,"live authority before-result native save began after readiness; no replay: "+e);
         if(!take(*queued_,e))return false;
     }
     queued_.reset();queued_day_.reset();queued_economy_.reset();e.clear();return true;
-}
-action_session::AuthorityReadiness Bridge::before_ready(uint64_t sender,const action_session::Message& result,uint64_t previous,std::string& e){
-    using Ready=action_session::AuthorityReadiness;
-    if(locked_||!queued_){e=locked_?"live before-result locked":"live exact HostBeforeFrame missing before native replay";return Ready::Rejected;}
-    uint64_t time=0;if(!time_||!time_(time,e)){if(e.empty())e="live actual Time authority provider missing";return Ready::Rejected;}
-    const auto gate=admit_before_result(sender,context_,common_epoch_,source_generation_,last_?&*last_:nullptr,*queued_,result,previous,time,e);
-    if(gate==Admission::Wait){e="info: live HostResult waits for actual Time revision measured="+std::to_string(time)+" required="+std::to_string(queued_->time_revision);return Ready::Wait;}
-    if(gate!=Admission::New&&gate!=Admission::Duplicate)return Ready::Rejected;
-    if(gate==Admission::New){
-        bool waiting=false;if(!application_ready(waiting,e))return Ready::Rejected;
-        if(waiting)return Ready::Wait;
-    }
-    e.clear();return Ready::Ready;
 }
 }
 

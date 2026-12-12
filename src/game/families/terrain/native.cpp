@@ -8,9 +8,9 @@ namespace {
 void (*const pumps[])(){rt::tick};
 
 // Undo removes the rows the stroke created and brings back the Buildings it cleared; Redo clears them again.
-a::Outcome perform_history(World& world, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
+a::Outcome perform_history(World& world, const a::Binding& binding, const a::Request& request, std::string& error) {
     if (!world.scope(request, error) || !world.current(binding, request.snapshot_uuid, error)) return a::Outcome::RejectedNoEffect;
-    const auto result = rt::perform_history(binding, request, host, error);
+    const auto result = rt::perform_history(binding, request, nullptr, error);
     if (result != a::Outcome::Confirmed) return result;
     std::vector<std::string> keys;
     if (!rt::history_keys(binding, request, keys, error)) return a::Outcome::Unknown;
@@ -19,8 +19,8 @@ a::Outcome perform_history(World& world, const a::Binding& binding, const a::Req
         return world.retire_effects(revision, request, keys, error) ? a::Outcome::Confirmed : a::Outcome::Unknown;
     return world.restore_buildings(revision, request, keys, error) ? a::Outcome::Confirmed : a::Outcome::Unknown;
 }
-a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, const a::Evidence* host, std::string& error) {
-    return history(request) ? perform_history(world, binding, request, host, error) : rt::perform(binding, request, host, error);
+a::Outcome run(World& world, const a::Binding& binding, const a::Request& request, std::string& error) {
+    return history(request) ? perform_history(world, binding, request, error) : rt::perform(binding, request, nullptr, error);
 }
 bool look(World& world, const a::Binding& binding, const a::Request& request, a::Evidence& out, std::string& error) {
     if (!history(request)) return rt::observe(binding, request, out, error);
