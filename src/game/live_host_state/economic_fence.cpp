@@ -1,5 +1,5 @@
 #include "economic_fence.h"
-#include "management_runtime.h"
+#include "../families/management/runtime.h"
 #include <intrin.h>
 #include "native_guards.h"
 #include "subscriber_needs.h"
@@ -34,8 +34,8 @@ DWORD call_event(EventVoid f,void* p,const void* event)noexcept{__try{f(p,event)
 DWORD call_lookup(Lookup f,void* p,int32_t id,void** out)noexcept{__try{*out=f(p,id);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
 void add(void* p,int32_t a,int32_t c){auto& f=economic_fence();if(!f.allow(EconomicLeaf::AddCash,p,a,c))return;const auto error=call_cash_void(original_add,p,a,c);if(error)f.original_failed(EconomicLeaf::AddCash,error);}
 bool subtract(void* p,int32_t a,int32_t c){auto& f=economic_fence();if(!f.allow(EconomicLeaf::SubtractCash,p,a,c))return false;bool result=false;const auto error=call_cash_bool(original_subtract,p,a,c,&result);if(error)f.original_failed(EconomicLeaf::SubtractCash,error);return !error&&result;}
-bool take(void* p,const void* s){bool consumed=false;if(management_runtime::capture_loan(false,p,s,uintptr_t(_ReturnAddress()),consumed))return consumed;auto& f=economic_fence();if(!f.allow(EconomicLeaf::TakeLoan,p))return false;bool result=false;const auto error=call_string_bool(original_take,p,s,&result);if(error)f.original_failed(EconomicLeaf::TakeLoan,error);return !error&&result;}
-bool repay(void* p,const void* s){bool consumed=false;if(management_runtime::capture_loan(true,p,s,uintptr_t(_ReturnAddress()),consumed))return consumed;auto& f=economic_fence();if(!f.allow(EconomicLeaf::RepayLoan,p))return false;bool result=false;const auto error=call_string_bool(original_repay,p,s,&result);if(error)f.original_failed(EconomicLeaf::RepayLoan,error);return !error&&result;}
+bool take(void* p,const void* s){bool consumed=false;if(families::management::capture_loan(false,p,s,uintptr_t(_ReturnAddress()),consumed))return consumed;auto& f=economic_fence();if(!f.allow(EconomicLeaf::TakeLoan,p))return false;bool result=false;const auto error=call_string_bool(original_take,p,s,&result);if(error)f.original_failed(EconomicLeaf::TakeLoan,error);return !error&&result;}
+bool repay(void* p,const void* s){bool consumed=false;if(families::management::capture_loan(true,p,s,uintptr_t(_ReturnAddress()),consumed))return consumed;auto& f=economic_fence();if(!f.allow(EconomicLeaf::RepayLoan,p))return false;bool result=false;const auto error=call_string_bool(original_repay,p,s,&result);if(error)f.original_failed(EconomicLeaf::RepayLoan,error);return !error&&result;}
 bool pay(void* p,int32_t a,int32_t c){auto& f=economic_fence();if(!f.allow(EconomicLeaf::Pay,p,a,c))return false;bool result=false;const auto error=call_cash_bool(original_pay,p,a,c,&result);if(error)f.original_failed(EconomicLeaf::Pay,error);return !error&&result;}
 void make(void* p,int32_t day){auto& f=economic_fence();if(!f.allow(EconomicLeaf::MakeDay,p,day))return;std::string cause;if(!day::observe_host_make(true,0,cause))f.journal_failed(cause);const auto error=call_day(original_make,p,day);if(error)f.original_failed(EconomicLeaf::MakeDay,error);if(!day::observe_host_make(false,error,cause))f.journal_failed(cause);}
 void event(void* p,const void* e){auto& f=economic_fence();if(!f.allow(EconomicLeaf::Event,p))return;const auto error=call_event(original_event,p,e);if(error)f.original_failed(EconomicLeaf::Event,error);}

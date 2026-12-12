@@ -251,6 +251,7 @@ set_property(DIRECTORY PROPERTY CMAKE_CONFIGURE_DEPENDS "${canonical_configure_i
 include(network_object_checks.cmake)
 
 include(logo_action_checks.cmake)
+include(family_register_checks.cmake)
 
 add_executable(mt2mp_test_move_selection_refresh "${MT2MP_SOURCE_ROOT}/test/test_move_selection_refresh.cpp")
 target_include_directories(mt2mp_test_move_selection_refresh PRIVATE "${MT2MP_SOURCE_ROOT}/src/game")

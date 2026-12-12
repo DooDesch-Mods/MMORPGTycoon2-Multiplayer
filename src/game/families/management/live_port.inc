@@ -1,10 +1,10 @@
 namespace {uint32_t scalar_cas(uintptr_t,bool,int32_t,int32_t,bool&)noexcept;}
-#include "service_live_native.inc"
+#include "../../service_live_native.inc"
 namespace {
 namespace management=management_simulation;
-#include "analytics_native.inc"
-#include "subscriber_demand_native.inc"
-#include "toon_thought_frame.inc"
+#include "../../analytics_native.inc"
+#include "../../subscriber_demand_native.inc"
+#include "../../toon_thought_frame.inc"
 bool calendar_sample(Runtime& r,const a::Context& context,const a::Binding& binding,const live::Pin& pin,management::LiveState& out,std::string& e,thought_frame_native::Snapshot* primary_thoughts=nullptr,bool planning=false,character_calendar::DemandRead* primary_calendar=nullptr){
     character_calendar::State calendar;subscriber_demand::State demands;
     {std::optional<live::apply_timing::Scope> measured_calendar;if(live::apply_timing::host_capture_depth)measured_calendar.emplace(live::apply_timing::host_query_part==live::apply_timing::Part::HostQueryManagementFinish?live::apply_timing::Part::HostManagementFinishCalendar:live::apply_timing::Part::HostManagementCalendar);else if(live::apply_timing::take_depth)measured_calendar.emplace(live::apply_timing::Part::ClientManagementCalendarRead);
@@ -64,7 +64,7 @@ bool primary_read(Runtime& r,const a::Context& context,const a::Binding& binding
     if(!planning&&(first_thoughts.bound!=last_thoughts.bound||first_thoughts.owners!=last_thoughts.owners||first_thoughts.value!=last_thoughts.value))return fail(e,"Thought complete current owners/values changed during double read");
     if(first.pin!=local.pin||first.software!=local.software||first.release!=local.release||first.current_release!=local.current_release||first.lounge!=local.lounge||first.gm_rows!=local.gm_rows||first.gm_uids!=local.gm_uids||first.services!=local.services||first.service_destinations!=local.service_destinations||before!=out)return fail(e,"Management live roots/scalars changed during double read");return true;
 }
-#include "gm_ticket_live.inc"
+#include "../../gm_ticket_live.inc"
 bool gm_prepare_pool(Runtime& r,const a::Context& context,const a::Binding& binding,Local& local,management::LiveState& before,const management::LiveState& desired,live::ManagementReceipt& receipt,std::string& error){
     if(before.gm_employment.size()==desired.gm_employment.size())return true;
     if(!desired.gm||!before.gm_employment.empty()||desired.gm_employment.size()!=50)return fail(error,"GM fixed pool transition requires original empty-to50 creation");

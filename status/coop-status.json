@@ -675,7 +675,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "No plugin route in ordered mode; native simulation on each peer under ordered ticks. Legacy: management_live_state.h, subscriber_lifecycle/additions.cpp, subscriber_demand_state.h (closed in ordered).",
+        "route": "No plugin route in ordered mode; native simulation on each peer under ordered ticks. Legacy: families/management/live_state.h, subscriber_lifecycle/additions.cpp, subscriber_demand_state.h (closed in ordered).",
         "unit_tests": "test/e2e/test_subscriber_additions.py and test/test_subscriber_needs_acceptance.py test the legacy scripts only; no ordered-mode subscriber test found."
       }
     },
@@ -1715,7 +1715,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "The original Heal, Kill, Warn, Ban, Respawn, RaiseLevel and LowerLevel commands are hooked (src/game/intervention_runtime.inc:31-36, 44) and sent to submit_intervention (intervention_runtime.inc:53). management_runtime.cpp:417 routes Intervention to intervention_perform. The ordered whitelist (typed_action_runtime.cpp:1387-1415) does not include Intervention, so ordered execute_action returns RejectedNoEffect. Only the older non-ordered branches accept it (typed_action_runtime.cpp:1241,1302).",
+        "route": "The original Heal, Kill, Warn, Ban, Respawn, RaiseLevel and LowerLevel commands are hooked (src/game/intervention_runtime.inc:31-36, 44) and sent to submit_intervention (intervention_runtime.inc:53). families/management/runtime.cpp:417 routes Intervention to intervention_perform. The ordered whitelist (typed_action_runtime.cpp:1387-1415) does not include Intervention, so ordered execute_action returns RejectedNoEffect. Only the older non-ordered branches accept it (typed_action_runtime.cpp:1241,1302).",
         "unit_tests": "test_intervention_protocol.cpp, test_interventions.cpp, test_subscriber_intervention.cpp; ci/intervention_checks.cmake (ci/CMakeLists.txt:229). These test the non-ordered protocol; not run here."
       }
     },
@@ -1730,7 +1730,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "Intervention Control* commands are routed to control_input::runtime (management_runtime.cpp:417 via interventions::control_command; src/game/control_input/control_runtime.cpp, capture_acquire at intervention_runtime.inc:38-39). Action::Intervention is not on the ordered whitelist (typed_action_runtime.cpp:1387-1415).",
+        "route": "Intervention Control* commands are routed to control_input::runtime (families/management/runtime.cpp:417 via interventions::control_command; src/game/control_input/control_runtime.cpp, capture_acquire at intervention_runtime.inc:38-39). Action::Intervention is not on the ordered whitelist (typed_action_runtime.cpp:1387-1415).",
         "unit_tests": "test/gizmo_control_protocol_cases.inc, test_intervention_protocol.cpp (Control commands unclear); no e2e script."
       }
     },
@@ -2215,7 +2215,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "Overview PropertyPane -> hook on original UpdateSaleValues (src/game/ui_price_runtime.cpp, setter calls ~280, ordered scope :69-78, submit :327) -> Controller.submit_prices (src/game/typed_action/action_session.cpp:2528) -> ordered whitelist src/game/typed_action_runtime.cpp:1391 (request.action!=SetPrices) -> execute via ui_price_runtime::perform (typed_action_runtime.cpp:1268/1329). Payload in src/game/typed_action/price_action.h (PriceIntent purchase/subscription).",
+        "route": "Overview PropertyPane -> hook on original UpdateSaleValues (src/game/families/prices/runtime.cpp, setter calls ~280, ordered scope :69-78, submit :327) -> Controller.submit_prices (src/game/typed_action/action_session.cpp:2528) -> ordered whitelist src/game/typed_action_runtime.cpp:1391 (request.action!=SetPrices) -> execute via families::prices::perform (typed_action_runtime.cpp:1268/1329). Payload in src/game/families/prices/action.h (PriceIntent purchase/subscription).",
         "unit_tests": "None found for SetPrices/PriceIntent. test/test_management_actions.cpp covers service prices, not MMO prices."
       }
     },
@@ -2235,7 +2235,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "Original service-price UI -> src/game/management_service_price_ui.inc and management_service_price_runtime.inc -> capture() src/game/management_runtime.cpp:211 (readiness check management_service_price_ready at :221) -> ManagementCommand SetServicePrice, admitted by ordered_management (src/game/typed_action/management_action.h:48) -> typed_action_runtime.cpp:1411 whitelist.",
+        "route": "Original service-price UI -> src/game/families/management/service_price_ui.inc and families/management/service_price_runtime.inc -> capture() src/game/families/management/runtime.cpp:211 (readiness check management_service_price_ready at :221) -> ManagementCommand SetServicePrice, admitted by ordered_management (src/game/families/management/action.h:48) -> typed_action_runtime.cpp:1411 whitelist.",
         "unit_tests": "test_management_actions (ci/management_simulation_checks.cmake:12-20, add_test management_actions); test_management_service_graph and test_management_service_sources (same file, loop at :22-31)."
       }
     },
@@ -2255,7 +2255,7 @@
       "risk_family": null,
       "test_priority": 2,
       "dev": {
-        "route": "ManagementCommand SetServiceSync: management_runtime.cpp:211-225 (capture; management_service_sync_ready at :220), management_service_ui.inc, admitted in management_action.h:48. Needs allow_sync on the row (test_management_actions.cpp:48-49).",
+        "route": "ManagementCommand SetServiceSync: families/management/runtime.cpp:211-225 (capture; management_service_sync_ready at :220), families/management/service_ui.inc, admitted in families/management/action.h:48. Needs allow_sync on the row (test_management_actions.cpp:48-49).",
         "unit_tests": "test_management_actions (ordered_evidence(ManagementOp::SetServiceSync), test_management_actions.cpp:138, and the ready/transition checks at :48-49)."
       }
     },
@@ -2270,7 +2270,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "Original loan buttons -> economic_fence.cpp:37-38 (take/repay hooks call management_runtime::capture_loan, management_runtime.cpp:327) and management_loan_ui.inc -> ManagementCommand TakeLoan/RepayLoan, admitted by management_action.h:48; the loan readiness and Ledger check is at management_runtime.cpp:214-216; ordered Ledger in management_action.h:126,153-165. Diagnostic tool: tools/mcp/loan_ops.py.",
+        "route": "Original loan buttons -> economic_fence.cpp:37-38 (take/repay hooks call families::management::capture_loan, families/management/runtime.cpp:327) and families/management/loan_ui.inc -> ManagementCommand TakeLoan/RepayLoan, admitted by families/management/action.h:48; the loan readiness and Ledger check is at families/management/runtime.cpp:214-216; ordered Ledger in families/management/action.h:126,153-165. Diagnostic tool: tools/mcp/loan_ops.py.",
         "unit_tests": "test/test_management_actions.cpp:29-35 (take and repay transition, ordered readiness, Ledger cash) and :138 (ordered_evidence(TakeLoan) and ordered_evidence(RepayLoan)), registered in ci/management_simulation_checks.cmake:12-20."
       }
     },
@@ -2290,7 +2290,7 @@
       "risk_family": null,
       "test_priority": 2,
       "dev": {
-        "route": "Overview hook overview_entry (management_runtime.cpp:274, command 'StartAdCampaign' matched by campaign_command) -> capture() with campaign checks at :217-219 (management_campaign_ready, original affordability) -> ManagementCommand StartCampaign (management_action.h:48,165) -> management_campaign_ui.inc.",
+        "route": "Overview hook overview_entry (families/management/runtime.cpp:274, command 'StartAdCampaign' matched by campaign_command) -> capture() with campaign checks at :217-219 (management_campaign_ready, original affordability) -> ManagementCommand StartCampaign (families/management/action.h:48,165) -> families/management/campaign_ui.inc.",
         "unit_tests": "test_management_actions.cpp:37-40 (campaign ready and current-day effect) and :138 (ordered_evidence(StartCampaign)); also test_campaign_notice.cpp, test_marketing_frame.cpp, test_marketing_record_decode.cpp."
       }
     },
@@ -2310,7 +2310,7 @@
       "risk_family": null,
       "test_priority": 2,
       "dev": {
-        "route": "funds_entry (management_runtime.cpp:234, accepts only the caller at image+0x7a5d50, i.e. the original release-funds UI) -> ManagementCommand AllocateReleaseFunds (management_action.h:48,139). The planner side calls it as 'AllocatePayment' via management_runtime::ordered_pending (src/game/release_runtime.cpp:263).",
+        "route": "funds_entry (families/management/runtime.cpp:234, accepts only the caller at image+0x7a5d50, i.e. the original release-funds UI) -> ManagementCommand AllocateReleaseFunds (families/management/action.h:48,139). The planner side calls it as 'AllocatePayment' via families::management::ordered_pending (src/game/release_runtime.cpp:263).",
         "unit_tests": "test_management_actions.cpp:18 (release allocate transition) and :138 (ordered_evidence() defaults to AllocateReleaseFunds); test_release_cycle.cpp and test_release_graph.cpp for the planner."
       }
     },
@@ -2325,7 +2325,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "statistics_entry (management_runtime.cpp:239) -> capture() (:211) -> reject, because SpendStatistics is outside ordered_management (management_action.h:48). test_management_actions.cpp:15 asserts !ordered_management for it.",
+        "route": "statistics_entry (families/management/runtime.cpp:239) -> capture() (:211) -> reject, because SpendStatistics is outside ordered_management (families/management/action.h:48). test_management_actions.cpp:15 asserts !ordered_management for it.",
         "unit_tests": "test_management_actions.cpp:15 (not admitted as ordered) and :27 (legacy transition only)."
       }
     },
@@ -2340,7 +2340,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "purchase_statistic_entry (management_runtime.cpp:289-298): general_project_runtime::original_route(0x2e1a80,...) first (handled = statistic project via the Development screen); otherwise, with a started Controller and the caller at image+0x6cf222, reject 'Statistics project reached Pay without its before-effect Development UI capture'. PurchaseStatistic is not in ordered_management (management_action.h:48).",
+        "route": "purchase_statistic_entry (families/management/runtime.cpp:289-298): general_project_runtime::original_route(0x2e1a80,...) first (handled = statistic project via the Development screen); otherwise, with a started Controller and the caller at image+0x6cf222, reject 'Statistics project reached Pay without its before-effect Development UI capture'. PurchaseStatistic is not in ordered_management (families/management/action.h:48).",
         "unit_tests": "test_management_actions.cpp:51 (PurchaseStatistic legacy transition only). No ordered test."
       }
     },
@@ -2380,7 +2380,7 @@
       "risk_family": null,
       "test_priority": 2,
       "dev": {
-        "route": "GM window / Overview UI hook -> ManagementCommand HireGameMaster/FireGameMaster -> ordered Host tick -> native hire/fire on both peers. Code: src/game/management_runtime.cpp:211-223 (capture, ordered affordability 500 gold and lounge_count<50 at :221), :226-233 (gm/hire_entry/fire_entry; ordered Hire from the old Hire entry is rejected at :228 'requires before-payment UI capture'), :256-261 (gm_window_entry captures the 'Hire' command from the GM window); src/game/typed_action/management_action.h:48 (ordered_management admits HireGameMaster, FireGameMaster, AllocateReleaseFunds, TakeLoan, RepayLoan, StartCampaign, SetServiceSync, SetServicePrice only); src/game/typed_action_runtime.cpp:1411 (whitelist); ledger check src/game/typed_action/action_session.cpp:669; evidence check typed_action/tick_evidence.h:27.",
+        "route": "GM window / Overview UI hook -> ManagementCommand HireGameMaster/FireGameMaster -> ordered Host tick -> native hire/fire on both peers. Code: src/game/families/management/runtime.cpp:211-223 (capture, ordered affordability 500 gold and lounge_count<50 at :221), :226-233 (gm/hire_entry/fire_entry; ordered Hire from the old Hire entry is rejected at :228 'requires before-payment UI capture'), :256-261 (gm_window_entry captures the 'Hire' command from the GM window); src/game/families/management/action.h:48 (ordered_management admits HireGameMaster, FireGameMaster, AllocateReleaseFunds, TakeLoan, RepayLoan, StartCampaign, SetServiceSync, SetServicePrice only); src/game/typed_action_runtime.cpp:1411 (whitelist); ledger check src/game/typed_action/action_session.cpp:669; evidence check typed_action/tick_evidence.h:27.",
         "unit_tests": "test/test_management_actions.cpp:15 (GM hire/fire ordered admission; statistics not admitted), registered as management_actions in ci/management_simulation_checks.cmake and ci/gm_policy_checks.cmake; test/test_gm_frame.cpp, test/test_gm_ticket.cpp (ci/gm_ticket_checks.cmake); test/mcp/test_gm_ui.py. Handoff-port notes unit 335/335 green on the beta.32 port (handoff-port-26719430.md). Unit tests do not count as confirmation."
       }
     },
@@ -2530,7 +2530,7 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "src/game/management_runtime.cpp:284-288 toggle_release_entry (only for the two native caller addresses 0x7a3da3 and 0x807f01) -> capture() with ManagementOp::ToggleReleaseKind. management_action.h:48 ordered_management does not list ToggleReleaseKind, so capture() fails at management_runtime.cpp:214 ('Management normal UI requires idle bound Controller and supported mode') and the function returns without calling the original.",
+        "route": "src/game/families/management/runtime.cpp:284-288 toggle_release_entry (only for the two native caller addresses 0x7a3da3 and 0x807f01) -> capture() with ManagementOp::ToggleReleaseKind. families/management/action.h:48 ordered_management does not list ToggleReleaseKind, so capture() fails at families/management/runtime.cpp:214 ('Management normal UI requires idle bound Controller and supported mode') and the function returns without calling the original.",
         "unit_tests": "test/test_management_actions.cpp covers the non-ordered ledger/transition; line 15 asserts unrelated ops (SpendStatistics) are not ordered-admitted, I did not find an explicit ToggleReleaseKind negative assertion (not verified)."
       }
     },

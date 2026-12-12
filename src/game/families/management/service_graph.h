@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 #include "vendor/nlohmann/json.hpp"
-#include "typed_action/service_membership_action.h"
+#include "../../typed_action/service_membership_action.h"
 
 namespace mt2mp::game::management_service_graph {
 // Island indices exist only in one exhaustive snapshot. They are not action IDs.

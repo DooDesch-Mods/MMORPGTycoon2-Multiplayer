@@ -1,6 +1,6 @@
 #pragma once
-#include "live_host_state/management_port.h"
-namespace mt2mp::game::management_runtime {
+#include "../../live_host_state/management_port.h"
+namespace mt2mp::game::families::management {
 class LivePort final:public live_host_state::ManagementPort {
     action_session::Context context_;action_session::Binding binding_;uint64_t epoch_=0;
     bool bound_=false,suspended_=false,locked_=false;

@@ -1,6 +1,6 @@
 #pragma once
-#include "management_service_graph.h"
-#include "typed_action/management_action.h"
+#include "service_graph.h"
+#include "action.h"
 #include <map>
 
 namespace mt2mp::game::management_service_graph {

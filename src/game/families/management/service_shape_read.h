@@ -1,6 +1,6 @@
 #pragma once
-#include "management_service_graph.h"
-#include "management_service_graph_bounds.h"
+#include "service_graph.h"
+#include "service_graph_bounds.h"
 
 namespace mt2mp::game::management_service_graph {
 struct PointerVector { uintptr_t begin=0,end=0,capacity=0;bool operator==(const PointerVector&)const=default; };

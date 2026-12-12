@@ -150,7 +150,7 @@ class RedirectTargetGuardTest(unittest.TestCase):
         pinned = {name for name, text in files.items() if PIN.search(text)}
         for name in ('src/game/object_identity/remove_runtime/copy/world_prop_reader.cpp',
                      'src/game/subscriber_lifecycle/native_codes.h', 'src/game/monster_action_codes.h',
-                     'src/game/ability_edit_codes.h', 'src/game/management_runtime.cpp', HOOK_OWNER):
+                     'src/game/ability_edit_codes.h', 'src/game/families/management/runtime.cpp', HOOK_OWNER):
             self.assertIn(name, pinned)
 
     def test_live_guard_is_found(self):
