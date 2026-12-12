@@ -515,7 +515,7 @@ action::Outcome remove_perform(const action::Binding& binding,const action::Requ
        !world_quest_history::references(binding,request.snapshot_uuid,selected_quests,selected_refs,error)||
        !npc_qr::unchanged(op.npc_remove_quests_before,selected_quests,error)||selected_refs!=op.npc_remove_refs_before)
         return unknown(error.empty()?"NPC original Select changed complete Quest records or active references":error);
-    ui::Replay replay{op.ordered?ui::ReplayPurpose::OrderedExecution:authority?ui::ReplayPurpose::ConfirmedHostApplication:ui::ReplayPurpose::HostExecution,
+    ui::Replay replay{op.ordered?ui::ReplayPurpose::OrderedExecution:ui::ReplayPurpose::HostExecution,
                       {request.action_uuid,request.snapshot_uuid,request.canonical_record_key},local};
     const auto old_replays=ui_remove_runtime::status().value("replay_originals",uint64_t{});
     if(state.remove_replay)return unknown("NPC Remove private replay is reentrant");
