@@ -15,13 +15,56 @@ struct Native {
     void construct(){last=counter;++counter;}
 };
 
-void routes(){
-    using ids::Route;
-    need(ids::route({false,true,false})==Route::Untracked,"another thread did not keep the game counter");
-    need(ids::route({true,false,false})==Route::Untracked,"loading or single player did not keep the game counter");
-    need(ids::route({true,false,true})==Route::Untracked,"a tick without a session was tracked");
-    need(ids::route({true,true,true})==Route::Shared,"a tick allocation is not shared");
-    need(ids::route({true,true,false})==Route::Local,"a preview allocation is not local");
+// Stands in for the Framework export MT2FW_MT2_TickPhase.
+uint32_t fake_phase=ids::tick_phase::outside;
+uint32_t fake_source(){return fake_phase;}
+ids::Route routed(uint32_t phase,bool session=true,bool command=false){
+    fake_phase=phase;return ids::route(ids::observe(&fake_source,session,command));
+}
+
+void shared_phases_match_the_framework_rule(){
+    using namespace ids::tick_phase;
+    for(uint32_t phase=outside;phase<=worker;++phase)
+        need(ids::shared_phase(phase)==(phase==simulation||phase==task_drain),"shared phase differs for "+std::to_string(phase));
+}
+void routes_follow_the_tick_phase(){
+    using ids::Route;using namespace ids::tick_phase;
+    need(routed(simulation)==Route::Shared,"a game update allocation is not shared");
+    need(routed(task_drain)==Route::Shared,"a task drain allocation is not shared");
+    for(const auto phase:{outside,systems,framework,ui,draw,present,command,worker})
+        need(routed(phase)==Route::Local,"phase "+std::to_string(phase)+" did not take the local range");
+}
+// The Build Pool preview is built in the UI phase while an ordered tick runs; it must stay local.
+void ui_previews_stay_local_inside_a_tick(){
+    need(routed(ids::tick_phase::ui)==ids::Route::Local,"a UI preview inside an ordered tick took a shared ID");
+}
+// Ordered commands run at the held step boundary on every peer in the same order.
+void admitted_commands_are_shared(){
+    using ids::Route;using namespace ids::tick_phase;
+    need(routed(command,true,true)==Route::Shared,"an admitted command at the boundary took a local ID");
+    need(routed(command,true,false)==Route::Local,"the boundary outside a command was shared");
+}
+void no_session_keeps_the_game_counter(){
+    using ids::Route;using namespace ids::tick_phase;
+    for(const auto phase:{outside,simulation,ui,worker})
+        need(routed(phase,false)==Route::Untracked,"phase "+std::to_string(phase)+" without a session was tracked");
+    need(routed(simulation,false,true)==Route::Untracked,"a command without a session was tracked");
+}
+// Without a source the phase reads as outside, so nothing in a session counts as shared.
+void missing_source_is_never_shared(){
+    need(ids::observe(nullptr,true,false).tick==ids::tick_phase::outside,"a missing source did not read as outside");
+    need(ids::route(ids::observe(nullptr,true,false))==ids::Route::Local,"a missing source routed as shared");
+}
+// A local construction that constructs a member object keeps the local counter in the slot.
+void nested_local_construction_stays_local(){
+    ids::Space space;Native native;
+    space.allocate(ids::Route::Local,native.counter,[&]{
+        native.construct();
+        const auto outer=native.last;
+        space.allocate(ids::Route::Local,native.counter,[&]{native.construct();});
+        need(outer==ids::local_first&&native.last==ids::local_first+1,"a nested local construction left the local range");
+    });
+    need(native.counter==100&&space.local_next()==ids::local_first+2,"a nested local construction moved the game counter");
 }
 void shared_work_moves_the_counter(){
     ids::Space space;Native native;
@@ -87,7 +130,9 @@ void the_native_key_fits(){
 }
 int main(){
     try{
-        routes();shared_work_moves_the_counter();previews_leave_the_counter_alone();peers_stay_equal();
+        shared_phases_match_the_framework_rule();routes_follow_the_tick_phase();ui_previews_stay_local_inside_a_tick();
+        admitted_commands_are_shared();no_session_keeps_the_game_counter();missing_source_is_never_shared();
+        nested_local_construction_stays_local();shared_work_moves_the_counter();previews_leave_the_counter_alone();peers_stay_equal();
         thrown_construction_restores_the_counter();local_range_wraps_loudly();leaks_are_named();the_native_key_fits();
     }catch(const std::exception& e){std::cerr<<"preview id space test failed: "<<e.what()<<'\n';return 1;}
     return 0;

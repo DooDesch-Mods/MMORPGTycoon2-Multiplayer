@@ -92,7 +92,7 @@ void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::st
     if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){fault=true;reject(error.empty()?"Dungeon light captured world changed":error);return;}
     const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_light(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
 }
-a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::Evidence* authority,std::string& error)try{
+a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::SetDungeonLighting){error="Dungeon light edit runtime unavailable";return a::Outcome::RejectedNoEffect;}
     if(operations.contains(request.action_uuid)){error="Dungeon light edit already attempted; no replay";return a::Outcome::Unknown;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Dungeon light edit requires exact pending Controller";return a::Outcome::RejectedNoEffect;}
@@ -100,7 +100,6 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error))return a::Outcome::RejectedNoEffect;
     if(!quest_bridge::sha256(json(before.value.light).dump(),prior_sha,error)||prior_sha!=intent.before_sha256){error=error.empty()?"Dungeon light captured prior authored fields differ":error;return a::Outcome::RejectedNoEffect;}
     if(!a::dungeon_light_wire_fits(request,before.value,before.dungeon.money,error))return a::Outcome::RejectedNoEffect;
-    if(authority){auto portable=before.value;portable.dungeon.global_random=authority->dungeon_light_before.dungeon.global_random;if(portable!=authority->dungeon_light_before||before.dungeon.money!=authority->before){error="Dungeon light Client actual prior owner/census/ledger differs from Host";return a::Outcome::RejectedNoEffect;}}
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;error=op.cause=why.empty()?"Dungeon light edit failed without cause":why;return a::Outcome::Unknown;};
     uintptr_t outer=0,owner=0;a::DungeonLightInput local_input;dungeon_light_input::Widgets widgets;
@@ -110,14 +109,14 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,const a::
     if(!window(memory,outer,owner,local_input,prepared_widgets,error)||owner!=before.dungeon.local.dungeon||prepared_widgets!=widgets||local_input!=intent.input||!calculate(local_input,widgets,expected,error)||expected!=intent.light)return unknown(error.empty()?"Dungeon light prepared actual inputs/original numeric result differ":error);
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;portable.dungeon.global_random=before.value.dungeon.global_random;
     if(!same_local(before,prepared)||portable!=before.value||prepared.dungeon.money!=before.dungeon.money)return unknown("Dungeon light local UI preparation changed gameplay");
-    const auto desired_rng=authority?authority->dungeon_light_before.dungeon.global_random:before.value.dungeon.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon light Host RNG adoption SEH="+std::to_string(seed));
+    const auto desired_rng=before.value.dungeon.global_random;op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Dungeon light Host RNG adoption SEH="+std::to_string(seed));
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.dungeon.global_random!=desired_rng)return unknown(error.empty()?"Dungeon light Host RNG readback differs":error);
     op.evidence.before=op.before.dungeon.money;op.evidence.dungeon_light_before=op.before.value;
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<a::ui_native_call::UiCommand>(state.image+0x6db7a0);api.destroy_label="MainLight";
     a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Dungeon light original transaction lacks exact once/cleanup receipt":error);
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||(!a::dungeon_light_transition(intent,op.before.value,op.after.value)||op.before.dungeon.money!=op.after.dungeon.money||(op.after.environment&&op.after.dirty!=1)))return unknown(error.empty()?"Dungeon light original effect/owner/census/ledger/Undo differs":error);
-    op.evidence.after=op.after.dungeon.money;op.evidence.dungeon_light_after=op.after.value;if(authority){auto expected=*authority;expected.retirement_confirmed=false;if(op.evidence!=expected)return unknown("Dungeon light Client original result differs from Host");}
+    op.evidence.after=op.after.dungeon.money;op.evidence.dungeon_light_after=op.after.value;
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;replay_receiver=0;error=std::string("Dungeon light perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){replaying=false;replay_receiver=0;error="Dungeon light perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);

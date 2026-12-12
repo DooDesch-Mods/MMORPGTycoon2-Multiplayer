@@ -31,7 +31,7 @@ action::Ledger fixture_money,fixture_expected_money;
 action::RegionState current_region;
 action::TerrainState current_terrain;
 json controller;
-unsigned calls=0,seeds=0;bool native_reject=false,bad_effect=false,bad_cash=false,bad_inverse=false;
+unsigned calls=0;bool native_reject=false,bad_effect=false,bad_cash=false,bad_inverse=false;
 void need(bool value,const std::string& error){if(!value)throw std::runtime_error(error);}
 Graph graph_from(const path_history_graph::Snapshot& s){return {{s.roads.size(),s.nodes.size(),std::string(64,'a'),0},s.roads,s.nodes,s.rows};}
 region::Runtime* runtime(std::string&){return &native_runtime;}
@@ -53,7 +53,6 @@ bool sha256(const std::string& value,std::string& out,std::string&){
 namespace typed_action_runtime {json controller_status(){return controller;}}
 namespace terrain {
 bool terrain_state(region::Runtime&,const region::LocalView&,action::TerrainState& out,uintptr_t& global,std::string&){out=current_terrain;global=30;return true;}
-uint32_t seed(uintptr_t,uintptr_t,const action::Evidence& authority){++seeds;current_region.random=authority.region_before.random;current_terrain.global_random=authority.terrain_before.global_random;return 0;}
 }
 namespace building_history_slice {
 bool graph_for(action::Action,const std::string&,uintptr_t& out,std::string& error){
@@ -72,13 +71,12 @@ action::Outcome perform(action::Action,const std::string&,std::string& error){
 }
 namespace world_path_runtime {
 bool owns_history(const std::string&){return false;}
-action::Outcome perform_history(const action::Binding&,const action::Request&,const action::Evidence*,std::string& e){e="unexpected World Path history";return action::Outcome::RejectedNoEffect;}
+action::Outcome perform_history(const action::Binding&,const action::Request&,std::string& e){e="unexpected World Path history";return action::Outcome::RejectedNoEffect;}
 bool observe_history(const action::Binding&,const action::Request&,action::Evidence&,std::string& e){e="unexpected World Path history observation";return false;}
 bool retire_history(const action::Binding&,const action::Request&,std::string& e){e="unexpected World Path history retirement";return false;}
 }
-bool execution_admission(const action::Binding&,const action::Request&,const action::Evidence* authority,std::string& e){
+bool execution_admission(const action::Binding&,const action::Request&,std::string& e){
     if(action::tick_commands::authority::active()){
-        if(authority){e="Ordered path execution forbids Host result and RNG adoption";return false;}
         return true;
     }
     if(controller.value("ordered",false)){e="Ordered path execution requires consumed command scope";return false;}return true;
@@ -90,7 +88,7 @@ bool run(region::Runtime&,const std::string&,bool,json&,std::string&){return tru
 
 action::Request reset(action::Action direction,bool source_remove=false){
     action::tick_commands::authority::ordered=false;native_runtime={};path={};history_operations.clear();Config::instance().is_host=true;
-    calls=seeds=0;native_reject=bad_effect=bad_cash=bad_inverse=false;
+    calls=0;native_reject=bad_effect=bad_cash=bad_inverse=false;
     const path_history_graph::Snapshot empty{{},{},{{"paths",json::array()},{"nodes",json::array()}}};
     const path_history_graph::Snapshot road{{11},{21,22},{{"paths",json::array({json::array({0,1,json::array({{0,0,0},{1,0,0}}),json::array({0,1}),json::array(),json::array()})})},
         {"nodes",json::array({json::array({{0,0,0},{0}}),json::array({{1,0,0},{0}})})}}};
@@ -118,50 +116,46 @@ int main(){try{
     unsigned cases=0;std::string error;
     for(auto direction:{action::Action::UndoBuilding,action::Action::RedoBuilding})for(bool removed:{false,true}){
         auto request=reset(direction,removed);
-        need(perform_history({2,3},request,nullptr,error)==action::Outcome::Confirmed&&calls==1,error);++cases;
+        need(perform_history({2,3},request,error)==action::Outcome::Confirmed&&calls==1,error);++cases;
         action::Evidence authority;need(observe_history({2,3},request,authority,error)&&authority.after==fixture_expected_money,error);++cases;
         need(retire_history({2,3},request,error)&&!retire_history({2,3},request,error),"Path history duplicate retirement accepted");++cases;
-        need(perform_history({2,3},request,nullptr,error)==action::Outcome::Unknown&&calls==1,"Path history replayed");++cases;
-        request=reset(direction,removed);Config::instance().is_host=false;current_region.random.fill(91);current_terrain.global_random.fill(92);
-        need(perform_history({2,3},request,&authority,error)==action::Outcome::Confirmed&&calls==1&&seeds==1,error);++cases;
+        need(perform_history({2,3},request,error)==action::Outcome::Unknown&&calls==1,"Path history replayed");++cases;
+        request=reset(direction,removed);
+        need(perform_history({2,3},request,error)==action::Outcome::Confirmed&&calls==1,error);++cases;
         need(observe_history({2,3},request,authority,error),error);current_terrain.global_random.fill(99);
         need(observe_history({2,3},request,authority,error),"Later observational RNG invalidated Path history");++cases;
         ++fixture_money.cash;need(!observe_history({2,3},request,authority,error),"Later cash drift hidden");++cases;
     }
     auto reject=[&](auto change){auto request=reset(action::Action::UndoBuilding);change(request);
-        need(perform_history({2,3},request,nullptr,error)==action::Outcome::RejectedNoEffect&&calls==0&&!error.empty(),"Invalid Path history admission accepted");++cases;};
+        need(perform_history({2,3},request,error)==action::Outcome::RejectedNoEffect&&calls==0&&!error.empty(),"Invalid Path history admission accepted");++cases;};
     reject([](auto&){native_runtime.thread=8;});reject([](auto&){path.ready=false;});
     reject([](auto&){controller["pending"]=false;});reject([](auto& r){r.snapshot_uuid="wrong";});
     reject([](auto& r){r.canonical_record_key="path:wrong";});reject([](auto&){path.operations.at(source_id).confirmed=false;});
     reject([](auto&){path.operations.at(source_id).retired=false;});reject([](auto&){current_graph.path_uids[0]=99;});
     reject([](auto&){current_graph.rows["paths"][0][2][0][0]=99;});
     auto request=reset(action::Action::UndoBuilding);bad_effect=true;
-    need(perform_history({2,3},request,nullptr,error)==action::Outcome::Unknown&&calls==1,"Bad native topology accepted");++cases;
+    need(perform_history({2,3},request,error)==action::Outcome::Unknown&&calls==1,"Bad native topology accepted");++cases;
     request=reset(action::Action::UndoBuilding);bad_cash=true;
-    need(perform_history({2,3},request,nullptr,error)==action::Outcome::Unknown&&calls==1,"Bad native cash accepted");++cases;
+    need(perform_history({2,3},request,error)==action::Outcome::Unknown&&calls==1,"Bad native cash accepted");++cases;
     request=reset(action::Action::UndoBuilding);bad_inverse=true;
-    need(perform_history({2,3},request,nullptr,error)==action::Outcome::Unknown&&calls==1,"Missing native inverse accepted");++cases;
-    request=reset(action::Action::UndoBuilding);need(perform_history({2,3},request,nullptr,error)==action::Outcome::Confirmed,error);
+    need(perform_history({2,3},request,error)==action::Outcome::Unknown&&calls==1,"Missing native inverse accepted");++cases;
+    request=reset(action::Action::UndoBuilding);need(perform_history({2,3},request,error)==action::Outcome::Confirmed,error);
     action::Evidence authority;need(observe_history({2,3},request,authority,error),error);
-    request=reset(action::Action::UndoBuilding);Config::instance().is_host=false;native_reject=true;
-    need(perform_history({2,3},request,&authority,error)==action::Outcome::Unknown&&calls==1&&seeds==1,"Client seed then native reject was disguised as no effect");++cases;
     for(auto direction:{action::Action::UndoBuilding,action::Action::RedoBuilding})for(bool removed:{false,true})for(bool host:{false,true}){
         request=reset(direction,removed);Config::instance().is_host=host;action::tick_commands::authority::ordered=true;
         path.operations.at(source_id).ordered=true;
-        need(perform_history({2,3},request,nullptr,error)==action::Outcome::Confirmed&&calls==1&&seeds==0,error);++cases;
+        need(perform_history({2,3},request,error)==action::Outcome::Confirmed&&calls==1,error);++cases;
         need(observe_history({2,3},request,authority,error)&&retire_history({2,3},request,error),error);++cases;
         need(observe_history({2,3},request,authority,error)&&authority.retirement_confirmed,error);++cases;
-        need(!retire_history({2,3},request,error)&&perform_history({2,3},request,nullptr,error)==action::Outcome::Unknown&&calls==1&&seeds==0,"Ordered Path history replayed after retirement");++cases;
+        need(!retire_history({2,3},request,error)&&perform_history({2,3},request,error)==action::Outcome::Unknown&&calls==1,"Ordered Path history replayed after retirement");++cases;
         request=reset(direction,removed);Config::instance().is_host=host;action::tick_commands::authority::ordered=true;
-        need(perform_history({2,3},request,nullptr,error)==action::Outcome::RejectedNoEffect&&calls==0&&error=="Path history execution mode differs from retained source",error);++cases;
-        path.operations.at(source_id).ordered=true;
-        need(perform_history({2,3},request,&authority,error)==action::Outcome::RejectedNoEffect&&calls==0&&seeds==0,error);++cases;
+        need(perform_history({2,3},request,error)==action::Outcome::RejectedNoEffect&&calls==0&&error=="Path history execution mode differs from retained source",error);++cases;
     }
     request=reset(action::Action::UndoBuilding);action::tick_commands::authority::ordered=true;
     path.operations.at(source_id).ordered=true;path.operations.at(source_id).binding={9,3};
-    need(perform_history({2,3},request,nullptr,error)==action::Outcome::RejectedNoEffect&&calls==0&&seeds==0,"Ordered Path accepted wrong source binding");++cases;
+    need(perform_history({2,3},request,error)==action::Outcome::RejectedNoEffect&&calls==0,"Ordered Path accepted wrong source binding");++cases;
     request=reset(action::Action::RedoBuilding);action::tick_commands::authority::ordered=true;
     path.operations.at(source_id).ordered=true;path.operations.at(source_id).request.snapshot_uuid="wrong";
-    need(perform_history({2,3},request,nullptr,error)==action::Outcome::RejectedNoEffect&&calls==0&&seeds==0,"Ordered Path accepted wrong source snapshot");++cases;
+    need(perform_history({2,3},request,error)==action::Outcome::RejectedNoEffect&&calls==0,"Ordered Path accepted wrong source snapshot");++cases;
     std::cout<<cases<<" actual Path history orchestration comparisons passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

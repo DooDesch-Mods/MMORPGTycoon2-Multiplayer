@@ -1,5 +1,5 @@
 if(WIN32)
-    foreach(group coop_cursor coop_cursor_native coop_quorum lab_access local_membership ordered_failure_notice ordered_failure_text ordered_force_update peer_heartbeat session_binding session_reload snapshot_unsent)
+    foreach(group coop_cursor coop_cursor_native coop_cursor_ordered lab_access local_membership ordered_failure_notice ordered_failure_text ordered_force_update peer_heartbeat session_binding session_reload snapshot_unsent)
         set(target test_${group})
         add_executable(${target} "${MT2MP_SOURCE_ROOT}/test/${target}.cpp")
         target_compile_features(${target} PRIVATE cxx_std_20)
@@ -9,6 +9,4 @@ if(WIN32)
             "${MT2MP_SOURCE_ROOT}/src/game/typed_action" "${MT2MP_SOURCE_ROOT}/include" "${MT2MP_SOURCE_ROOT}/test")
         add_test(NAME ${group} COMMAND ${target})
     endforeach()
-    target_sources(test_coop_quorum PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/typed_action/action_session.cpp"
-        "${MT2MP_SOURCE_ROOT}/src/game/tutorial_replication/startingpoint.cpp" "${MT2MP_SOURCE_ROOT}/src/game/developer_staff/shared_state.cpp")
 endif()

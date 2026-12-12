@@ -15,7 +15,7 @@ bool read_native(const nlohmann::json&,nlohmann::json&,std::string&);
 void tick_original_ui();
 bool preview_presentation(void*,void*,void(*)(void*,void*),bool&,std::string&);
 nlohmann::json status();
-action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,const action_session::Evidence*,std::string&);
+action_session::Outcome perform(const action_session::Binding&,const action_session::Request&,std::string&);
 bool observe(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire(const action_session::Binding&,const action_session::Request&,std::string&);
 }

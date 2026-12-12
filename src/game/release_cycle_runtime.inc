@@ -139,16 +139,12 @@ bool cycle_adopt(Runtime& r,const a::Context& c,const a::Binding& b,const cycle:
     if(!cycle_roots(r,c,b,manager,release,celebration,mode,phase,e)||phase!=expected)return fail(e,e.empty()?"Release actual original presentation phase differs from Host":e);
     cycle_runtime.local_finished=false;e.clear();return true;
 }
-a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,const a::Evidence* host,std::string& e){
+a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,std::string& e){
     if(r.unknown||!cycle::valid(q.release_cycle)||cycle_runtime.operations.contains(q.action_uuid))return fail(e,"Release cycle unavailable or token already attempted; no replay"),a::Outcome::RejectedNoEffect;
-    const auto controller=typed_action_runtime::controller_status();a::Context c;
-    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||(c.role==a::Role::Client)!=(host!=nullptr)||!code(r,e))return fail(e,e.empty()?"Release exact pending cycle Controller/context/role differs":e),a::Outcome::RejectedNoEffect;
+    const auto controller=typed_action_runtime::controller_status();a::Context c;const bool ordered=a::tick_commands::authority::active();
+    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||(!ordered&&c.role==a::Role::Client)||!code(r,e))return fail(e,e.empty()?"Release exact pending cycle Controller/context/role differs":e),a::Outcome::RejectedNoEffect;
     auto before_value=std::make_unique<cycle::Publication>();cycle::Proof before;a::Ledger money;
     if(!cycle_sample(r,c,b,*before_value,before,money,e)||!cycle::before(q.release_cycle,before,e))return a::Outcome::RejectedNoEffect;
-    if(host&&(!host->release_cycle_before||!host->release_cycle_after||!host->release_cycle_value||*host->release_cycle_before!=before||host->before!=money))return fail(e,"Release Client exact complete before value/Ledger differs from Host"),a::Outcome::RejectedNoEffect;
-    // Validate the complete ordered Host result before the first Client native effect.
-    if(host&&(!cycle::effect(q.release_cycle,before,*host->release_cycle_after,e)||
-       !cycle::publication_matches(*host->release_cycle_after,*host->release_cycle_value,hash,e)))return a::Outcome::RejectedNoEffect;
     if(cycle_runtime.operations.size()>=a::history_limit){auto oldest=cycle_runtime.operations.end();for(auto i=cycle_runtime.operations.begin();i!=cycle_runtime.operations.end();++i)if(i->second.retired&&(oldest==cycle_runtime.operations.end()||i->second.request.host_revision<oldest->second.request.host_revision))oldest=i;
         if(oldest==cycle_runtime.operations.end())return fail(e,"Release retained cycle receipts full"),a::Outcome::RejectedNoEffect;cycle_runtime.operations.erase(oldest);}
     auto& op=cycle_runtime.operations.try_emplace(q.action_uuid).first->second;op.context=c;op.binding=b;op.request=q;op.evidence.before=money;op.evidence.release_cycle_before=before;
@@ -160,8 +156,7 @@ a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,cons
     op.attempted=true;cycle_runtime.context=c;cycle_runtime.binding=b;
     struct OriginalScope {CycleOperation*& owner;OriginalScope(CycleOperation*& value,CycleOperation& op):owner(value){owner=&op;}~OriginalScope(){owner=nullptr;}} original(cycle_runtime.original,op);
     if(cmd==cycle::Command::Show){
-        if(host){op.allowed=host->release_cycle_after->allowed;bool attempted=false;if(!cycle_random(r,c,b,host->release_cycle_after->predicate_random,attempted,e))return unknown(e);predicate_random=host->release_cycle_after->predicate_random;}
-        else {op.native_exception=cn::predicate(r.image,release,op.allowed);if(op.native_exception)return unknown("Release original CanReleaseNow SEH="+std::to_string(op.native_exception));p::Local local;p::State scalar;a::Ledger after;if(!sample(r,c,b,local,scalar,after,e)||after!=money)return unknown(e.empty()?"Release native predicate changed full Ledger":e);predicate_random=scalar.random;}
+        op.native_exception=cn::predicate(r.image,release,op.allowed);if(op.native_exception)return unknown("Release original CanReleaseNow SEH="+std::to_string(op.native_exception));p::Local local;p::State scalar;a::Ledger after;if(!sample(r,c,b,local,scalar,after,e)||after!=money)return unknown(e.empty()?"Release native predicate changed full Ledger":e);predicate_random=scalar.random;
         if(op.allowed){cycle_runtime.cycle=q.release_cycle.cycle;cycle_runtime.phase=cycle::Phase::Announcement;
             if(before.type==4){cycle_runtime.phase=cycle::Phase::AwaitPublish;op.native_exception=cn::script(r.image,op.script);}
             else op.native_exception=cn::show(r.image,manager);}
@@ -171,11 +166,9 @@ a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,cons
     if(op.native_exception||r.unknown)return unknown(op.native_exception?"Release original cycle call SEH="+std::to_string(op.native_exception):r.cause);
     if(!cycle_pause_client(r,c,b,e))return unknown(e);op.returned=true;
     if(cycle_runtime.phase==cycle::Phase::AwaitPublish&&!cycle_queue_finalize(r,c,b,e))return unknown(e);
-    if(host){bool attempted=false;if(!cycle_adopt(r,c,b,*host->release_cycle_value,false,attempted,op.manager_apply,op.prepared_apply,e))return unknown(e);}
     auto after_value=std::make_unique<cycle::Publication>();cycle::Proof after;
     if(!cycle_sample(r,c,b,*after_value,after,op.evidence.after,e))return unknown(e);after.allowed=op.allowed;after.predicate_random=predicate_random;
     if(!cycle::effect(q.release_cycle,before,after,e)||(cmd!=cycle::Command::Finalize&&op.evidence.after!=money))return unknown(e.empty()?"Release non-publish original command changed full Ledger":e);
-    if(host&&(after!=*host->release_cycle_after||op.evidence.after!=host->after))return unknown("Release Client full original cycle result differs from Host");
     op.evidence.release_cycle_after=std::move(after);op.evidence.release_cycle_value=std::move(*after_value);op.confirmed=true;e.clear();return a::Outcome::Confirmed;
 }
 bool cycle_observe(Runtime& r,const a::Binding& b,const a::Request& q,a::Evidence& out,std::string& e){

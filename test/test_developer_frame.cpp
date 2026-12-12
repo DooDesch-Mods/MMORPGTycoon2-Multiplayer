@@ -52,13 +52,5 @@ int main(){try{
     need(economy::encode(extended,bytes,e)&&economy::decode(bytes.data(),bytes.size(),actual,e)&&actual==extended,"empty pending Job set lost explicit construction frame: "+e);
     for(int i=0;i<65;++i){auto key=std::string("action:11111111-1111-4111-8111-111111111111");key.replace(key.size()-3,3,std::to_string(100+i));pool.construction->jobs.push_back({key,true,false,-1});}
     need(economy::encode(extended,bytes,e)&&economy::decode(bytes.data(),bytes.size(),actual,e)&&actual==extended,"full frame retained unproven64 lifetime limit: "+e);
-    auto c=mt2mp::action_session::Context{};c.role=mt2mp::action_session::Role::Client;c.local_peer=2;c.host_peer=1;c.peer_mask=3;c.session=41;c.snapshot_uuid=state.day.frame.snapshot;
-    auto before=state.day.frame;before.base_action_revision=4;before.for_action="22222222-2222-4222-8222-222222222222";
-    mt2mp::action_session::Message result;result.session=41;result.kind=mt2mp::action_session::Kind::HostResult;result.outcome=mt2mp::action_session::Outcome::Confirmed;result.revision=5;
-    result.request.snapshot_uuid=c.snapshot_uuid;result.request.action_uuid=before.for_action;result.evidence.before=live::ledger(before.values);result.evidence.developers_before=before.developers;
-    need(live::admit_before_result(1,c,7,9,nullptr,before,result,4,0,e)==live::Admission::New,"matching full native BEFORE pool rejected: "+e);
-    before.developers->rows[0].active=false;
-    need(live::admit_before_result(1,c,7,9,nullptr,before,result,4,0,e)==live::Admission::Rejected&&e.find("Developer BEFORE")!=std::string::npos,"cash-equal but mismatched full50 BEFORE pool admitted");
-    before.developers.reset();need(live::admit_before_result(1,c,7,9,nullptr,before,result,4,0,e)==live::Admission::Rejected,"missing Host-before pool admitted a Hire/Fire result");
     std::cout<<"PASS "<<checks<<" complete-frame Developer checks\n";return 0;
 }catch(const std::exception& e){std::cerr<<"error: "<<e.what()<<'\n';return 1;}}
