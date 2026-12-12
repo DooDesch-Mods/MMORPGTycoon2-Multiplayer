@@ -261,10 +261,21 @@ bool adopt_current_host_world(void* game,bool ingame_active,bool title_active,co
 }
 
 bool admit_local(bool host){
+    auto* model=lobby_model();
+    if(!model)return fail("Multiplayer build identity unavailable; local lobby refused");
+    // A lobby that failed without its game-side retirement must not block a new admission.
+    if(model->state()!=net::lobby::State::Idle&&!local_backend.in_lobby())model->left();
     const auto peer=net::session_wire::local_peer();
-    if(!net::session_wire::connected()||peer<1||peer>4)return fail("local lobby admission awaits confirmed launcher peer membership");
-    if(host!=(peer==1))return fail("local lobby action differs from launcher-owned Host/Client role");
-    std::string error;if(!net::join_local_lobby(error))return fail(error);
+    const auto now=std::chrono::steady_clock::now();
+    std::string error;
+    // The relay answers at once, so the model is Open or Failed when the call returns.
+    const bool started=host?model->host(false,"Local",now,error):model->join(net::relay_lobby_id,now,error);
+    if(!started)return fail(error);
+    if(model->state()!=net::lobby::State::Open){
+        error=local_backend.last_error().empty()?model->detail():local_backend.last_error();
+        model->left();
+        return fail(error);
+    }
     net::chat::Runtime::instance().set_lobby_admitted(true);chat_error.clear();chat_last_sequence=0;chat_draft_clear_failed=false;
     local_admitted=true;Config::instance().is_host=peer==1;host_world_pick_requested=host&&selected_world.empty()&&!current_host_world;++generation;cause.clear();ui_status="Local lobby open";return true;
 }
@@ -559,14 +570,15 @@ void sync_steam_lobby(){
     if(admission_host)host_world_pick_requested=ui_mode==2&&selected_world.empty()&&!current_host_world;
 }
 
-// One call per frame with what the game knows; the model publishes the lobby state and watches the lobby.
-void update_steam_lobby(const net::lobby::Progress& progress,bool leaving){
+// One call per frame on either transport with what the game knows; the model publishes the lobby state and watches the lobby.
+void update_lobby_model(const net::lobby::Progress& progress,bool leaving){
     auto* model=lobby_model();
     if(!model)return;
     const auto now=std::chrono::steady_clock::now();
     if(leaving)model->leave(now);
     model->update(progress,now);
-    sync_steam_lobby();
+    // The local lobby is admitted synchronously in admit_local().
+    if(steam_lobby())sync_steam_lobby();
     if(model->cause()==net::lobby::Cause::MetadataFailed&&!publication_failed)metadata_failure(model->detail());
 }
 

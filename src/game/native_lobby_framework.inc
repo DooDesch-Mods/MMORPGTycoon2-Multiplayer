@@ -28,17 +28,30 @@ void lobby_log(net::lobby::LogLevel level,const std::string& text){
     else if(level==net::lobby::LogLevel::Warn)LOG_WARN("{}",text);
     else LOG_INFO("{}",text);
 }
-// The lobby model, the invite and the Steam admission run only on the Steam transport; the loopback relay keeps admit_local.
+// The lobby model runs on both transports; the invite and the Steam admission exist only on Steam.
 bool steam_lobby(){return !Config::instance().local_test;}
 net::launch_invite::Invite steam_invite{lobby_log};
 net::SteamLobbyBackend steam_backend;
+// The launcher-owned relay peer behind the local lobby.
+struct GameRelay final : net::LocalRelay {
+    bool connected() const override {return net::session_wire::connected();}
+    uint64_t peer() const override {return net::session_wire::local_peer();}
+    uint64_t session() const override {return net::session_wire::session_id();}
+    uint8_t peer_mask() const override {return net::session_wire::peer_mask();}
+    bool join(std::string& error) override {return net::join_local_lobby(error);}
+};
+GameRelay local_relay;
+net::LocalLobbyBackend local_backend{local_relay};
 // Built on first use: the local build identity is set when the plugin loads, after static initialization.
 net::lobby::Lobby* lobby_model(){
-    static std::unique_ptr<net::lobby::Lobby> model;
+    static std::unique_ptr<net::lobby::Lobby> steam_model,local_model;
+    auto& model=steam_lobby()?steam_model:local_model;
     if(model)return model.get();
     const auto& build=net::session_wire::local_build();
     if(!net::session_binding::complete(build))return nullptr;
-    model=std::make_unique<net::lobby::Lobby>(steam_backend,build,lobby_log);
+    model=std::make_unique<net::lobby::Lobby>(steam_lobby()?static_cast<net::lobby::Backend&>(steam_backend):local_backend,build,lobby_log);
+    // The relay carries no lobby metadata between processes, so the launcher's single build is the only build.
+    if(!steam_lobby())model->set_build_check(false);
     return model.get();
 }
 bool playing_close_attempted=false;
@@ -306,10 +319,8 @@ bool tick(std::string& error) {
     if(!process_host_world_picker_request(title_active,error))return false;
     if(!process_save_cache_refresh(error))return false;
     if(!close_playing_panel_once(ingame_active,preparation,error)||!show_failed_panel_once(preparation,error)||!process_panel_toggle(true,error)||!render_chat(error))return false;
-    if(steam_lobby()){
-        update_steam_lobby(lobby_presentation::lobby_progress(preparation.value("playing",false),load_attempted,preparation.value("state",0),
-            current_host_world||!selected_file.empty()),preparation.value("leaving",false));
-    }
+    update_lobby_model(lobby_presentation::lobby_progress(preparation.value("playing",false),load_attempted,preparation.value("state",0),
+        current_host_world||!selected_file.empty()),preparation.value("leaving",false));
     auto list_caption=list_status;
     if(choosing&&!list_pending&&cause.empty()&&!Config::instance().local_test&&!framework_host_visibility.empty())
         list_caption+=" - "+framework_host_visibility;
@@ -372,7 +383,7 @@ bool observe(nlohmann::json& result,std::string& error,bool refresh) {
         {"native_panes",nlohmann::json::array()},{"route_receipts",nlohmann::json::array()}};
     for(const auto& row:discovered)result["lobbies"].push_back({{"lobby_id",row.lobby_id},{"host",row.host_name},{"world",row.save_name},{"players",row.player_count},{"slots",row.max_players},{"state",row.state}});
     for(const auto& [token,receipt]:route_receipts)result["route_receipts"].push_back(receipt);
-    if(steam_lobby())if(auto* model=lobby_model())result["lobby_model"]={{"state",net::lobby::state_name(model->state())},{"cause",net::lobby::cause_name(model->cause())},{"detail",model->detail()}};
+    if(auto* model=lobby_model())result["lobby_model"]={{"state",net::lobby::state_name(model->state())},{"cause",net::lobby::cause_name(model->cause())},{"detail",model->detail()}};
     result["launch_invite_pending"]=steam_invite.pending();
     result["ui_mode"]=ui_mode;result["ui_owner_current"]=ui_owner!=nullptr;
     result["snapshot"]=net::snapshot_progress();result["controller"]=typed_action_runtime::status();
