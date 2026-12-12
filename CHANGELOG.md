@@ -6,6 +6,16 @@
 
 - Zone, quest, NPC, dungeon cell, region and management changes in a co-op session now also apply on the client's game. Until now the client refused them.
 
+### Changed
+
+- Starting the game from a Steam invite while it is closed now waits until the game has loaded and joins at the title screen. The invite expires after 5 minutes.
+- Leave game works while a join is still being set up. Until now it was refused.
+- Co-op connections use Steam's newer messaging. This version and older ones cannot reach each other: the join ends after 20 seconds, so both players need to update.
+
+### Known issues
+
+- Joining from the lobby list or from a Steam invite, and leaving during a join, were checked with local test games only, not with two Steam accounts.
+
 ## 0.1.0-beta.34
 
 ### Fixed
