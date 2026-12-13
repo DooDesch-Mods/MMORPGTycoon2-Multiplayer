@@ -78,7 +78,8 @@ inline bool decode(const uint8_t* bytes,uint32_t size,Packet& out,std::string& e
         out=std::move(packet);error.clear();return true;
     }catch(const std::exception& cause){return fail(std::string("cursor packet decode: ")+cause.what());}
 }
-enum class Reception { Applied,Stale,OtherWorld,Rejected };
+// Inactive: the local context is not active yet (before the first agreed tick or during a Controller hold).
+enum class Reception { Applied,Stale,OtherWorld,Inactive,Rejected };
 struct Remote {
     uint64_t sequence=0,received_ms=0;
     std::string scene;
@@ -102,7 +103,8 @@ public:
         packet={context_.session,++next_,context_.snapshot,context_.scene,sample};error.clear();return true;
     }
     Reception receive(uint64_t sender,const Packet& packet,uint64_t now,std::string& error){
-        if(!valid(context_)||sender<1||sender>4||sender==context_.local_peer||!(context_.peer_mask&(1u<<(sender-1)))||
+        if(!valid(context_)){error.clear();return Reception::Inactive;}
+        if(sender<1||sender>4||sender==context_.local_peer||!(context_.peer_mask&(1u<<(sender-1)))||
            !packet.sequence||!identifier(packet.scene)||!valid(packet.sample)){
             error="cursor sender/context/sample invalid";return Reception::Rejected;
         }

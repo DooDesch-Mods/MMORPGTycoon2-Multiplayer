@@ -1186,6 +1186,12 @@ bool held_tutorial_read_binding(const std::string& snapshot,action::Binding& out
 bool network_binding(const std::string& snapshot,action::Binding& out,std::string& error){
     return network_binding_with_mode(snapshot,out,error,nullptr);
 }
+bool controller_idle(){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId())return false;
+    const auto state=runtime->controller.status();
+    return state.started&&!state.locked&&!state.pending&&!runtime->lobby_retiring;
+}
 bool network_binding_with_mode(const std::string& snapshot,action::Binding& out,std::string& error,bool* ordered){
     if(ordered)*ordered=false;
     out={};auto* runtime=published_runtime.load(std::memory_order_acquire);

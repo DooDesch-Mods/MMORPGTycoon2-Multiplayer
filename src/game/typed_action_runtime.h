@@ -148,6 +148,8 @@ bool bug_context(action_session::Context&,action_session::Binding&,uint64_t& pub
 bool read_binding(const std::string& snapshot,action_session::Binding&,std::string&);
 // New native UI intents require the idle admission gate.
 bool network_binding(const std::string& snapshot,action_session::Binding&,std::string&);
+// True when the bound Controller on this thread is started, unlocked, without a pending action and not retiring.
+bool controller_idle();
 bool network_binding_with_mode(const std::string& snapshot,action_session::Binding&,std::string&,bool* ordered);
 bool construction_jobs(const action_session::Context&,const action_session::Binding&,
     std::vector<developer_staff::construction::LocalJob>&,std::string&);
