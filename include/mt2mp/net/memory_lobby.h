@@ -40,13 +40,15 @@ public:
 
     void create(int limit, bool, Done done) override {
         // Like SteamMatchmaking, one admission at a time: a second request is refused and the first stays pending.
-        if (pending_.kind != Pending::None) { if (done) done(false, 0); return; }
+        if (pending_.kind != Pending::None) { admission_error_ = "a lobby admission is already pending"; if (done) done(false, 0); return; }
+        admission_error_.clear();
         pending_ = {Pending::Create, 0, limit, std::move(done), directory_.latency};
         ++creates;
         if (!directory_.latency && !directory_.stall) complete();
     }
     void join(uint64_t id, Done done) override {
-        if (pending_.kind != Pending::None) { if (done) done(false, 0); return; }
+        if (pending_.kind != Pending::None) { admission_error_ = "a lobby admission is already pending"; if (done) done(false, 0); return; }
+        admission_error_.clear();
         pending_ = {Pending::Join, id, 0, std::move(done), directory_.latency};
         ++joins;
         if (!directory_.latency && !directory_.stall) complete();
@@ -100,6 +102,7 @@ public:
         published.push_back(std::string("joinable=") + (value ? "1" : "0"));
         return true;
     }
+    std::string admission_error() const override { return admission_error_; }
 
     unsigned creates = 0, joins = 0, leaves = 0;
     std::vector<std::string> published;
@@ -136,11 +139,13 @@ private:
                 id = pending.id;
             }
         }
+        if (!id) admission_error_ = pending.kind == Pending::Create ? "the lobby could not be created" : "the lobby is gone, closed or full";
         if (id && cancelled) {
             // A cancelled admission that still completed leaves the lobby again and reports failure.
             lobby_ = id;
             leave();
             id = 0;
+            admission_error_ = "the admission was cancelled";
         }
         lobby_ = id;
         if (pending.done) pending.done(id != 0, id);
@@ -151,6 +156,7 @@ private:
     uint64_t lobby_ = 0;
     Pending pending_;
     bool cancelled_ = false;
+    std::string admission_error_;
 };
 
 }  // namespace mt2mp::net::lobby

@@ -209,11 +209,15 @@ void SteamMatchmaking::shutdown() {
 }
 
 void SteamMatchmaking::create_lobby(int max_players, LobbyCreatedCallback cb, bool public_lobby) {
+    admission_error_.clear();
     if (!steam_matchmaking_ || !fn_CreateLobby) {
+        admission_error_ = "Steam lobby interface unavailable";
+        LOG_STEAM_ERROR("CreateLobby rejected: {}", admission_error_);
         if (cb) cb(false, 0);
         return;
     }
     if (g_pending_create_call != 0) {
+        admission_error_ = "a lobby creation is already pending";
         LOG_STEAM_WARN("CreateLobby already pending");
         if (cb) cb(false, 0);
         return;
@@ -224,6 +228,8 @@ void SteamMatchmaking::create_lobby(int max_players, LobbyCreatedCallback cb, bo
     LOG_STEAM_INFO("CreateLobby call handle: {}", call);
 
     if (call == 0) {
+        admission_error_ = "Steam CreateLobby returned no call handle";
+        LOG_STEAM_ERROR("{}", admission_error_);
         if (cb) cb(false, 0);
         return;
     }
@@ -316,7 +322,7 @@ void SteamMatchmaking::poll() {
                 if (g_cancel_create) {
                     fn_LeaveLobby(steam_matchmaking_, result.m_ulSteamIDLobby);
                     LOG_STEAM_INFO("Cancelled lobby creation completed; leave requested for {}", result.m_ulSteamIDLobby);
-                    if (cb) cb(false, 0);
+                    if (cb) { admission_error_ = "the lobby creation was cancelled"; cb(false, 0); }
                     return;
                 }
                 lobby_id_ = result.m_ulSteamIDLobby;
@@ -327,7 +333,10 @@ void SteamMatchmaking::poll() {
             } else {
                 LOG_STEAM_ERROR("Lobby creation FAILED (result={}, io_failed={}, call_failed={})",
                     result.m_eResult, io_failed, call_failed);
-                if (cb) cb(false, 0);
+                if (cb) {
+                    admission_error_ = "Steam lobby creation failed (result=" + std::to_string(result.m_eResult) + ")";
+                    cb(false, 0);
+                }
             }
         }
     }
@@ -372,12 +381,14 @@ void SteamMatchmaking::poll() {
         g_cancel_create = true;
         LOG_STEAM_ERROR("Lobby creation timed out after 20 seconds; awaiting late result cleanup");
         auto cb = std::move(g_pending_create_cb);
+        admission_error_ = "Steam lobby creation timed out after 20 seconds";
         if (cb) cb(false, 0);
     }
     if (g_pending_join_call && now - g_join_started > std::chrono::seconds(20) && !g_cancel_join) {
         g_cancel_join = true;
         LOG_STEAM_ERROR("Lobby join timed out after 20 seconds; awaiting late result cleanup");
         auto cb = std::move(g_pending_join_cb);
+        admission_error_ = "Steam lobby join timed out after 20 seconds";
         if (cb) cb(false, 0);
     }
     if (g_pending_list_call && now - g_list_started > std::chrono::seconds(20)) {
@@ -405,7 +416,7 @@ void SteamMatchmaking::poll() {
                 if (g_cancel_join) {
                     fn_LeaveLobby(steam_matchmaking_, result.m_ulSteamIDLobby);
                     LOG_STEAM_INFO("Cancelled lobby join completed; leave requested for {}", result.m_ulSteamIDLobby);
-                    if (cb) cb(false, 0);
+                    if (cb) { admission_error_ = "the lobby join was cancelled"; cb(false, 0); }
                     return;
                 }
                 lobby_id_ = result.m_ulSteamIDLobby;
@@ -415,19 +426,25 @@ void SteamMatchmaking::poll() {
             } else {
                 LOG_STEAM_ERROR("Lobby join FAILED (response={}, io={}, call={})",
                     result.m_EChatRoomEnterResponse, io_failed, call_failed);
-                if (cb) cb(false, 0);
+                if (cb) {
+                    admission_error_ = "Steam lobby join failed (response=" + std::to_string(result.m_EChatRoomEnterResponse) + ")";
+                    cb(false, 0);
+                }
             }
         }
     }
 }
 
 void SteamMatchmaking::join_lobby(uint64_t lobby_id, LobbyJoinedCallback cb) {
+    admission_error_.clear();
     if (!steam_matchmaking_ || !fn_JoinLobby || lobby_id == 0 || in_lobby()) {
-        LOG_STEAM_ERROR("JoinLobby rejected: invalid target or unavailable Steam lobby interface");
+        admission_error_ = "invalid lobby target, already in a lobby or Steam lobby interface unavailable";
+        LOG_STEAM_ERROR("JoinLobby rejected: {}", admission_error_);
         if (cb) cb(false, 0);
         return;
     }
     if (g_pending_join_call != 0) {
+        admission_error_ = "a lobby join is already pending";
         LOG_STEAM_WARN("JoinLobby already pending");
         if (cb) cb(false, 0);
         return;
@@ -442,7 +459,8 @@ void SteamMatchmaking::join_lobby(uint64_t lobby_id, LobbyJoinedCallback cb) {
         g_cancel_join = false;
         LOG_STEAM_INFO("JoinLobby call handle: {}", call);
     } else {
-        LOG_STEAM_ERROR("JoinLobby returned null handle");
+        admission_error_ = "Steam JoinLobby returned no call handle";
+        LOG_STEAM_ERROR("{}", admission_error_);
         if (cb) cb(false, 0);
     }
 }

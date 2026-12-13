@@ -272,7 +272,7 @@ bool admit_local(bool host){
     const bool started=host?model->host(false,"Local",now,error):model->join(net::relay_lobby_id,now,error);
     if(!started)return fail(error);
     if(model->state()!=net::lobby::State::Open){
-        error=local_backend.last_error().empty()?model->detail():local_backend.last_error();
+        error=model->detail();
         model->left();
         return fail(error);
     }

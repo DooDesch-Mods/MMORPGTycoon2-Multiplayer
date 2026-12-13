@@ -12,8 +12,8 @@
   {"block": "hover", "peer": "client-1", "x": 580, "y": 310, "settle": 3},
   {"block": "screenshot", "peer": "client-1", "path": "cursor-client-self.png"},
   {"block": "screenshot", "peer": "host", "path": "cursor-on-host.png"},
-  {"block": "expect_no_log", "peer": "host", "pattern": "\\[Cursor\\] (Bug authority and co-op cursor context inactive|.*previous_repeats=)", "seconds": 1, "since": "run"},
-  {"block": "expect_no_log", "peer": "client-1", "pattern": "\\[Cursor\\] (Bug authority and co-op cursor context inactive|.*previous_repeats=)", "seconds": 1, "since": "run"},
+  {"block": "expect_no_log", "peer": "host", "pattern": "\\[(?:WARN|ERROR)\\] \\[GEN\\] \\[[^\\]]+\\] \\[Cursor\\]", "seconds": 1, "since": "run"},
+  {"block": "expect_no_log", "peer": "client-1", "pattern": "\\[(?:WARN|ERROR)\\] \\[GEN\\] \\[[^\\]]+\\] \\[Cursor\\]", "seconds": 1, "since": "run"},
   {"block": "digest_equal"}
  ]
 }
