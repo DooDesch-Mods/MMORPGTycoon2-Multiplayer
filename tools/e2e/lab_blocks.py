@@ -140,11 +140,23 @@ def app_widget(ctx, name, peer, widget):
     return receipt
 
 
+HOLD_REJECTION = 'SNAPSHOT_HELD'
+HOLD_WAIT_SECONDS = 300
+
+
 def mcp(ctx, name, peer, tool, arguments=None):
-    try:
-        return ctx.runner.single(f'{name}-{peer}', peer, tool, arguments or {})
-    except AcceptanceError as error:
-        fail(name, 'action', f'{peer} {tool}: {error}')
+    # The plugin refuses a request with SNAPSHOT_HELD before dispatch while an ordered save holds the world, so the
+    # request had no effect and is sent again once the hold ends. A failed session keeps the same hold; the bounded
+    # wait then ends the step with the last rejection.
+    deadline = time.monotonic() + HOLD_WAIT_SECONDS
+    while True:
+        try:
+            return ctx.runner.single(f'{name}-{peer}', peer, tool, arguments or {})
+        except AcceptanceError as error:
+            if HOLD_REJECTION not in str(error) or time.monotonic() >= deadline:
+                fail(name, 'action', f'{peer} {tool}: {error}')
+            print(f'  {name}: {peer} {tool} refused during an ordered hold; sending it again in 2 s', flush=True)
+            time.sleep(2)
 
 
 # Lobby and world selection
