@@ -12,6 +12,7 @@
 #include "bug_authority/manual_action.h"
 #include "bug_authority/codec.h"
 #include "typed_action_runtime.h"
+#include "native_lobby.h"
 #include "typed_action/recovery_read_scope.h"
 #include "typed_action/ordered_runtime.h"
 #include "snapshot_save_observation.h"
@@ -1817,8 +1818,7 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
     if(!native::retire_software_replica(e))return false;
     // Retain callback storage until the native World and its bound Time owner have ended.
     if(leave_lobby){
-        net::SteamMatchmaking::instance().leave_lobby();
-        if(net::SteamMatchmaking::instance().in_lobby()){e="native lobby Leave local membership readback still present";return false;}
+        if(!native_lobby::retire_lobby_membership(e))return false;
         if(!net::session_wire::retire_lobby(e))return false;
     }else if(!net::session_wire::retire_world(e))return false;
     tutorial_replication::retire("confirmed native Title after lobby Leave");

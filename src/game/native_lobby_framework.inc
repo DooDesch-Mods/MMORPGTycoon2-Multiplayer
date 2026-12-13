@@ -365,6 +365,20 @@ bool tick(std::string& error) {
 }
 bool admitted(){if(framework_ordered_selected)return net::session_wire::connected();return Config::instance().local_test?local_admitted&&net::session_wire::connected():net::SteamMatchmaking::instance().in_lobby();}
 std::string status(){return cause.empty()?ui_status:cause;}
+bool retire_lobby_membership(std::string& error){
+    // The native Leave ends the lobby membership on both transports. The model returns to Idle and the relay backend
+    // drops its joined flag, so the next Host or Join on this process starts from an idle lobby.
+    auto* model=lobby_model();
+    if(model&&model->state()!=net::lobby::State::Idle)model->left();
+    else if(steam_lobby())net::SteamMatchmaking::instance().leave_lobby();
+    else local_backend.leave();
+    local_admitted=false;
+    if(steam_lobby()?net::SteamMatchmaking::instance().in_lobby():local_backend.in_lobby()){
+        error="native lobby Leave local membership readback still present";return false;
+    }
+    LOG_INFO("[NativeLobby] Lobby membership retired after native Leave transport={}",steam_lobby()?"steam":"local");
+    error.clear();return true;
+}
 
 bool observe(nlohmann::json& result,std::string& error,bool refresh) {
     if(!image||!thread||GetCurrentThreadId()!=thread){error="native lobby observation requires initialized bound game thread";return false;}

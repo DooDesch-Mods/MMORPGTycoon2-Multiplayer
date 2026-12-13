@@ -289,7 +289,7 @@ void Lobby::update(const Progress& progress, Clock::time_point now) {
     default: break;
     }
     if (!backend_.in_lobby()) {
-        fail(Cause::LobbyLost, "Steam lobby is no longer joined");
+        fail(Cause::LobbyLost, "The lobby is no longer joined");
         return;
     }
     if (role_ == Role::Client && backend_.owner() != host_id_) {
