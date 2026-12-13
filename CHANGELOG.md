@@ -1,20 +1,32 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.35
 
 ### Fixed
 
 - Zone, quest, NPC, dungeon cell, region and management changes in a co-op session now also apply on the client's game. Until now the client refused them.
+- Building tool previews no longer use up object IDs that both games share, also with Build Pool and while a shared game step runs.
+- Opening a lobby and joining it work with the new lobby handling.
+- Leave game and joining again work several times in a row.
+- Starting a co-op session no longer writes a cursor warning to the log.
 
 ### Changed
 
 - Starting the game from a Steam invite while it is closed now waits until the game has loaded and joins at the title screen. The invite expires after 5 minutes.
 - Leave game works while a join is still being set up. Until now it was refused.
 - Co-op connections use Steam's newer messaging. This version and older ones cannot reach each other: the join ends after 20 seconds, so both players need to update.
+- When the two games give out different object IDs, the session now ends at that step and the message names it. Until now the log only reported it.
 
 ### Known issues
 
 - Joining from the lobby list or from a Steam invite, and leaving during a join, were checked with local test games only, not with two Steam accounts.
+- Applying an ability change in the Character Type Editor and equipping a weapon on a player character were not tested in co-op for this release.
+- Bug births were not tested in co-op for this release, because the test world had no released Bugs.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 35 and MT2 Mod Framework Runtime 0.6.4 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was checked with two local game instances on one PC: a co-op session through the new lobby, every building tool preview on host and client without object ID differences, and each player's cursor marker seen by the other. A player left and rejoined twice with the world fingerprint equal each time, and a session stayed alive through 9 saves during play. Separate-account online play was not retested for this release.
 
 ## 0.1.0-beta.34
 
