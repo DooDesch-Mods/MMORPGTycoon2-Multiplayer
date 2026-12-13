@@ -6,10 +6,12 @@
 namespace mt2mp::game::coop_cursor {
 // The ordered session context, read at the agreed tick, decides which peers and which world the
 // cursor publishes for. It applies on every peer; the transport must describe the same session.
-inline bool session_context(bool active,const action_session::Context& actual,uint64_t session,uint64_t local_peer,
+inline bool session_context(bool active,bool controller_idle,const action_session::Context& actual,uint64_t session,uint64_t local_peer,
                             uint8_t peer_mask,std::string scene,Context& out,std::string& error){
     out={};
-    if(!active){error.clear();return true;}
+    // While the Controller holds the session for an ordered step (a save, a pending command) the cursor
+    // has no context; that is an expected state and not an error.
+    if(!active||!controller_idle){error.clear();return true;}
     if(actual.session!=session||actual.local_peer!=local_peer||actual.peer_mask!=peer_mask){
         error="cursor Controller and transport session differ";return false;
     }

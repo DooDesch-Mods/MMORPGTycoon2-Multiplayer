@@ -12,6 +12,7 @@
 #include "bug_authority/manual_action.h"
 #include "bug_authority/codec.h"
 #include "typed_action_runtime.h"
+#include "native_lobby.h"
 #include "typed_action/recovery_read_scope.h"
 #include "typed_action/ordered_runtime.h"
 #include "snapshot_save_observation.h"
@@ -1185,6 +1186,12 @@ bool held_tutorial_read_binding(const std::string& snapshot,action::Binding& out
 bool network_binding(const std::string& snapshot,action::Binding& out,std::string& error){
     return network_binding_with_mode(snapshot,out,error,nullptr);
 }
+bool controller_idle(){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId())return false;
+    const auto state=runtime->controller.status();
+    return state.started&&!state.locked&&!state.pending&&!runtime->lobby_retiring;
+}
 bool network_binding_with_mode(const std::string& snapshot,action::Binding& out,std::string& error,bool* ordered){
     if(ordered)*ordered=false;
     out={};auto* runtime=published_runtime.load(std::memory_order_acquire);
@@ -1817,8 +1824,7 @@ static bool finish_retirement(bool leave_lobby,bool& ready,std::string& e){
     if(!native::retire_software_replica(e))return false;
     // Retain callback storage until the native World and its bound Time owner have ended.
     if(leave_lobby){
-        net::SteamMatchmaking::instance().leave_lobby();
-        if(net::SteamMatchmaking::instance().in_lobby()){e="native lobby Leave local membership readback still present";return false;}
+        if(!native_lobby::retire_lobby_membership(e))return false;
         if(!net::session_wire::retire_lobby(e))return false;
     }else if(!net::session_wire::retire_world(e))return false;
     tutorial_replication::retire("confirmed native Title after lobby Leave");

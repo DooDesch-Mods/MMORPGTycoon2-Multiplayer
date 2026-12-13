@@ -120,9 +120,17 @@ void Lobby::admitted(bool as_host, bool ok, uint64_t id, uint64_t generation) {
         log(LogLevel::Warn, "[Lobby] Cancelled admission callback discarded generation=" + std::to_string(generation));
         return;
     }
-    if (!ok || !id) {
+    if (!ok) {
         role_ = Role::None;
-        fail(Cause::AdmissionFailed, "Steam lobby admission failed");
+        const auto reason = backend_.admission_error();
+        fail(Cause::AdmissionFailed, "lobby admission rejected: " + (reason.empty() ? std::string("no reason given") : reason));
+        return;
+    }
+    if (!id) {
+        // The backend reported success without naming its lobby; leave it rather than run a lobby without identity.
+        role_ = Role::None;
+        backend_.leave();
+        fail(Cause::AdmissionFailed, "lobby admission returned no lobby ID");
         return;
     }
     if (as_host) {
@@ -281,7 +289,7 @@ void Lobby::update(const Progress& progress, Clock::time_point now) {
     default: break;
     }
     if (!backend_.in_lobby()) {
-        fail(Cause::LobbyLost, "Steam lobby is no longer joined");
+        fail(Cause::LobbyLost, "The lobby is no longer joined");
         return;
     }
     if (role_ == Role::Client && backend_.owner() != host_id_) {

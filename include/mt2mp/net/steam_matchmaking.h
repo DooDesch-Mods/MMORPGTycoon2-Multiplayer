@@ -66,11 +66,15 @@ public:
     // Poll Steam callbacks (call each frame)
     void poll();
 
+    // Why the last create_lobby() or join_lobby() reported failure; cleared when a new one starts.
+    const std::string& admission_error() const { return admission_error_; }
+
 
 private:
     SteamMatchmaking() = default;
     uint64_t lobby_id_ = 0;
     bool is_host_ = false;
+    std::string admission_error_;
     void* steam_matchmaking_ = nullptr;
     LobbyMemberCallback member_callback_;
     std::function<void(uint64_t)> invite_handler_;

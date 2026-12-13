@@ -337,10 +337,6 @@ bool enable(std::string& e){
     if(GetCurrentThreadId()!=r->thread)return fail(e,"Management hook requires bound Mainthread");if(r->ready){e.clear();return true;}
     if(r->attempted)return fail(e,"Management hook installation failed earlier; no retry: "+r->install_cause);r->attempted=true;
     struct Keep {Runtime& r;std::string& e;~Keep(){if(!e.empty())r.install_cause=e;}} keep{*r,e};
-    // FindUID and the affordability check are called by the commit path, so their bodies are proven too. The preview
-    // ID redirect hooks FindUID during a session, so its body is checked against the original bytes.
-    std::vector<unsigned char> lookup_body(176);if(!r->memory.copy(r->image+0x481f60,lookup_body.data(),lookup_body.size(),e))return fail(e,e);
-    if(!mt2mp::hooks::framework::verify_original_hash(r->image+0x481f60,lookup_body.data(),lookup_body.size(),"d2c2be1bb3209723b1b5fe48ad4aaf8bb1c8676b35caaa63b000f5b298e090af",e))return fail(e,"Management original FindUID body differs: "+e);
     constexpr CodeProof callees[]{
         {0x55200,32,"f743600a807eb2caf8a0e9f7bed2dae3fa941212661a1bd6505b313b2300c040"}};
     constexpr std::string_view world="Co-op source-first world and management batch",batch="Co-op source-first management batch",
@@ -357,7 +353,13 @@ bool enable(std::string& e){
         {service,{0x247e80,176,"513c63d4012882696f0158796185cbbfe0dc2d8ca2a3188ba84321d591e1b75e"},reinterpret_cast<void*>(&service_price_entry),reinterpret_cast<void**>(&r->service_price)},
         {service,{0x247f30,128,"67332d01603728f50056a6163c40da65b7cf9af94af6249f69a544cb8dc86dea"},reinterpret_cast<void*>(&service_sync_entry),reinterpret_cast<void**>(&r->service_sync)},
         {statistic,{0x2e1a80,144,"48660869b4e82c0650efae7a0aea9f0b31d3697377bc57c4e7c6cafd3c8c14f6"},reinterpret_cast<void*>(&purchase_statistic_entry),reinterpret_cast<void**>(&r->purchase_statistic)}};
-    if(!install(family,r->thread,r->image,callees,routes,e))return fail(e,e+" original="+hook_cause());
+    // prove() reads the image base from the resolver receipt, so every read of r->image comes after it.
+    if(!prove(family,r->thread,r->image,callees,routes,e))return fail(e,e+" original="+hook_cause());
+    // FindUID and the affordability check are called by the commit path, so their bodies are proven too. The preview
+    // ID redirect hooks FindUID during a session, so its body is checked against the original bytes.
+    std::vector<unsigned char> lookup_body(176);if(!r->memory.copy(r->image+0x481f60,lookup_body.data(),lookup_body.size(),e))return fail(e,"Management FindUID body unreadable: "+e);
+    if(!mt2mp::hooks::framework::verify_original_hash(r->image+0x481f60,lookup_body.data(),lookup_body.size(),"d2c2be1bb3209723b1b5fe48ad4aaf8bb1c8676b35caaa63b000f5b298e090af",e))return fail(e,"Management original FindUID body differs: "+e);
+    if(!attach(family,r->image,routes,e))return fail(e,e+" original="+hook_cause());
     if(!gm_enable(*r,e)||!policy_enable(*r,e)||!rules_enable(*r,e)||!intervention_enable(*r,e)||!interventions::actors::live::enable(e)||!control_input::runtime::enable(e)||!thought_native::enable(*r,e)||!uptime_native::enable(*r,e))return false;r->ready=true;e.clear();return true;
 }
 namespace {

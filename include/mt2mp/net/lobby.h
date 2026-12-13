@@ -64,6 +64,8 @@ public:
     // Host only. Both return false with the cause in error when the lobby or the call refuses.
     virtual bool publish(const char* key, const std::string& value, std::string& error) = 0;
     virtual bool set_joinable(bool value, std::string& error) = 0;
+    // Why the last create() or join() was refused; empty when the backend names no reason.
+    virtual std::string admission_error() const = 0;
 };
 
 // What the game knows about the session each tick.

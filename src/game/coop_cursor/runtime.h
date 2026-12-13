@@ -11,7 +11,7 @@ struct Ports {
     std::function<bool(uint64_t,std::string&)> hide;
 };
 struct Status {
-    uint64_t sent=0,received=0,stale=0,other_world=0,rejected=0,send_failed=0,display_failed=0,read_failed=0;
+    uint64_t sent=0,received=0,stale=0,other_world=0,inactive=0,rejected=0,send_failed=0,display_failed=0,read_failed=0;
     std::string cause;
 };
 class Runtime {
@@ -52,6 +52,7 @@ public:
         case Reception::Applied:++status_.received;break;
         case Reception::Stale:++status_.stale;break;
         case Reception::OtherWorld:++status_.other_world;break;
+        case Reception::Inactive:++status_.inactive;break;
         case Reception::Rejected:++status_.rejected;status_.cause=error;break;
         }
         return result;

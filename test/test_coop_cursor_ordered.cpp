@@ -24,12 +24,14 @@ int main()try{
     host_session.role=action::Role::Host;host_session.snapshot_uuid="11111111-1111-4111-8111-111111111111";
     auto client_session=host_session;client_session.local_peer=2;client_session.role=action::Role::Client;
     Context host,client;std::string error;
-    require(session_context(true,host_session,42,1,3,"world",host,error),"Host ordered session context rejected");
-    require(session_context(true,client_session,42,2,3,"world",client,error),"Client ordered session context rejected");
+    require(session_context(true,true,host_session,42,1,3,"world",host,error),"Host ordered session context rejected");
+    require(session_context(true,true,client_session,42,2,3,"world",client,error),"Client ordered session context rejected");
     require(client.local_peer==2&&client.snapshot==host.snapshot&&client.scene=="world","Client context differs from its session");
     Context stale{1,1,1,"x","y"};
-    require(session_context(false,client_session,42,2,3,"world",stale,error)&&stale==Context{},"inactive session left a cursor context");
-    require(!session_context(true,client_session,43,2,3,"world",stale,error)&&stale==Context{},"foreign transport session admitted");
+    require(session_context(false,true,client_session,42,2,3,"world",stale,error)&&stale==Context{},"inactive session left a cursor context");
+    require(!session_context(true,true,client_session,43,2,3,"world",stale,error)&&stale==Context{},"foreign transport session admitted");
+    stale=Context{1,1,1,"x","y"};
+    require(session_context(true,false,client_session,42,2,3,"world",stale,error)&&stale==Context{}&&error.empty(),"Controller hold produced a cursor context or an error");
 
     // A Client marker publishes from the ordered session alone, with no state-copy bridge.
     Core sender;sender.configure(host);

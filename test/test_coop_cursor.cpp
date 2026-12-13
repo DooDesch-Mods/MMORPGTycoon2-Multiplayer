@@ -21,6 +21,8 @@ int main()try{
     require(b.receive(1,decoded,200,error)==Reception::Stale,"duplicate update reapplied");
     require(b.visible(1,1600)==std::nullopt,"stale cursor retained");
     require(b.receive(2,decoded,200,error)==Reception::Rejected,"self sender admitted");
+    Core waiting;error="previous";
+    require(waiting.receive(1,decoded,200,error)==Reception::Inactive&&error.empty()&&!waiting.visible(1,201),"packet before the first agreed tick was rejected or shown");
     require(b.receive(3,decoded,200,error)==Reception::Rejected,"absent sender admitted");
     auto other=decoded;other.session=43;
     require(b.receive(1,other,200,error)==Reception::OtherWorld,"foreign session admitted");
@@ -66,6 +68,11 @@ int main()try{
     require(runtime.tick(1072)&&shows==2,"native scene change did not resubmit an unchanged marker after provider scene clearing");
     hide_ok=false;require(!runtime.retire(1080)&&runtime.status().display_failed==1,"failed native hide reported success");
     hide_ok=true;require(runtime.retire(1090)&&hides==2,"pending native marker cleanup was lost");
+    Runtime idle({[&](Context& c,std::string&){c={};return true;},[&](Sample&,std::string&){return true;},
+        [&](uint8_t,const uint8_t*,uint32_t,std::string&){return true;},
+        [&](uint64_t,const std::array<float,3>&,std::string&){return true;},[&](uint64_t,std::string&){return true;}});
+    require(idle.tick(1100)&&idle.receive(1,reinterpret_cast<const uint8_t*>(text.data()),uint32_t(text.size()),1100)==Reception::Inactive&&
+        idle.status().inactive==1&&idle.status().rejected==0&&idle.status().cause.empty(),"inactive runtime reported a packet as a failure");
     read_ok=false;require(!runtime.tick(1200)&&runtime.status().read_failed==1&&runtime.status().cause.find("native cursor unavailable")!=std::string::npos,"native read failure was suppressed");
     std::cout<<checks<<" co-op cursor protocol/lifetime checks passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}

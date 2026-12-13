@@ -30,6 +30,8 @@ Context cached_context;
 std::string last_error;
 std::string cached_context_error;
 uint64_t repeated_errors=0;
+// Expected inactive states are logged once as info: the wait for the first agreed tick, and each Controller hold.
+bool context_seen=false,waiting_logged=false,held=false,held_logged=false;
 bool text_is(const json& value,const char* field,const std::string& expected){
     return value.is_object()&&value.contains(field)&&value.at(field).is_string()&&value.at(field).get<std::string>()==expected;
 }
@@ -63,10 +65,12 @@ bool refresh_context(Context& out,std::string& error){
     action_session::Context actual;action_session::Binding binding;
     uint64_t publication=0;bool playing=false;
     if(!typed_action_runtime::bug_context(actual,binding,publication,playing,error))return false;
+    const bool idle=!playing||typed_action_runtime::controller_idle();
+    held=!idle;
     Context pending;
-    if(!session_context(playing,actual,net::session_wire::session_id(),net::session_wire::local_peer(),
+    if(!session_context(playing,idle,actual,net::session_wire::session_id(),net::session_wire::local_peer(),
                         net::session_wire::peer_mask(),{},pending,error))return false;
-    if(!playing)return true;
+    if(!playing||held)return true;
     json world;
     if(!request("world.status",json::object(),world,error))return false;
     try{
@@ -93,6 +97,11 @@ bool context(Context& out,std::string& error){
             cached_context={};
             if(cached_context_error.empty())cached_context_error="cursor context read failed without cause";
         }
+    }
+    if(cached_context_error.empty()){
+        if(valid(cached_context)){context_seen=true;held_logged=false;}
+        else if(!context_seen&&!waiting_logged){waiting_logged=true;LOG_INFO("[Cursor] Waiting for the first agreed tick");}
+        else if(context_seen&&held&&!held_logged){held_logged=true;LOG_INFO("[Cursor] Markers paused while the Controller holds the session");}
     }
     out=cached_context;error=cached_context_error;return error.empty();
 }
@@ -158,6 +167,7 @@ bool bind(const MT2FW_Host* provider,std::string& error){
         subscribed=true;
     }
     host=provider;thread=GetCurrentThreadId();active=true;framework_epoch=0;cached_context={};cached_context_error.clear();last_context_read=0;
+    context_seen=waiting_logged=held=held_logged=false;
     runtime=std::make_unique<Runtime>(Ports{context,read_sample,[](uint8_t number,const uint8_t* bytes,uint32_t size,std::string& cause){
         if(net::session_wire::send(number,bytes,size))return true;
         cause="cursor transport did not acknowledge send: "+net::session_wire::failure_reason();return false;
@@ -183,7 +193,7 @@ json status(){
     if(!runtime)return {{"active",false},{"cause",last_error}};
     const auto& s=runtime->status();
     return {{"active",active},{"framework_epoch",framework_epoch},{"sent",s.sent},{"received",s.received},
-        {"stale",s.stale},{"other_world",s.other_world},{"rejected",s.rejected},{"send_failed",s.send_failed},
+        {"stale",s.stale},{"other_world",s.other_world},{"inactive",s.inactive},{"rejected",s.rejected},{"send_failed",s.send_failed},
         {"display_failed",s.display_failed},{"read_failed",s.read_failed},{"cause",last_error}};
 }
 }
