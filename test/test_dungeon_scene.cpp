@@ -13,7 +13,7 @@ struct Memory {
     template<class T>bool read(uintptr_t object,size_t offset,T& value,std::string& e){auto* p=reinterpret_cast<unsigned char*>(&value);
         for(size_t i=0;i<sizeof value;++i){const auto it=bytes.find(object+offset+i);if(it==bytes.end()){e="fixture unreadable";return false;}p[i]=it->second;}return true;}
     bool typed(uintptr_t object,uintptr_t source,uintptr_t target,std::string& e){++typed_calls;
-        if((object==fixture_instance&&source==0x165c850&&target==0x1669da0)||(object==fixture_dungeon&&source==0x1678ee0&&target==0x16539b0)||
+        if((object==fixture_instance&&source==0x165c850&&target==mt2mp::game::dungeon_instance_typeinfo)||(object==fixture_dungeon&&source==0x1678ee0&&target==0x16539b0)||
            (object==fixture_exterior&&source==0x1678ee0&&target==0x165a670))return true;e="fixture exact RTTI ABI differs";return false;}
     void init(int32_t type){
         put(fixture_root,0,fixture_image+0x17510c0);put(fixture_root,0x48,int32_t(0));put(fixture_shard,0,fixture_image+0x17510c0);put(fixture_shard,0x48,type);

@@ -33,7 +33,7 @@ int main()try{
     const auto run=[&](Memory& m){auto at=[&](auto p,auto offset,auto& value,auto& e){return m.read(p,offset,value,e);};
         auto typed=[&](uintptr_t object,uintptr_t source,uintptr_t target,std::string& e){if(m.bad_rtti){e="original scene RTTI failure";return false;}
             return (object==fixture_dungeon&&source==0x1678ee0&&target==0x16539b0)||(object==fixture_exterior&&source==0x1678ee0&&target==0x165a670)||
-                ((object==fixture_instance[0]||object==fixture_instance[1])&&source==0x165c850&&target==0x1669da0);};
+                ((object==fixture_instance[0]||object==fixture_instance[1])&&source==0x165c850&&target==mt2mp::game::dungeon_instance_typeinfo);};
         auto find=[&](uint64_t uid,uintptr_t& found,std::string& e){if(m.bad_find){e="original scene full UID failure";return false;}found=uid==dungeon_uid?fixture_dungeon:uid==exterior_uid?fixture_exterior:0;return true;};
         auto identify=[&](uintptr_t object,uint64_t uid,std::string& key,std::string& e){if(object!=fixture_exterior||uid!=exterior_uid){e="foreign scene exterior";return false;}
             key=std::string(64,'a')+":world:building:17";if(m.mutate&&++m.identified==2)m.put(fixture_buildings,0,fixture_exterior);return true;};

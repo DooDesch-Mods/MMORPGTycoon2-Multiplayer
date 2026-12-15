@@ -1,6 +1,7 @@
 #include "world_prop_reader.h"
 #include "mt2mp/hooks/original_body.h"
 #include "saved_scenery_reader.h"
+#include "dungeon_typeinfo.h"
 #include "saved_scenery_batch.h"
 #include "live_host_state/memory_query_timing.h"
 #include <algorithm>
@@ -156,7 +157,7 @@ bool Reader::region_member(const WorldState& world,uintptr_t shard,uintptr_t reg
     if(type==1){if(!at(memory_,shard,0x18,dungeon,e))return false;}
     else if(type==2){
         if(!at(memory_,shard,0x20,instance,e)||!vt(memory_,image_,instance,0x171f7f0,e))return false;
-        uintptr_t found=0,casted=0;const auto seh=lookup(api_,image_,0,0x165c850,0x1669da0,instance,found,casted);
+        uintptr_t found=0,casted=0;const auto seh=lookup(api_,image_,0,0x165c850,mt2mp::game::dungeon_instance_typeinfo,instance,found,casted);
         if(seh||casted!=instance)return fail(e,"remove_instance_rtti");
         if(!at(memory_,instance,0x38,actual,e)||actual!=shard)return fail(e,"remove_instance_shard");
         if(!at(memory_,instance,0x40,actual,e)||actual!=region)return fail(e,"remove_instance_region");

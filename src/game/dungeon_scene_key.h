@@ -1,5 +1,6 @@
 #pragma once
 #include "snapshot_building_key.h"
+#include "dungeon_typeinfo.h"
 #include <cstdint>
 #include <set>
 #include <string>
@@ -40,7 +41,7 @@ bool read_owner(uintptr_t image,uintptr_t root,uintptr_t current,Read&& at,Typed
     if(type==1){if(!at(current,0x18,result.dungeon,e))return false;}
     else if(type==2){
         if(!at(current,0x20,result.instance,e)||!addresspoint(result.instance,0x171f7f0)||
-           !typed(result.instance,0x165c850,0x1669da0,e))return false;
+           !typed(result.instance,0x165c850,mt2mp::game::dungeon_instance_typeinfo,e))return false;
         uintptr_t reverse=0;
         if(!at(result.instance,0x38,reverse,e)||reverse!=current||!at(result.instance,0x30,result.dungeon,e)||
            !at(result.instance,0x40,result.region,e)||!result.region||!at(result.instance,0x18,result.instance_index,e)||result.instance_index<0)
