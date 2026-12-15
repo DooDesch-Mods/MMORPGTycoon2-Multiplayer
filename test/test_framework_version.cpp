@@ -15,6 +15,9 @@ int wmain(int argc,wchar_t** argv) try {
         version==std::to_string(MT2MP_FRAMEWORK_MAJOR)+"."+std::to_string(MT2MP_FRAMEWORK_MINOR)+"."+std::to_string(MT2MP_FRAMEWORK_PATCH),
         "loaded file version text differs from the fixture resource");
     require(!mt2mp::framework_version::loaded_module_version(nullptr,version,error),"missing module produced a version text");
+    const std::string needed="Multiplayer needs Framework "+version+" or newer. Installed: ";
+    require(mt2mp::framework_version::too_old_notice(GetModuleHandleW(nullptr))==needed+version+".","locked notice lost the installed version");
+    require(mt2mp::framework_version::too_old_notice(nullptr)==needed+"unknown.","locked notice without a module differs");
     const auto empty=LoadLibraryW(argv[1]);require(empty!=nullptr,"resource-less fixture did not load");
     const bool empty_accepted=mt2mp::framework_version::loaded_module_at_least(empty,error);
     const bool empty_freed=FreeLibrary(empty)!=0;

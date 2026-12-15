@@ -356,7 +356,9 @@ bool tick(std::string& error) {
     const auto rows=player_rows();
     for(size_t i=0;i<rows.size();++i)if(!label(("player"+std::to_string(i)).c_str(),rows[i])){error=cause;return false;}
     update_avatars();
-    if(!disable("host_public",!title_active||pending||admitted())||!disable("search",!title_active||pending||admitted()||list_pending)||!disable("host",!title_active||pending||admitted())||!disable("join",!title_active||pending||admitted())||!disable("pick",!title_active||!lobby_host()||pending||load_attempted)||
+    const bool locked=!framework_runtime::locked_notice().empty();
+    if(!disable("host_public",locked||!title_active||pending||admitted())||!disable("search",locked||!title_active||pending||admitted()||list_pending)||
+       !disable("host",locked||!title_active||pending||admitted())||!disable("join",locked||!title_active||pending||admitted())||!disable("pick",!title_active||!lobby_host()||pending||load_attempted)||
        !disable("new_world",!title_active||!lobby_host()||pending||load_attempted||framework_creating_world||framework_new_world_requested)||
        !disable("leave",preparation.value("leaving",false))||
        !disable("start",publication_failed||!lobby_host()||(!current_host_world&&selected_file.empty())||pending||load_attempted||preparation.value("start_requested",false)||!preparation.value("error",std::string{}).empty())){error=cause;return false;}

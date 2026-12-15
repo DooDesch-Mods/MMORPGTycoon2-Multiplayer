@@ -6,7 +6,7 @@
 
 - When the two games drift apart in a co-op session, the host now reloads its own state of that step on every game and the session goes on. Up to 3 repairs within 30 minutes; the next drift ends the session.
 - Before each repair a report naming the step and the differing parts is written to the `diagnostics` folder.
-- With a too old MT2 Mod Framework Runtime the log and the session message now name the version Multiplayer needs.
+- With a too old MT2 Mod Framework Runtime the Multiplayer menu still opens, names the Runtime version it needs and keeps Host, Find a game and Join off.
 - Needs MT2 Mod Framework Runtime 0.6.5.
 
 ## 0.1.0-beta.35

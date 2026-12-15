@@ -51,7 +51,7 @@ struct State {
     std::chrono::steady_clock::time_point reporting_previous_begin{};
     bool attempted=false,prepared=false,pair_active=false,ready=false,retired=false,stop_requested=false,reporting_started=false;
     bool runtime_announced=false;
-    std::string failure;
+    std::string failure,locked;
 };
 State state;
 void stop_reporting() noexcept {
@@ -185,6 +185,7 @@ void prepare() {
     std::string error;
     if(!game::native_lobby::framework_bind(state.host,&state.routes,&state.ownership,error))throw std::runtime_error("Framework lobby bind failed: "+error);
     if(!initialize(state.module))throw std::runtime_error("Multiplayer engine initialization failed; see original runtime cause");
+    if(!state.locked.empty())LOG_WARN("[Framework] Locked mode active: {}",state.locked);
     if(!game::npc_probe::monster_action_runtime::character_rename::framework_bind(state.character_preview,error))
         throw std::runtime_error("Framework Character preview selector bind failed: "+error);
     if(!game::coop_cursor::production::bind(state.host,error))throw std::runtime_error("Multiplayer cursor binding failed: "+error);
@@ -203,7 +204,7 @@ void prepare() {
 }
 void MT2FW_CALL update(void* owner,const char*,size_t) noexcept {
     try{if(callback(owner)){if(!state.attempted)prepare();if(state.ready)reporting::tick_session();}}
-    catch(const std::exception& error){fail("initialization",error.what());if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
+    catch(const std::exception& error){fail("initialization",state.locked.empty()?std::string(error.what()):state.locked+" ("+error.what()+")");if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
     catch(...){fail("initialization","unknown native exception");if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
 }
 void MT2FW_CALL render(void* owner,const char*,size_t) noexcept {
@@ -241,6 +242,7 @@ void MT2FW_CALL stop(void* owner,const char*,size_t) noexcept {
 }
 }
 bool prepared()noexcept{return state.prepared&&!state.retired;}
+const std::string& locked_notice()noexcept{return state.locked;}
 void configure(){if(!prepared())throw std::runtime_error("Framework runtime paths were never admitted");framework_profile::configure(Config::instance(),state.paths,state.test?&*state.test:nullptr);}
 const framework_profile::Paths& paths(){if(!prepared())throw std::runtime_error("Framework paths unavailable");return state.paths;}
 const json& modules(){if(!prepared())throw std::runtime_error("Framework module evidence unavailable");return state.modules;}
@@ -304,7 +306,15 @@ int load(const MT2FW_Host* host) {
     if(state.host||!host||host->size<sizeof(*host)||host->abi_version!=MT2FW_ABI_VERSION||!host->context||!host->request||!host->subscribe||!host->unsubscribe)return 0;
     state.host=host;
     std::string version_error;
-    if(!framework_version::loaded_module_at_least(GetModuleHandleW(L"MT2Framework.dll"),version_error))throw std::runtime_error(version_error);
+    // A too-old Framework keeps the menu so the player reads which version to install; sessions stay closed.
+    if(!framework_version::loaded_module_at_least(GetModuleHandleW(L"MT2Framework.dll"),version_error)){
+        state.locked=framework_version::too_old_notice(GetModuleHandleW(L"MT2Framework.dll"));
+        LOG_WARN("[Framework] Locked mode: {} cause={}",state.locked,version_error);
+        thread_local std::array<char,64*1024> output;
+        const auto input=json{{"level","warn"},{"message","Locked mode: "+state.locked}}.dump();
+        const auto count=host->request(host->context,"log",input.c_str(),output.data(),output.size());
+        if(!count||count>output.size()||output[count-1])LOG_WARN("[Framework] Locked mode log acknowledgement invalid; no replay");
+    }
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&MT2FW_PluginLoad),&state.module))
         throw std::runtime_error("Framework Multiplayer module pin failed Win32="+std::to_string(GetLastError()));
     state.update_token=host->subscribe(host->context,"update",update,&state);
