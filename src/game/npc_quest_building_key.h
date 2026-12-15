@@ -23,8 +23,15 @@ inline bool building_key(const World& world, uintptr_t pointer, std::string& key
             " required_generation=" + std::to_string(world.origin.world_generation) +
             " actual_generation=" + std::to_string(target.world_generation));
     if (!target.normal_building) {
+        // Region quest pools also hold Dungeon Buildings (exteriors and template members).
+        // They keep the same exact scene proof as Move and Remove of a Dungeon Building.
+        std::string scene; bool dungeon = false;
+        if (!world_targets::dungeon_building_scene(target, scene, dungeon, error)) return false;
+        if (dungeon) { key = target.record_key; error.clear(); return true; }
         if (target.normal_scenery || target.type != "Scenery" || target.variant != "base")
-            return fail(error, "quest Building target is neither normal nor an exact native Modular Building");
+            return fail(error, "quest Building target is neither normal, a Dungeon Building nor an exact native Modular Building"
+                " uid=" + std::to_string(target.uid) + " type=" + target.type + " variant=" + target.variant +
+                " normal_scenery=" + std::to_string(target.normal_scenery) + " classification=" + target.kind_cause);
         // Original Building target pools also contain Modular Building objects.
         // Keep the existing full UID, native class, non-Art and owned Layout/Plan proof.
         if (!world_targets::is_modular_target(target, error)) return false;
