@@ -30,7 +30,7 @@ void codec(){
 }
 void rejects(){
     std::string error;resync::Packet out;
-    const auto with=[](const std::function<void(nlohmann::json&)>& change){auto value=resync::encode(packet());change(value);return value.dump();};
+    const auto with=[](const std::function<void(nlohmann::ordered_json&)>& change){auto value=resync::encode(packet());change(value);return value.dump();};
     need(!decode(with([](auto& v){v["record"]["tick"]=0;}),out,error),"tick zero accepted");
     need(!decode(with([](auto& v){v["record"]["save_sha256"]="00";}),out,error),"short digest accepted");
     need(!decode(with([](auto& v){v["record"]["meta_bytes"]=1;}),out,error),"meta size mismatch accepted");

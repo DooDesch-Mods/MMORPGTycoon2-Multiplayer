@@ -58,7 +58,8 @@ struct Packet {
     std::string token,meta;
     MT2FW_MT2_ResyncRecord record{};
 };
-inline nlohmann::json encode(const Packet& value){
+// Ordered keys keep "resync" first, which claims() relies on.
+inline nlohmann::ordered_json encode(const Packet& value){
     const auto& r=value.record;
     return {{"resync",1},{"session",value.session},{"token",value.token},
         {"record",{{"session",r.session},{"world_epoch",r.world_epoch},{"tick",r.tick},{"object_id_counter",r.object_id_counter},
