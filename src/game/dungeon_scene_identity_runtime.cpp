@@ -87,11 +87,11 @@ static bool read_census(const World& world,const std::vector<Exterior>& exterior
         if(!p||offset>UINTPTR_MAX-p||p+offset>UINTPTR_MAX-(sizeof value-1))return fail(e,"Dungeon scene identity field span invalid");
         return memory.copy(p+offset,&value,sizeof value,e);
     };
-    auto find=[&](uint64_t uid,uintptr_t& found,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::OriginalCall);
+    auto find=[&](uint64_t uid,uintptr_t& found,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::NativeLookup);
         if(!uid)return fail(e,"Dungeon scene identity requires full native UID");const auto exception=original_find(api.find,uid,found);
         return !exception||fail(e,"Dungeon scene original full UID lookup SEH="+std::to_string(exception));
     };
-    auto typed=[&](uintptr_t object,uintptr_t source,uintptr_t target,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::OriginalCall);uintptr_t found=0;
+    auto typed=[&](uintptr_t object,uintptr_t source,uintptr_t target,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::NativeLookup);uintptr_t found=0;
         const auto exception=original_cast(api.cast,object,image+source,image+target,found);
         return (!exception&&found==object)||fail(e,"Dungeon scene original RTTI receiver differs SEH="+std::to_string(exception));
     };
@@ -232,12 +232,12 @@ bool read_scene_roster(World& out,std::vector<dungeon_scene_roster::Scene>& scen
     };
     const auto map=uintptr_t(world.map);
     host::LookupApi api;if(!host::resolve_lookup(memory,image,sha,api,error))return false;
-    auto find=[&](uint64_t uid,uintptr_t& found,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::OriginalCall);
+    auto find=[&](uint64_t uid,uintptr_t& found,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::NativeLookup);
         if(!uid)return fail(e,"Dungeon current scene requires full native UID");
         const auto exception=original_find(api.find,uid,found);
         return !exception||fail(e,"Dungeon current scene full UID lookup SEH="+std::to_string(exception));
     };
-    auto typed=[&](uintptr_t object,uintptr_t from,uintptr_t to,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::OriginalCall);uintptr_t found=0;
+    auto typed=[&](uintptr_t object,uintptr_t from,uintptr_t to,std::string& e){live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::NativeLookup);uintptr_t found=0;
         const auto exception=original_cast(api.cast,object,image+from,image+to,found);
         return (!exception&&found==object)||fail(e,"Dungeon current scene original RTTI differs SEH="+std::to_string(exception));
     };

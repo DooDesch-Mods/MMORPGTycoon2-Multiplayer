@@ -11,7 +11,7 @@ struct RootSceneryReadBatch::State {
         const auto revision=mt2mp::game::live_host_state::apply_timing::original_call_revision;
         if(hash!=mt2mp::native_uid::required_exe_sha||!requested||revision==UINT64_MAX||
            (lookup_image&&(lookup_image!=requested||lookup_thread!=GetCurrentThreadId()||lookup_revision!=revision))){
-            error="saved Scenery lookup proof owner, hash or native boundary changed";return proof.reject(error);
+            error="saved Scenery lookup proof owner, hash or native boundary changed; last original call at "+mt2mp::game::live_host_state::apply_timing::original_call_where();return proof.reject(error);
         }return true;
     }
     bool resolve_cached_lookup(Memory& memory,uintptr_t requested,std::string_view hash,LookupApi& out,std::string& error){

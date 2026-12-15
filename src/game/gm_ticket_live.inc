@@ -17,7 +17,7 @@ bool gm_census(Runtime& r,const a::Context& context,const a::Binding& binding,co
     live::apply_timing::PageReadScope census_pages(!live::apply_timing::PageReadScope::reader_active());
     uintptr_t queue=0;if(!at(r,r.image,0x13eb360,queue,error))return false;
     auto read=[&](uintptr_t object,size_t offset,auto& value,std::string& cause){return at(r,object,offset,value,cause);};
-    auto find=[&](uint64_t uid,uintptr_t& object,std::string& cause){live::apply_timing::PageReadScope original_call(live::apply_timing::PageBoundary::OriginalCall);const auto exception=uid_lookup(r.image,uid,object);return !exception||fail(cause,"GM current FindUID SEH="+std::to_string(exception));};
+    auto find=[&](uint64_t uid,uintptr_t& object,std::string& cause){live::apply_timing::PageReadScope original_call(live::apply_timing::PageBoundary::NativeLookup);const auto exception=uid_lookup(r.image,uid,object);return !exception||fail(cause,"GM current FindUID SEH="+std::to_string(exception));};
     return ticket::read(read,find,r.image,queue,uintptr_t(world.map)+0x1c0,local.gm_rows,out,error);
 }
 bool gm_key(Runtime& r,const a::Context& context,const a::Binding& binding,const Local& local,uintptr_t object,std::string& out,std::string& error){

@@ -14,7 +14,10 @@
 namespace mt2mp::game::live_host_state::apply_timing {
 class PageReadScope;
 inline thread_local PageReadScope* page_read_scope=nullptr;
-enum class PageBoundary {Reader,OriginalCall};
+// Reader: pure plugin reads that share page metadata. OriginalCall: an original game body that may allocate or
+// change the world; it ends readonly batches. NativeLookup: a pure native lookup (full UID find, RTTI cast) that
+// changes nothing; it gets fresh page metadata like an original body but keeps readonly batches valid.
+enum class PageBoundary {Reader,OriginalCall,NativeLookup};
 inline thread_local uint64_t original_call_revision=0;
 // Source line of the last original-call scope on this thread; a batch that sees the revision move names it.
 inline thread_local std::source_location original_call_site{};
@@ -71,7 +74,7 @@ class PageReadScope {
     void clear()noexcept{spans_.clear();last_span_valid_=false;prefix_failed_=false;}
     void clear_parent()noexcept{
         if(!previous_)return;
-        if(take_depth)record(boundary_==PageBoundary::OriginalCall?Part::OriginalNestedReset:Part::ReaderNestedReset,0);
+        if(take_depth)record(boundary_!=PageBoundary::Reader?Part::OriginalNestedReset:Part::ReaderNestedReset,0);
         previous_->clear();
     }
 public:
@@ -94,7 +97,7 @@ inline bool reader_query_scope()noexcept{return PageReadScope::reader_active();}
 inline SIZE_T virtual_query(LPCVOID address,PMEMORY_BASIC_INFORMATION information,SIZE_T length,Part category=Part::QueryOther){
     auto* scope=page_read_scope;
     // Mixed original bodies can change mappings between their own reads.
-    if(!scope||scope->boundary_==PageBoundary::OriginalCall||!information||length!=sizeof(MEMORY_BASIC_INFORMATION))return detail::query<::VirtualQuery>(address,information,length,category);
+    if(!scope||scope->boundary_!=PageBoundary::Reader||!information||length!=sizeof(MEMORY_BASIC_INFORMATION))return detail::query<::VirtualQuery>(address,information,length,category);
     const DWORD incoming=GetLastError();
     static const DWORD page_size=[]{SYSTEM_INFO info{};GetSystemInfo(&info);return info.dwPageSize;}();
     const auto pointer=reinterpret_cast<uintptr_t>(address);
