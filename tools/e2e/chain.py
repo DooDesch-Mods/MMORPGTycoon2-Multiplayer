@@ -48,6 +48,20 @@ def load_steps(path, seen=()):
     return steps
 
 
+def load_defaults(path, seen=()):
+    """Variable defaults of a chain file and its includes; the including file wins over what it includes."""
+    path = path.resolve()
+    if path in seen:
+        raise ValueError(f'chain include cycle at {path}')
+    chain = json.loads(path.read_text(encoding='utf-8'))
+    defaults = {}
+    for step in chain['steps']:
+        if 'include' in step:
+            defaults.update(load_defaults(path.parent / step['include'], (*seen, path)))
+    defaults.update(chain.get('defaults', {}))
+    return defaults
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('chain', nargs='?', type=Path)
@@ -85,6 +99,8 @@ def main(argv=None):
         print('FAILED', result['error'])
         return 1
     context = Context(runner)
+    # A chain names its own defaults; --set overrides them.
+    context.vars.update(load_defaults(args.chain))
     for setting in args.set:
         key, _, value = setting.partition('=')
         context.vars[key] = parse_value(value)

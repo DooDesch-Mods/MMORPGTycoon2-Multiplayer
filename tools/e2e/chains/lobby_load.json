@@ -1,10 +1,11 @@
 {
   "name": "lobby-load",
-  "description": "Lobby chain, then pick the first saved world and load it together until both peers run. Needs --set world_name=... --set save_source=<folder holding the save>.",
+  "description": "Lobby chain, then pick the first saved world and load it together until both peers run. Needs --set world_name=... --set save_source=<folder holding the save>; load_timeout (seconds until both run) defaults to 300.",
+  "defaults": {"load_timeout": 300},
   "steps": [
     {"include": "lobby.json"},
     {"block": "select_saved_world", "row": 0},
-    {"block": "wait_for_phase", "phase": "running", "timeout": 300},
+    {"block": "wait_for_phase", "phase": "running", "timeout": "${load_timeout}"},
     {"block": "session_identity"},
     {"block": "digest_equal"}
   ]
