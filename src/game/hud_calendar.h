@@ -29,6 +29,8 @@ struct CalendarStatus {
     uint32_t hook_mask=0;
     uint64_t epoch=0,revision=0,probes=0,received=0,duplicate=0,rejected=0,
         panel_original_attempted=0,formatter_original_attempted=0,formatter_substituted=0,formatter_returned=0;
+    // PanelUpdate calls outside the game thread and the thread of the last one.
+    uint64_t panel_foreign_thread=0;uint32_t panel_foreign_thread_id=0;
     uint64_t formatted_epoch=0,formatted_revision=0,formatted_time_revision=0;
     CalendarFields formatted_fields{};
     std::string error;

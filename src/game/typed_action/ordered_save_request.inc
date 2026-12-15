@@ -33,6 +33,8 @@ public:
         auto requests=nlohmann::json::array();
         for(const auto& value:periodic_requests_.last_triggered())if(value)requests.push_back({{"peer",value->peer},{"tick",value->tick},{"invocation",value->invocation}});
         out["client_periodic_triggered"]={{"count",periodic_requests_.trigger_count()},{"requests",requests}};
+        out["client_periodic_covered"]=periodic_requests_.covered_count();
+        out["periodic_saves_completed"]=periodic_requests_.saves();
         if(const auto& intent=save_.intent()){out["filename"]=intent->filename;out["kind"]=intent->kind;out["option"]=intent->option;}
         out["quit_completion"]=quit_completion_;return out;
     }
@@ -51,13 +53,21 @@ private:
         if(context_.role!=Role::Host){error.clear();return true;}
         bool ready=false;const bool busy=ordinary_save_pending()||snapshot_active()||controller_.status().pending||quit_pending_;
         if(!periodic_requests_.ready(receipt.tick,now_(),busy,ready,error)||!ready)return error.empty();
+        if(periodic_requests_.covered()){
+            periodic_requests_.cover();
+            LOG_INFO("[NativeSave] Client periodic request satisfied by the completed Host periodic save tick={} saves={}",
+                receipt.tick,periodic_requests_.saves());
+            error.clear();return true;
+        }
         if(!periodic_trigger_){error="Client periodic request lacks original Host Save trigger";return false;}
         if(!periodic_trigger_(error))return false;
         const auto& active=save_.active();
         if(!active||active->kind!=MT2FW_MT2_SAVE_PERIODIC||active->filename!="periodic"||active->option){
             error="Original Host periodic Save did not retain its native owner";return false;
         }
-        periodic_requests_.completed();error.clear();return true;
+        periodic_requests_.completed();
+        LOG_INFO("[NativeSave] Client periodic request triggered the Host periodic save tick={} saves={}",receipt.tick,periodic_requests_.saves());
+        error.clear();return true;
     }
     bool quit_pending_=false,quit_ready_=false,quit_requires_save_=false;
     nlohmann::json quit_completion_;
@@ -150,7 +160,9 @@ private:
         if(!save_complete_){error="Ordered Save release lacks its outer save owner";return false;}
         std::string cause;
         const auto outer=save_complete_(nonce,cause);
+        const bool periodic=context_.role==Role::Host&&save_.active()&&save_.active()->kind==MT2FW_MT2_SAVE_PERIODIC;
         if(!save_.release(released,outer))return true;
+        if(periodic)periodic_requests_.save_finished(outer==SaveOutcome::Completed);
         if(outer==SaveOutcome::Failed){
             const auto reason="Ordered Save outer write failed nonce="+nonce+": "+(cause.empty()?std::string("no cause"):cause);
             // A quit must not complete on a file that was never written.

@@ -139,8 +139,15 @@ bool Calendar::panel_update(void* receiver,float dt,OriginalPanelUpdate original
     {
         std::lock_guard lock(mutex_);e.clear();if(!original||!io_.call_panel)return fail(e,"calendar_original_panel_missing");
         ++status_.panel_original_attempted;
-        try{if(reader_.io_.thread_id&&reader_.io_.thread_id(reader_.io_.user)==reader_.config_.game_thread){previous=panel_scope_;panel_scope_=0;++scope_depth_;owns_scope=true;}
-            else e="calendar_wrong_thread";}
+        try{const uint32_t thread=reader_.io_.thread_id?reader_.io_.thread_id(reader_.io_.user):0;
+            if(thread&&thread==reader_.config_.game_thread){previous=panel_scope_;panel_scope_=0;++scope_depth_;owns_scope=true;}
+            else{
+                // The world loader runs PanelUpdate on its worker thread. The calendar belongs to the
+                // game thread, so that call runs the original alone and reads no calendar state. Only a
+                // bound Client calendar loses its substitution there, which is a failure.
+                ++status_.panel_foreign_thread;status_.panel_foreign_thread_id=thread;
+                if(status_.bound&&context_.client)e="calendar_wrong_thread";
+            }}
         catch(const std::exception& ex){e=std::string("calendar_thread_guard_exception: ")+ex.what();}
         catch(...){e="calendar_thread_guard_unknown_exception";}
         if(owns_scope&&!busy_&&scope_depth_==1&&status_.bound&&context_.client){Busy busy(busy_);
@@ -170,9 +177,12 @@ void* Calendar::format(void* out,void* receiver,uintptr_t caller,OriginalTimeStr
         if(!busy_&&!formatter_inflight_&&panel_scope_&&caller==0x633208&&out){Busy busy(busy_);
             std::string error;
             try{CalendarContext context{};CalendarFields local{};Reader::Witness witness{};
-                if(scope_ready(context,local,witness,error)&&witness.roots[4]==panel_scope_&&reinterpret_cast<uintptr_t>(receiver)==witness.roots[5]){
+                // The panel scope belongs to the game thread; a formatter call from any other thread
+                // keeps the original clock.
+                const bool owner=reader_.io_.thread_id(reader_.io_.user)==reader_.config_.game_thread;
+                if(owner&&scope_ready(context,local,witness,error)&&witness.roots[4]==panel_scope_&&reinterpret_cast<uintptr_t>(receiver)==witness.roots[5]){
                     selected=sample_;substitute=true;formatter_inflight_=true;++status_.formatter_substituted;
-                }else if(error.empty())error="calendar_foreign_formatter_receiver";
+                }else if(owner&&error.empty())error="calendar_foreign_formatter_receiver";
             }catch(const std::exception& ex){error=std::string("calendar_formatter_guard_exception: ")+ex.what();}
              catch(...){error="calendar_formatter_guard_unknown_exception";}
             if(!error.empty()){status_.error=error;++status_.rejected;}
