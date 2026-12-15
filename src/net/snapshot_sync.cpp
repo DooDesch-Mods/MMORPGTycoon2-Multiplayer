@@ -245,7 +245,7 @@ static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length)
                     if(!value.at("active_mode").is_number_integer()||!value.at("requested_mode").is_number_integer()||value.at("active_mode")<0||value.at("active_mode")>=30||value.at("requested_mode")<0||value.at("requested_mode")>=30||!value.at("registrations").is_number_unsigned()) throw std::runtime_error("snapshot native load progress fields invalid");
                     const auto mode=value.at("active_mode").get<int32_t>(),requested=value.at("requested_mode").get<int32_t>();
                     if(!peer.load.observe(mode,requested,value.at("registrations").get<uint64_t>(),snapshot_now())) throw std::runtime_error("snapshot native load progress repeated unchanged observation");
-                    LOG_NET_INFO("[SNAPSHOT] Native load progress peer={} id={} mode={}/{} registrations={} elapsed_ms={} deadline_s={}",sender,id,mode,requested,peer.load.registrations,peer.load.elapsed_ms(snapshot_now()),snapshot_native_load_timeout_seconds);
+                    if(peer.load.log_due(snapshot_now())) LOG_NET_INFO("[SNAPSHOT] Native load progress peer={} id={} mode={}/{} registrations={} elapsed_ms={} deadline_s={}",sender,id,mode,requested,peer.load.registrations,peer.load.elapsed_ms(snapshot_now()),snapshot_native_load_timeout_seconds);
                     return;
                 }
                 if(type=="snapshot_verified"||type=="snapshot_loaded")monster_ack(outbound_monsters,value);
@@ -461,7 +461,7 @@ static void observe_native_load(clock::time_point now) {
     if(!changed) return;
     message({{"type","snapshot_load_progress"},{"id",incoming_id},{"active_mode",incoming_load.active_mode},
         {"requested_mode",incoming_load.requested_mode},{"registrations",incoming_load.registrations}},1);
-    LOG_NET_INFO("[SNAPSHOT] Native load progress id={} mode={}/{} registrations={} elapsed_ms={} deadline_s={}",incoming_id,incoming_load.active_mode,incoming_load.requested_mode,incoming_load.registrations,incoming_load.elapsed_ms(now),snapshot_native_load_timeout_seconds);
+    if(incoming_load.log_due(now)) LOG_NET_INFO("[SNAPSHOT] Native load progress id={} mode={}/{} registrations={} elapsed_ms={} deadline_s={}",incoming_id,incoming_load.active_mode,incoming_load.requested_mode,incoming_load.registrations,incoming_load.elapsed_ms(now),snapshot_native_load_timeout_seconds);
 }
 void tick_snapshot_sync() {
     try {
