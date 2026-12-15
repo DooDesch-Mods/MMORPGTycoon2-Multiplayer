@@ -9,11 +9,21 @@
 #include "apply_timing.h"
 #include <map>
 #include <cstring>
+#include <source_location>
+#include <string>
 namespace mt2mp::game::live_host_state::apply_timing {
 class PageReadScope;
 inline thread_local PageReadScope* page_read_scope=nullptr;
 enum class PageBoundary {Reader,OriginalCall};
 inline thread_local uint64_t original_call_revision=0;
+// Source line of the last original-call scope on this thread; a batch that sees the revision move names it.
+inline thread_local std::source_location original_call_site{};
+inline std::string original_call_where(){
+    std::string file=original_call_site.file_name();
+    // Repository-relative, without the build machine's checkout path.
+    if(const auto src=file.rfind("src\\")!=std::string::npos?file.rfind("src\\"):file.rfind("src/");src!=std::string::npos)file.erase(0,src);
+    return file+":"+std::to_string(original_call_site.line());
+}
 inline bool reader_query_scope()noexcept;
 namespace detail {
 template<auto Query,class Clock=std::chrono::steady_clock>
@@ -65,14 +75,15 @@ class PageReadScope {
         previous_->clear();
     }
 public:
-    explicit PageReadScope(bool enabled=true,PageBoundary boundary=PageBoundary::Reader):enabled_(enabled),boundary_(boundary){
+    explicit PageReadScope(bool enabled=true,PageBoundary boundary=PageBoundary::Reader,
+                           std::source_location where=std::source_location::current()):enabled_(enabled),boundary_(boundary){
         if(!enabled_)return;
-        if(boundary_==PageBoundary::OriginalCall&&original_call_revision!=UINT64_MAX)++original_call_revision;
+        if(boundary_==PageBoundary::OriginalCall&&original_call_revision!=UINT64_MAX){++original_call_revision;original_call_site=where;}
         previous_=page_read_scope;
         clear_parent();
         page_read_scope=this;
     }
-    explicit PageReadScope(PageBoundary boundary):PageReadScope(true,boundary){}
+    explicit PageReadScope(PageBoundary boundary,std::source_location where=std::source_location::current()):PageReadScope(true,boundary,where){}
     // A reentrant reader cannot borrow metadata from an original-call body.
     static bool reader_active()noexcept{return page_read_scope&&page_read_scope->boundary_==PageBoundary::Reader;}
     PageReadScope(const PageReadScope&)=delete;
