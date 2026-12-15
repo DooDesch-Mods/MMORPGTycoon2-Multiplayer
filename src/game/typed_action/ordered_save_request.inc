@@ -66,7 +66,7 @@ private:
             error="Original Host periodic Save did not retain its native owner";return false;
         }
         periodic_requests_.completed();
-        LOG_INFO("[NativeSave] Client periodic request triggered the Host periodic save tick={} queued={}",receipt.tick,save_.queued());
+        LOG_INFO("[NativeSave] Client periodic request triggered the Host periodic save tick={} saves={}",receipt.tick,periodic_requests_.saves());
         error.clear();return true;
     }
     bool quit_pending_=false,quit_ready_=false,quit_requires_save_=false;
