@@ -10,6 +10,7 @@
 #include <deque>
 #include <map>
 #include <regex>
+#include <set>
 #include <vector>
 
 namespace mt2mp::game::pointer_input {
@@ -25,7 +26,9 @@ constexpr Pin pins[]={{send_wheel,432,"6ec762d7f147d9471a01893a356d5a268e27d68a0
     {send_button,48,"e0badd4f1fdab1c8fb86b117501f6e83ab1eca23f9f533dfe598276b8fd0e838"},
     {send_motion,160,"f94929f1b72de1515aca6cfcf97be679db9052fa7c9fdf164a38859d8139ff2a"}};
 constexpr uint64_t frame_spacing=2;
-constexpr size_t max_jobs=256,max_drag_steps=32,max_sequence_steps=200;
+// Full receipts are kept for the newest max_jobs jobs; older finished jobs are evicted and only
+// their token stays in a ring of max_retired, so a resent token is still refused without a replay.
+constexpr size_t max_jobs=256,max_retired=8192,max_drag_steps=32,max_sequence_steps=200;
 constexpr int64_t max_wait_frames=600;
 
 enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp,Wait};
@@ -40,7 +43,26 @@ uint32_t game_thread=0;
 uint64_t frame=0,next_frame=0;
 uintptr_t sdl=0;
 std::map<std::string,Job> jobs;
+std::deque<std::string> job_order,retired_order;
+std::set<std::string> retired;
+uint64_t evicted=0;
 std::string active;
+
+// Stores a new job and evicts the oldest finished receipts beyond max_jobs. Only one job runs at a
+// time and it is the newest, so eviction never reaches a running job.
+Job& remember(Job job){
+    const auto token=job.token;
+    auto& stored=jobs.emplace(token,std::move(job)).first->second;
+    job_order.push_back(token);
+    while(jobs.size()>max_jobs&&!job_order.empty()&&job_order.front()!=active){
+        const auto old=job_order.front();job_order.pop_front();
+        jobs.erase(old);retired.insert(old);retired_order.push_back(old);++evicted;
+        if(retired_order.size()>max_retired){retired.erase(retired_order.front());retired_order.pop_front();}
+    }
+    if(evicted&&(evicted==1||evicted%256==0))
+        LOG_INFO("[PointerInput] receipt memo evicted {} finished jobs; {} receipts and {} retired tokens kept",evicted,jobs.size(),retired.size());
+    return stored;
+}
 
 DWORD copy_seh(uintptr_t address,void* out,size_t size){
     __try{std::memcpy(out,reinterpret_cast<const void*>(address),size);return 0;}
@@ -142,9 +164,8 @@ bool queue(const json& args,json& result,std::string& error){
     const auto token=args.at("token").get<std::string>(),action=args.at("action").get<std::string>();
     static const std::regex uuid("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     if(!std::regex_match(token,uuid))throw std::runtime_error("native_pointer token requires a canonical lowercase UUID");
-    if(jobs.contains(token)){error="pointer input token already used; no replay";return false;}
+    if(jobs.contains(token)||retired.contains(token)){error="pointer input token already used; no replay";return false;}
     if(!active.empty()){error="pointer input "+active+" is still running";return false;}
-    if(jobs.size()>=max_jobs){error="pointer input job memo is full";return false;}
     if(!pinned(error))return false;
     SDL_Window* window=nullptr;int width=0,height=0;if(!owned_window(window,width,height,error))return false;
     if(action=="window"){
@@ -161,7 +182,7 @@ bool queue(const json& args,json& result,std::string& error){
             job.error="SDL window size readback "+std::to_string(actual_w)+"x"+std::to_string(actual_h)+" differs from "+std::to_string(w)+"x"+std::to_string(h);
         if(job.error.empty())LOG_INFO("[PointerInput] window token={} size={}x{} bordered={}",token,w,h,bordered);
         else LOG_ERROR("[PointerInput] window token={} failed: {}",token,job.error);
-        result=describe(jobs.emplace(token,std::move(job)).first->second);
+        result=describe(remember(std::move(job)));
         error.clear();return true;
     }
     Job job{token,action};
@@ -177,14 +198,19 @@ bool queue(const json& args,json& result,std::string& error){
     job.total=job.pending.size();
     active=token;next_frame=frame+1;
     LOG_INFO("[PointerInput] {} token={} queued events={} window={}x{}",action,token,job.total,width,height);
-    result=describe(jobs.emplace(token,std::move(job)).first->second);
+    result=describe(remember(std::move(job)));
     error.clear();return true;
 }
 
 bool receipt(const json& args,json& result,std::string& error){
     if(!args.is_object()||args.size()!=1||!args.contains("token")||!args.at("token").is_string())throw std::runtime_error("read_pointer requires exactly token");
-    const auto found=jobs.find(args.at("token").get<std::string>());
-    if(found==jobs.end()){error="pointer input token unknown";return false;}
+    const auto token=args.at("token").get<std::string>();
+    const auto found=jobs.find(token);
+    if(found==jobs.end()){
+        error=retired.contains(token)?"pointer input receipt evicted; the job finished before the newest "+std::to_string(max_jobs)+" jobs":
+            "pointer input token unknown";
+        return false;
+    }
     result=describe(found->second);error.clear();return true;
 }
 
