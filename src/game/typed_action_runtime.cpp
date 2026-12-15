@@ -1,3 +1,4 @@
+#include "world_proof_memo.h"
 #include "typed_action/original_go_scope.h"
 #include "typed_action/tick_authority.h"
 #include "typed_action/ordered_revision.h"
@@ -1069,7 +1070,10 @@ action::Outcome run_original_go(const action::tick_commands::OriginalGoBoundary&
         static bool force_logged=false;
         if(!force_logged){force_logged=true;LOG_INFO("[Action] Ordered steps simulate every actor as observed (game force-update flag)");}
         ordered_force_update::Scope force(flag);
+        // The original simulation step is native code; proofs after it start a new tick.
+        world_proof::advance_tick();
         const auto result=next(cause);
+        world_proof::advance_tick();
         if(scope.failed()){cause="Toon camera gate owner failed after original: "+scope.cause();return action::Outcome::Unknown;}
         return result;
     };

@@ -67,6 +67,15 @@ endif()
 add_test(NAME control_input COMMAND test_control_input)
 set_tests_properties(control_input PROPERTIES TIMEOUT 60)
 
+add_executable(test_world_proof_memo "${MT2MP_SOURCE_ROOT}/test/test_world_proof_memo.cpp")
+target_include_directories(test_world_proof_memo PRIVATE "${MT2MP_SOURCE_ROOT}/src/game")
+target_compile_features(test_world_proof_memo PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(test_world_proof_memo PRIVATE /W4 /WX /utf-8 /EHsc)
+endif()
+add_test(NAME world_proof_memo COMMAND test_world_proof_memo)
+set_tests_properties(world_proof_memo PROPERTIES TIMEOUT 60)
+
 
 include("${CMAKE_CURRENT_LIST_DIR}/framework_write_dir_checks.cmake")
 

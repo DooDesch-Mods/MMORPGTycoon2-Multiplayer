@@ -12,6 +12,7 @@
 #endif
 #include <windows.h>
 #include "live_host_state/memory_query_timing.h"
+#include "world_proof_memo.h"
 #include <bcrypt.h>
 #include <array>
 #include <algorithm>
@@ -46,12 +47,21 @@ DWORD WINAPI timed_account_attributes(LPCWSTR path) {
     SetLastError(error);
     return attributes;
 }
-bool framework_binding(std::string& error,framework_open_paths::AttributeReader& read_attributes=GetFileAttributesW) {
+// Current-world proofs pass per_tick: the account directory attributes are then
+// read once per tick and native boundary; the spelling and config stay checked
+// on every call and a changed spelling always re-reads the attributes.
+uint64_t attributes_tick=UINT64_MAX,attributes_revision=UINT64_MAX;
+bool framework_binding(std::string& error,framework_open_paths::AttributeReader& read_attributes=GetFileAttributesW,bool per_tick=false) {
     try {
-        configured_write_origin.live_validate(configured_paths,configured_write,read_attributes);
+        const auto tick=world_proof::current_tick();
+        const auto revision=mt2mp::game::live_host_state::apply_timing::original_call_revision;
+        const bool attributes=!per_tick||tick!=attributes_tick||revision!=attributes_revision;
+        if(attributes)attributes_tick=UINT64_MAX;
+        configured_write_origin.live_validate(configured_paths,configured_write,read_attributes,attributes);
+        if(attributes&&per_tick){attributes_tick=tick;attributes_revision=revision;}
         return true;
     }
-    catch(const std::exception& problem) {error=problem.what();return false;}
+    catch(const std::exception& problem) {attributes_tick=UINT64_MAX;error=problem.what();return false;}
 }
 std::string virtual_name;
 // Name of the Framework's resync archive that may serve the pinned snapshot; empty otherwise.
@@ -60,8 +70,9 @@ void* native_file=nullptr;void* native_stream=nullptr;void* native_reader=nullpt
 void* native_task=nullptr;void* native_mode=nullptr;
 void* mode_override=nullptr;
 bool worker_pending=false;
-struct WorldWitness {void* game=nullptr;void* mode=nullptr;void* state=nullptr;void* world=nullptr;void* map=nullptr;bool operator==(const WorldWitness&)const=default;};
+using WorldWitness=world_proof::Pointers;
 WorldWitness loaded_world;
+world_proof::Memo proof_memo;
 void* game_override=nullptr;void* world_override=nullptr;void* map_override=nullptr;
 bool file_pending=false,stream_pending=false,reader_pending=false;
 uint64_t retired_generation=0;
@@ -88,7 +99,7 @@ bool emergency(const char* cause) noexcept {
     OutputDebugStringA("; witness unconfirmed, native original unchanged\n");return false;
 }
 bool fail(std::string& error,const std::string& cause) {
-    error=cause;
+    error=cause;proof_memo.clear();
     if(current.state!="failed") {
         current.error=cause;current.state="failed";current.origin_confirmed=false;current.reader_confirmed=false;
         current.current_origin_available=false;
@@ -293,9 +304,29 @@ bool world_witness(WorldWitness& w,std::string& error) {
     {
         mt2mp::game::live_host_state::apply_timing::Scope timing(
             mt2mp::game::live_host_state::apply_timing::Part::NativeOpenFrameworkBinding);
-        if(!framework_binding(error,timed_account_attributes))return fail(error,error);
+        if(!framework_binding(error,timed_account_attributes,true))return fail(error,error);
     }
     return world_fields(w,error);
+}
+// Same chain as world_fields without page queries, for proofs under an unchanged
+// key. A faulting copy is logged and the caller falls back to the full proof.
+world_proof::Fingerprint fast_fingerprint(const WorldWitness& proven) {
+#ifdef MT2MP_MIXED_OPEN_TEST
+    if(mode_override||game_override)return world_proof::Fingerprint::Differs;
+#endif
+    if(proven!=loaded_world||proven.mode!=native_mode)return world_proof::Fingerprint::Differs;
+    return world_proof::fingerprint(image,proven,[](uintptr_t address,void* out,size_t bytes) {
+        const auto code=copy(reinterpret_cast<const void*>(address),out,bytes);
+        if(!code)return true;
+        const auto line="[MixedOpen] warn operation=world_fingerprint address_rva="+std::to_string(address-image)+
+            " code="+std::to_string(code)+"; full current-world proof follows\n";
+        OutputDebugStringA(line.c_str());
+        return false;
+    });
+}
+world_proof::Key proof_key(uint64_t generation) {
+    return {world_proof::current_tick(),mt2mp::game::live_host_state::apply_timing::original_call_revision,
+            generation,current.origin_world_epoch,world_epoch};
 }
 
 bool close_pin(std::string& error) {
@@ -428,7 +459,7 @@ bool begin(const std::filesystem::path& runtime_root,const std::string& steam_id
         current={};callback_failure.store(false);current.uuid=uuid;current.sha256=sha;current.bytes=bytes;current.generation=generation;current.world_epoch=world_epoch;current.state="opening";current.game_thread=GetCurrentThreadId();
         native_file=nullptr;native_stream=nullptr;native_reader=nullptr;file_pending=stream_pending=reader_pending=false;
         native_task=nullptr;native_mode=nullptr;worker_pending=false;
-        loaded_world={};
+        loaded_world={};proof_memo.clear();
         virtual_name=net::snapshot_world_path::capture(world_name,uuid);
         held=CreateFileW(physical.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
         if(held==INVALID_HANDLE_VALUE)return fail(error,"snapshot_pin_open winerror="+std::to_string(GetLastError()));
@@ -612,7 +643,7 @@ bool seal_loaded_world(uint64_t generation,std::string& error) {
     ++current.world_checks;
     if(!world_witness(witness,error))return false;
     if(current.world_witness_bound&&witness!=loaded_world)return fail(error,"completed_origin_world_changed_before_seal");
-    loaded_world=witness;current.world_witness_bound=true;current.completed_origin=true;current.current_origin_available=true;
+    proof_memo.clear();loaded_world=witness;current.world_witness_bound=true;current.completed_origin=true;current.current_origin_available=true;
     return true;
 }
 bool validate_completed_origin(uint64_t generation,std::string& error) {
@@ -654,7 +685,7 @@ bool ReadOriginTransaction::admit(uint64_t generation,std::string& error) {
     if(!check(error))return false;
     {
         live_host_state::apply_timing::Scope timing(live_host_state::apply_timing::Part::NativeOpenFrameworkBinding);
-        if(!framework_binding(error,timed_account_attributes))return fail(error,error);
+        if(!framework_binding(error,timed_account_attributes,true))return fail(error,error);
     }
     if(!check(error))return false;
     bound_=true;return true;
@@ -668,7 +699,7 @@ bool ReadOriginTransaction::finish(std::string& error) {
         if(!check(error))return false;
         {
             live_host_state::apply_timing::Scope timing(live_host_state::apply_timing::Part::NativeOpenFrameworkBinding);
-            if(!framework_binding(error,timed_account_attributes))return fail(error,error);
+            if(!framework_binding(error,timed_account_attributes,true))return fail(error,error);
         }
         if(!check(error))return false;
     }
@@ -685,16 +716,28 @@ bool read_completed_world(uint64_t generation,CurrentWorld& result,std::string& 
        current.state=="failed"||current.state=="invalidated") {
         error="current_world_read_origin_unavailable";return false;
     }
-    WorldWitness first,second;
+    const auto key=proof_key(generation);
+    WorldWitness first;
     {
-        mt2mp::game::live_host_state::apply_timing::PageReadScope pages(
-            !mt2mp::game::live_host_state::apply_timing::PageReadScope::reader_active());
-        ++current.world_checks;
-        if(!world_witness(first,error))return false;
-        ++current.world_checks;
-        if(!world_witness(second,error))return false;
+        // A changed write path or profile is refused on every proof, also under a reused memo.
+        mt2mp::game::live_host_state::apply_timing::Scope timing(
+            mt2mp::game::live_host_state::apply_timing::Part::NativeOpenFrameworkBinding);
+        if(!framework_binding(error,timed_account_attributes,true))return fail(error,error);
     }
-    if(first!=loaded_world||second!=first)return fail(error,"current_world_read_witness_changed");
+    if(proof_memo.reuse(key,fast_fingerprint))first=proof_memo.proven();
+    else {
+        WorldWitness second;
+        {
+            mt2mp::game::live_host_state::apply_timing::PageReadScope pages(
+                !mt2mp::game::live_host_state::apply_timing::PageReadScope::reader_active());
+            ++current.world_checks;
+            if(!world_witness(first,error))return false;
+            ++current.world_checks;
+            if(!world_witness(second,error))return false;
+        }
+        if(first!=loaded_world||second!=first)return fail(error,"current_world_read_witness_changed");
+        proof_memo.store(key,first);
+    }
     if(callback_failure.load()) {error="current_world_read_observer_failure";return false;}
     CurrentWorld confirmed;
     confirmed.game=first.game;confirmed.mode=first.mode;confirmed.state=first.state;
@@ -723,16 +766,22 @@ bool read_completed_world(uint64_t generation,CurrentWorld& result,std::string& 
     if(!transaction.admit(generation,error))return false;
     transaction.failed_=true;
     const bool ok=[&](){
-    WorldWitness first,second;
-    {
-        mt2mp::game::live_host_state::apply_timing::PageReadScope pages(
-            !mt2mp::game::live_host_state::apply_timing::PageReadScope::reader_active());
-        ++current.world_checks;
-        if(!world_fields(first,error))return false;
-        ++current.world_checks;
-        if(!world_fields(second,error))return false;
+    const auto key=proof_key(generation);
+    WorldWitness first;
+    if(proof_memo.reuse(key,fast_fingerprint))first=proof_memo.proven();
+    else {
+        WorldWitness second;
+        {
+            mt2mp::game::live_host_state::apply_timing::PageReadScope pages(
+                !mt2mp::game::live_host_state::apply_timing::PageReadScope::reader_active());
+            ++current.world_checks;
+            if(!world_fields(first,error))return false;
+            ++current.world_checks;
+            if(!world_fields(second,error))return false;
+        }
+        if(first!=loaded_world||second!=first)return fail(error,"current_world_read_witness_changed");
+        proof_memo.store(key,first);
     }
-    if(first!=loaded_world||second!=first)return fail(error,"current_world_read_witness_changed");
     if(callback_failure.load()) {error="current_world_read_observer_failure";return false;}
     CurrentWorld confirmed;
     confirmed.game=first.game;confirmed.mode=first.mode;confirmed.state=first.state;
