@@ -22,6 +22,10 @@ struct SnapshotLoadWatch {
     int32_t active_mode=-1,requested_mode=-1;
     uint64_t registrations=0,progress_events=0;
     Clock::time_point started{},last_progress{},finished{};
+    // A large world reports thousands of registration steps. The log keeps the first observation, every
+    // native mode change and one line per tenth of the load deadline; the snapshot acknowledgement logs the end.
+    bool log_phase=false;
+    int64_t logged_tenth=-1;
     void begin(Clock::time_point now=Clock::now()) {
         *this={}; active=true; started=last_progress=now;
     }
@@ -31,8 +35,15 @@ struct SnapshotLoadWatch {
         if(!active) throw std::logic_error("native load observation before deadline begin");
         if(observed&&registered<registrations) throw std::runtime_error("native load registrations regressed actual="+std::to_string(registered)+" required>="+std::to_string(registrations));
         const bool changed=!observed||mode!=active_mode||requested!=requested_mode||registered>registrations;
+        if(!observed||mode!=active_mode||requested!=requested_mode) log_phase=true;
         if(changed) { observed=true; active_mode=mode; requested_mode=requested; registrations=registered; ++progress_events; last_progress=now; }
         return changed;
+    }
+    // True once per phase start and per tenth of the deadline; call only after observe() reported a change.
+    bool log_due(Clock::time_point now=Clock::now()) {
+        const int64_t tenth=elapsed_ms(now)*10/(int64_t(snapshot_native_load_timeout_seconds)*1000);
+        if(!log_phase&&tenth<=logged_tenth) return false;
+        log_phase=false; logged_tenth=tenth; return true;
     }
     void finish(Clock::time_point now=Clock::now()) { completed=true; finished=now; }
     int64_t elapsed_ms(Clock::time_point now=Clock::now()) const {
