@@ -1,11 +1,8 @@
 {
   "name": "tool-try",
-  "description": "On one peer: open a toolbar tab, pick a tool slot, click a map point, capture the window and press Escape. Window pixels of a 1280x720 client area. Needs --set peer=... --set tab_x=... --set slot_x=... --set map_x=... --set map_y=... --set file=....",
+  "description": "On one peer: select a toolbar family and one of its slots through the typed API, click a map point, capture the window and press Escape. The map point is window pixels of a 1280x720 client area. Needs --set peer=... --set family=... --set slot=... (0-based) --set map_x=... --set map_y=... --set file=....",
   "steps": [
-    {"block": "click", "peer": "${peer}", "x": "${tab_x}", "y": 633},
-    {"block": "pause", "seconds": 0.5},
-    {"block": "click", "peer": "${peer}", "x": "${slot_x}", "y": 682},
-    {"block": "pause", "seconds": 0.5},
+    {"block": "tool_select", "peer": "${peer}", "family": "${family}", "slot": "${slot}"},
     {"block": "click", "peer": "${peer}", "x": "${map_x}", "y": "${map_y}"},
     {"block": "pause", "seconds": 2},
     {"block": "screenshot", "peer": "${peer}", "path": "${file}"},

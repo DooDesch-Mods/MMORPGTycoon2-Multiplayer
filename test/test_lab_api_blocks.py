@@ -60,6 +60,14 @@ class LabApiBlocks(unittest.TestCase):
         self.assertEqual(len(runner.presses('game_ui_click')), 1)
         self.assertEqual(len(runner.presses('game_ui_state')), 3)
 
+    def test_queued_tab_click_waits_for_the_tab_not_the_cursor(self):
+        runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'pressed': True, 'queued': True, 'tab': 'Network'}],
+                                 'game_ui_state': [{'node': {'active': False}}, {'node': {'active': True}}]})
+        run(runner, block='ui_click', peer='host', id='bar:Edit/tab:Network', wait=5)
+        self.assertEqual(len(runner.presses('game_ui_click')), 1)
+        self.assertEqual(len(runner.presses('game_ui_state')), 2)
+        self.assertEqual(runner.presses('game_state_tool'), [])
+
     def test_unconfirmed_press_fails_with_the_last_state(self):
         runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'pressed': True}],
                                  'game_ui_state': [{'node': {'active': False, 'name': 'Network'}}]})
@@ -141,6 +149,18 @@ class LabApiBlocks(unittest.TestCase):
                                  ('game_state_digest', 'client'): [{'state_digest': dict(agree, tick=10)}]}, peers=('host', 'client'))
         with self.assertRaisesRegex(BlockError, 'different ticks'):
             run(skewed, block='digests_agree', timeout=0.05)
+
+        running = ScriptedRunner({('game_state_digest', 'host'): [{'state_digest': dict(agree, agreed_tick=100)},
+                                                                  {'state_digest': dict(agree, agreed_tick=101)},
+                                                                  {'state_digest': dict(agree, agreed_tick=103)}],
+                                  ('game_state_digest', 'client'): [{'state_digest': dict(agree, tick=12)}]}, peers=('host', 'client'))
+        evidence = run(running, block='digests_agree', timeout=5)
+        self.assertEqual(evidence['agreed_tick'], [100, 103])
+
+        stalled = ScriptedRunner({('game_state_digest', 'host'): [{'state_digest': dict(agree, agreed_tick=100)}],
+                                  ('game_state_digest', 'client'): [{'state_digest': dict(agree, tick=12)}]}, peers=('host', 'client'))
+        with self.assertRaisesRegex(BlockError, 'has not advanced'):
+            run(stalled, block='digests_agree', timeout=0.05)
 
     def test_expect_ui_matches_fields(self):
         runner = ScriptedRunner({'game_ui_state': [{'node': {'active': False, 'visible': True}}, {'node': {'active': True, 'visible': True}}]})
