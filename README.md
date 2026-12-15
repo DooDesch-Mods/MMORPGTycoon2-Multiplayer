@@ -15,9 +15,9 @@ Build one MMO world together over Steam.
 <!-- status:summary:begin -->
 **Early beta: 16% proven in co-op, 62% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.35 | game build 26719430 | Framework Runtime 0.6.5 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.35)
+Multiplayer 0.1.0-beta.36 | game build 26719430 | Framework Runtime 0.6.5 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.36)
 
-![Co-op status of Multiplayer 0.1.0-beta.35: 16% proven in co-op, 62% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.36: 16% proven in co-op, 62% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
