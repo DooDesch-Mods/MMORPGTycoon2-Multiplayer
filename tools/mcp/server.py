@@ -628,12 +628,16 @@ OP_SCHEMAS['force_divergence'] = object_schema({'component': {'type': 'string', 
 OP_DESCRIPTIONS['force_divergence'] = ('Lab only: change one state digest component on this peer without an ordered command '
                                        '(global_rng, the default: one Default RNG draw; cash: +1 balance), so the peers diverge on '
                                        'purpose. Requires a running ordered session; returns component, before, after and tick.')
+OP_SCHEMAS['native_autosave_due'] = EMPTY
 OP_SCHEMAS['read_toon_motion_trace'] = EMPTY
 OP_SCHEMAS['read_ordered_world'] = EMPTY
 OP_DESCRIPTIONS['read_ordered_world'] = 'Read the current ordered world and retained native execution receipt without submitting input.'
 OP_DESCRIPTIONS['native_terrain_tab'] = 'Select the original Terrain tab once for the exact current world; retain the token and observe tab_ready before input.'
 OP_DESCRIPTIONS['read_terrain_tab'] = 'Read the retained Terrain tab and layout acknowledgement without repeating input.'
-OP_DESCRIPTIONS['native_periodic_countdown'] = 'Open the original periodic countdown once on a fresh idle owned ordered Client; rejects earlier delegation and active saves.'
+OP_DESCRIPTIONS['native_periodic_countdown'] = 'Open the original periodic countdown once on an idle owned ordered Client; rejects a pending or failed save and a countdown already open.'
+OP_DESCRIPTIONS['native_autosave_due'] = ('Set the game periodic autosave timer of this peer to its due value; the original Mode update opens '
+                                          'the autosave countdown on its next frame and the native save path follows. Host or client; '
+                                          'rejects disabled autosave, an open countdown and a pending save.')
 OP_DESCRIPTIONS['read_toon_motion_trace'] = 'Read the retained Toon motion diagnostic in an owned local-test profile without input.'
 
 def tools_for(runtime: Runtime) -> list[types.Tool]:

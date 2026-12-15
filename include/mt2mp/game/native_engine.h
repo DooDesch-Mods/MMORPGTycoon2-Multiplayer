@@ -289,6 +289,11 @@ bool request_original_periodic_countdown(std::string& error);
 // cash: +1 balance), without an ordered command. before/after are the changed values as text.
 struct ForcedDivergence {std::string component,before,after;};
 bool force_divergence(const std::string& component,ForcedDivergence& out,std::string& error);
+// The game's periodic autosave timer (seconds since the last periodic autosave) and its options.
+struct AutosaveTimer {bool enabled=false,window=false,countdown_visible=false;int32_t minutes=0;float seconds=0,countdown=0;};
+bool read_autosave_timer(AutosaveTimer& timer,std::string& error);
+// Lab: sets the timer to its due value so the original Mode update opens the countdown next frame.
+bool request_autosave_due(AutosaveTimer& before,float& due,std::string& error);
 // Accepts save/<game-folder>/<filename>.vrz while the title mode is active.
 // True means a load was requested, not that world activation completed.
 bool request_load(const std::string& filename, std::string& error);
