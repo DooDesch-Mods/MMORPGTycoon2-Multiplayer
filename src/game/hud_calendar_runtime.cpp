@@ -89,12 +89,17 @@ bool transport_context(hud_time::transport::Context& out,std::string& error) {
     out.peer_mask=session.peer_mask;out.epoch=current.epoch;out.time_revision=current.time_revision;
     out.calendar_bound=bound.bound&&!bound.locked;out.calendar_epoch=bound.epoch;return true;
 }
+std::atomic<uint32_t> foreign_panel_logged=0;
 void panel_update(void* receiver,float dt) {
     if(!initialized){original_panel(receiver,dt);return;}
     std::string error;
     if(!calendar.panel_update(receiver,dt,original_panel,error))observe(2,"PanelUpdate OriginalOnce",error);
     else {
         const auto state=calendar.status();const auto wire=transport.status();
+        // One line per foreign thread: each world load runs on a new loader thread.
+        if(state.panel_foreign_thread&&foreign_panel_logged.exchange(state.panel_foreign_thread_id)!=state.panel_foreign_thread_id)
+            LOG_INFO("[HudCalendar] PanelUpdate outside the game thread ran the original alone thread={} count={} bound={}",
+                state.panel_foreign_thread_id,state.panel_foreign_thread,state.bound);
         // Passive OriginalOnce does not establish that Host calendar presentation recovered.
         if(state.bound&&state.has_sample&&!state.locked&&!wire.locked&&state.error.empty())observe(2,"PanelUpdate OriginalOnce",{});
     }
@@ -168,7 +173,8 @@ nlohmann::json status_json() {
     return {{"initialized",initialized.load()},{"bound",state.bound},{"locked",state.locked},{"hook_mask",state.hook_mask},
         {"epoch",state.epoch},{"revision",state.revision},{"error",state.error},{"bind_epoch_attempted",bind_epoch_attempted},
         {"probes",state.probes},{"received",state.received},{"rejected",state.rejected},{"duplicates",state.duplicate},
-        {"panel_original_attempted",state.panel_original_attempted},{"formatter_original_attempted",state.formatter_original_attempted},
+        {"panel_original_attempted",state.panel_original_attempted},
+        {"panel_foreign_thread",state.panel_foreign_thread},{"panel_foreign_thread_id",state.panel_foreign_thread_id},{"formatter_original_attempted",state.formatter_original_attempted},
         {"formatter_substituted",state.formatter_substituted},{"formatter_returned",state.formatter_returned},
         {"formatted_epoch",state.formatted_epoch},{"formatted_revision",state.formatted_revision},{"formatted_time_revision",state.formatted_time_revision},
         {"formatted_fields",fields(state.formatted_fields)},{"sample_available",available},{"sample_error",sample_error},
