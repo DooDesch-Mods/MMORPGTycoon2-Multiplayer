@@ -121,7 +121,7 @@ CaptureResult record(Memory& memory,const action_session::Context& expected,cons
         auto at=[&](uintptr_t base,size_t offset,auto& out,std::string& cause){return field(memory,base,offset,out,cause);};
         for(const auto& array:value.definitions.arrays)if(!character_definition_identity::unchanged(at,array,error))return false;
         uintptr_t registered=0;uint32_t seh=0;
-        {live_host_state::apply_timing::PageReadScope original_lookup(live_host_state::apply_timing::PageBoundary::OriginalCall);
+        {live_host_state::apply_timing::PageReadScope original_lookup(live_host_state::apply_timing::PageBoundary::NativeLookup);
             seh=lookup(value.api.find,selected.uid,registered);}
         if(seh||registered!=selected.object)return fail(error,"Character authored original Record changed registered full UID SEH="+std::to_string(seh));
         uint64_t uid=0;host::WorldState current_world;action_session::Context current;

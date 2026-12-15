@@ -25,7 +25,7 @@ bool bind(Runtime& r,const a::Context& c,const a::Binding& b,Bound& out,std::str
     for(const auto& zone:out.zones)if(!ap(r,zone.object,0x174c080,e)||!out.bindings.targets[1].emplace(zone.key,zone.object).second)return fail(e,e.empty()?"Thought Zone current canonical key/class differs":e);
     for(const auto* objects:{&out.bindings.toons,&out.bindings.targets[0],&out.bindings.targets[1]})for(const auto& item:*objects){uint64_t uid=0;uintptr_t registered=0;
         if(!at(r,item.second,0x18,uid,e)||!uid||!out.uids.emplace(item.second,uid).second)return fail(e,e.empty()?"Thought canonical allocation/full UID repeats":e);
-        uint32_t exception=0;{live::apply_timing::PageReadScope boundary(live::apply_timing::PageBoundary::OriginalCall);exception=uid_lookup(r.image,uid,registered);}
+        uint32_t exception=0;{live::apply_timing::PageReadScope boundary(live::apply_timing::PageBoundary::NativeLookup);exception=uid_lookup(r.image,uid,registered);}
         if(exception||registered!=item.second)return fail(e,"Thought current original full UID lookup differs exception="+std::to_string(exception));
     }
     return port.current_owners(out.pin,e);

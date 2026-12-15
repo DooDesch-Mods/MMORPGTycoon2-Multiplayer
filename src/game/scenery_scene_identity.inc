@@ -2,6 +2,44 @@ namespace scene_scenery {
 namespace {
 struct SavedAdmission {dungeon_scene_identity_runtime::World world;std::vector<dungeon_scene_identity_runtime::ScenerySaved> rows;scenery_scene_snapshot_alias::Manifest aliases;bool consumed=false;};
 std::optional<SavedAdmission> saved_admission;
+using OwnerIndex=std::map<std::pair<uintptr_t,uint64_t>,std::pair<size_t,Row>>;
+bool same_pools(const scene_clone::Raw& a,const scene_clone::Raw& b,std::string& error){
+    if(!scene_clone::same_world(a.world,b.world)||a.pools.size()!=b.pools.size()){
+        error="Scene Scenery complete current world/Scene count changed";return false;}
+    for(size_t n=0;n<a.pools.size();++n)if(!scene_clone::same_owner(a.pools[n],b.pools[n])||a.pools[n].scenery!=b.pools[n].scenery){
+        error="Scene Scenery complete current manager/values changed";return false;}
+    return true;
+}
+// Two equal complete reads of every current Scene Scenery pool, indexed by
+// native pointer and full UID with the number of managers holding each member.
+bool read_owner_index(scene_clone::Raw& raw,OwnerIndex& index,std::string& error){
+    index.clear();scene_clone::Raw second;
+    if(!scene_clone::read_raw(raw,error)||!scene_clone::read_raw(second,error)||!same_pools(raw,second,error))return false;
+    for(const auto& pool:raw.pools)for(const auto& member:pool.scenery.members){
+        auto& slot=index[{member.object,member.uid}];++slot.first;
+        slot.second={"",pool.scene.owner.key,member.object,pool.scene.owner.shard,pool.scene.owner.region,pool.managers[0],member.uid,true};
+    }
+    return true;
+}
+// Inside an OwnerReadScope every owner() lookup shares one stable pool read.
+// The scope reads the pools once more at its end and requires them unchanged,
+// so a member costs an index lookup instead of two complete pool reads.
+struct OwnerMemo {bool built=false;scene_clone::Raw raw;OwnerIndex index;};
+thread_local OwnerMemo* owner_memo=nullptr;
+class OwnerReadScope {
+public:
+    OwnerReadScope():previous_(owner_memo){if(!previous_)owner_memo=&memo_;}
+    ~OwnerReadScope(){if(owner_memo==&memo_)owner_memo=previous_;}
+    OwnerReadScope(const OwnerReadScope&)=delete;OwnerReadScope& operator=(const OwnerReadScope&)=delete;
+    bool finish(std::string& error){
+        if(owner_memo!=&memo_||!memo_.built)return true;
+        scene_clone::Raw now;if(!scene_clone::read_raw(now,error))return false;
+        if(!same_pools(memo_.raw,now,error)){error+=" during the shared owner read";return false;}
+        return true;
+    }
+private:
+    OwnerMemo memo_;OwnerMemo* previous_;
+};
 }
 bool registered(const std::string& snapshot,const std::string& key,uint64_t uid){
     const auto found=registry.find(registry_id(snapshot,key));
@@ -77,7 +115,7 @@ bool append_saved(json& list,std::string& error){
         if(entry.sha!=saved.world.sha256){error="Scene Scenery pending companion differs from the admitted native snapshot file SHA";return false;}++roots;
     }
     if(!roots&&std::any_of(saved.rows.begin(),saved.rows.end(),[](const auto& row){return row.scene!="world";})){error="Scene Scenery pending companion has no admitted original snapshot parent";return false;}
-    host::RootSceneryReadBatch batch;
+    host::RootSceneryReadBatch batch;OwnerReadScope owners;
     auto after=registry;auto counter=next_entry;
     // A new shared snapshot keeps canonical keys but replaces local alias scope.
     // Old same-world Scenery entries must not compete with the newly admitted UID.
@@ -98,7 +136,7 @@ bool append_saved(json& list,std::string& error){
     }
     for(const auto& key:saved.aliases.retired){const auto id=registry_id(saved.world.uuid,key);if(after.contains(id)||counter==UINT64_MAX){error="Scene Scenery retired saved alias is reused or entry counter exhausted";return false;}
         Bound retired;retired.snapshot=saved.world.uuid;retired.key=key;retired.sha=saved.world.sha256;retired.entry=++counter;retired.generation=registry_generation;retired.world=world;retired.revoked=true;retired.scene_owner="retired";after.emplace(id,std::move(retired));}
-    if(!batch.finish(error))return false;
+    if(!owners.finish(error)||!batch.finish(error))return false;
     for(const auto& row:saved.rows){const auto alias=std::find_if(saved.aliases.rows.begin(),saved.aliases.rows.end(),[&](const auto& entry){return entry.record==row.record;});const auto& entry=after.at(registry_id(saved.world.uuid,alias->key));
         list.push_back({{"snapshot_id",entry.snapshot},{"record_key",entry.key},{"local_uid",entry.uid},{"entry_id",entry.entry},{"registry_generation",entry.generation},{"revoked",false},{"unknown",false},
             {"type",entry.metadata.at("type")},{"variant",entry.metadata.at("variant")},{"x",entry.metadata.at("x")},{"y",entry.metadata.at("y")},{"z",entry.metadata.at("z")},
@@ -111,18 +149,11 @@ bool owner(uintptr_t object,uint64_t uid,Row& out,dungeon_scene_identity_runtime
     dungeon_scene_identity_runtime::ScenerySaved root;bool root_member=false;
     if(!dungeon_scene_identity_runtime::root_scenery_owner(object,uid,root,world,root_member,error))return false;
     if(root_member){out={"","world",object,root.shard,root.region,root.manager,uid,true};error.clear();return true;}
-    scene_clone::Raw first,second;
-    if(!scene_clone::read_raw(first,error)||!scene_clone::read_raw(second,error))return false;
-    if(!scene_clone::same_world(first.world,second.world)||first.pools.size()!=second.pools.size()){
-        error="Scene Scenery complete current world/Scene count changed";return false;}
-    size_t found=0;Row actual;
-    for(size_t n=0;n<first.pools.size();++n){const auto& before=first.pools[n];const auto& after=second.pools[n];
-        if(!scene_clone::same_owner(before,after)||before.scenery!=after.scenery){error="Scene Scenery complete current manager/values changed";return false;}
-        for(const auto& member:before.scenery.members)if(member.object==object&&member.uid==uid){
-            ++found;actual={"",before.scene.owner.key,object,before.scene.owner.shard,before.scene.owner.region,before.managers[0],uid,true};}
-    }
-    if(found!=1){error="Scene Scenery exact full UID is absent or ambiguous in current managers";return false;}
-    out=std::move(actual);world=first.world;error.clear();return true;
+    OwnerMemo local;auto& memo=owner_memo?*owner_memo:local;
+    if(!memo.built){if(!read_owner_index(memo.raw,memo.index,error))return false;memo.built=true;}
+    const auto found=memo.index.find({object,uid});
+    if(found==memo.index.end()||found->second.first!=1){error="Scene Scenery exact full UID is absent or ambiguous in current managers";return false;}
+    out=found->second.second;world=memo.raw.world;error.clear();return true;
 }
 bool resolve(const dungeon_scene_identity_runtime::World& expected,uintptr_t object,uint64_t uid,std::string& key,std::string& error){
     key.clear();Row row;dungeon_scene_identity_runtime::World world;

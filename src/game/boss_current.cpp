@@ -14,7 +14,7 @@ struct Memory {template<class T>bool operator()(uintptr_t object,size_t offset,T
     if(!object||object>UINTPTR_MAX-offset||object+offset>UINTPTR_MAX-sizeof out)return fail(error,"Boss current native read address null/overflow");
     return root_saved_building::bytes(reinterpret_cast<void*>(object),offset,&out,sizeof out,error);}};
 uint32_t lookup(uintptr_t image,uint64_t uid,uintptr_t& found)noexcept{__try{found=reinterpret_cast<uintptr_t(*)(uint64_t)>(image+0x481f60)(uid);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
-struct Find {uintptr_t image;bool operator()(uint64_t uid,uintptr_t& found,std::string& error)const{live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::OriginalCall);const auto exception=lookup(image,uid,found);return !exception||fail(error,"Boss current full UID lookup SEH="+std::to_string(exception));}};
+struct Find {uintptr_t image;bool operator()(uint64_t uid,uintptr_t& found,std::string& error)const{live_host_state::apply_timing::PageReadScope original_call(live_host_state::apply_timing::PageBoundary::NativeLookup);const auto exception=lookup(image,uid,found);return !exception||fail(error,"Boss current full UID lookup SEH="+std::to_string(exception));}};
 bool same(const World& a,const World& b){return a.game==b.game&&a.mode==b.mode&&a.state==b.state&&a.world==b.world&&a.map==b.map&&a.generation==b.generation&&a.world_epoch==b.world_epoch&&a.uuid==b.uuid&&a.sha256==b.sha256;}
 bool admitted_characters(const action_session::Context& context,const action_session::Binding& binding,World& world,
                          character_definition_identity::Census& definitions,character_membership_reader::Users& users,std::string& error){
