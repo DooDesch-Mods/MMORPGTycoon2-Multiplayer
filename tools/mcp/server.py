@@ -624,6 +624,10 @@ OP_DESCRIPTIONS.update(lab_api_ops.DESCRIPTIONS)
 OP_SCHEMAS['native_terrain_tab'] = native_tool_prepare_ops.SCHEMAS['native_scenery_tab']
 OP_SCHEMAS['read_terrain_tab'] = native_tool_prepare_ops.SCHEMAS['read_scenery_tab']
 OP_SCHEMAS['native_periodic_countdown'] = EMPTY
+OP_SCHEMAS['force_divergence'] = object_schema({'component': {'type': 'string', 'enum': ['global_rng', 'cash']}})
+OP_DESCRIPTIONS['force_divergence'] = ('Lab only: change one state digest component on this peer without an ordered command '
+                                       '(global_rng, the default: one Default RNG draw; cash: +1 balance), so the peers diverge on '
+                                       'purpose. Requires a running ordered session; returns component, before, after and tick.')
 OP_SCHEMAS['read_toon_motion_trace'] = EMPTY
 OP_SCHEMAS['read_ordered_world'] = EMPTY
 OP_DESCRIPTIONS['read_ordered_world'] = 'Read the current ordered world and retained native execution receipt without submitting input.'

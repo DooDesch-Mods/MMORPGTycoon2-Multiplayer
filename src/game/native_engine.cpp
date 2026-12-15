@@ -2402,6 +2402,7 @@ bool read_active_world_folder(std::string& folder, std::string& error) {
 }
 
 #include "native_save_request.inc"
+#include "native_force_divergence.inc"
 
 bool capture_snapshot(const std::string& filename, std::string& error, bool blocking_held) {
     if (!check_thread(error)) return false;

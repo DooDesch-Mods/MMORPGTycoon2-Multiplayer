@@ -55,6 +55,16 @@ class OperationMetadataTests(unittest.TestCase):
         for op in ('native_terrain_tab', 'native_periodic_countdown'):
             self.assertTrue(tools['game_' + op].annotations.destructiveHint)
 
+    def test_force_divergence_contract(self):
+        tools = {tool.name: tool for tool in server.tools_for(Available(server.OPS))}
+        validator = Draft202012Validator(server.OP_SCHEMAS['force_divergence'])
+        for value in ({}, {'component': 'global_rng'}, {'component': 'cash'}):
+            validator.validate(value)
+        for value in ({'component': 'clock'}, {'component': 1}, {'extra': True}):
+            with self.assertRaises(ValidationError):
+                validator.validate(value)
+        self.assertTrue(tools['game_force_divergence'].annotations.destructiveHint)
+
     def test_unknown_operation_is_not_silently_advertised(self):
         with self.assertRaises(KeyError):
             server.tools_for(Available({'unregistered_operation'}))
