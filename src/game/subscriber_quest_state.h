@@ -3,7 +3,7 @@
 #include "npc_quest_runtime_state.h"
 #include "snapshot_npc_key.h"
 #include "building_npc_key.h"
-#include "subscriber_motion.h"
+#include "framework_readers.h"
 #include <array>
 #include <bit>
 #include <cmath>

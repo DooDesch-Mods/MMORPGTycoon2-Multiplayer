@@ -22,7 +22,7 @@
 #include "subscriber_lifecycle/append_calls.h"
 #include "subscriber_lifecycle/retirement_runtime.h"
 #include "native_open_runtime.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "session_provider.h"
 #include "mt2mp/net/snapshot_sync.h"
 #include "mt2mp/game/native_engine.h"

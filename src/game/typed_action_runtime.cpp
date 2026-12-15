@@ -35,7 +35,7 @@ action_session::tick_commands::SaveOutcome ordered_save_outcome(const std::strin
 #include "toon_time_fence/native.h"
 #include "ordered_force_update.h"
 #include "initial_release/release_bytes.h"
-#include "snapshot_save_subscriber_motion.h"
+#include "framework_readers.h"
 #include "toon_weapon_visual/animation_observation.h"
 #include "npc_quest_records.h"
 #include "scenario_vip_authority/native.h"

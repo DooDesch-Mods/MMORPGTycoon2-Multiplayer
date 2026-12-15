@@ -4,7 +4,7 @@
 #include "npc_probe.h"
 #include "npc_census.h"
 #include "npc_host_state_binding.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "native_open_runtime.h"
 #include "session_provider.h"
 #include "mt2mp/net/snapshot_sync.h"

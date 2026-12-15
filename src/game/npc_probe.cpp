@@ -178,7 +178,7 @@
 #include "ui_remove/native_call/ui_native_call.h"
 #include "ui_remove/native_call/native_contract_bytes.h"
 #include "placement_tool/tool_reader.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "object_identity/remove_runtime/copy/world_prop_reader.h"
 #include "object_identity/remove_runtime/copy/undo_witness.h"
 #include "mt2mp/game/native_engine.h"

@@ -20,7 +20,7 @@ get_filename_component(MT2MP_SOURCE_ROOT "${MT2MP_SOURCE_ROOT}" REALPATH)
 
 include("${MT2MP_SOURCE_ROOT}/cmake/framework_pin.cmake")
 # "vendor/nlohmann/json.hpp" and <MinHook.h> resolve against the pinned SDK's third_party.
-include_directories("${MT2_FRAMEWORK_SDK}/third_party" "${MT2_FRAMEWORK_VENDOR}/minhook/include")
+include_directories("${MT2_FRAMEWORK_SDK}/third_party" "${MT2_FRAMEWORK_VENDOR}/minhook/include" "${MT2_FRAMEWORK_SDK}/adapters/mt2/sdk")
 
 if(MSVC)
     # Keep project warnings strict; bundled third-party headers have their own policy.

@@ -4,9 +4,8 @@
 #include <bit>
 #include <optional>
 #include <thread>
-#include "subscriber_motion.h"
+#include "framework_readers.h"
 #include "subscriber_quest_state.h"
-#include "subscriber_needs.h"
 #include "subscriber_activity.h"
 #include "subscriber_lifecycle/additions.h"
 namespace mt2mp::game::live_host_state::day::economy {

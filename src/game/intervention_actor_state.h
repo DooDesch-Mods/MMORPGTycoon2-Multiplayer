@@ -1,7 +1,7 @@
 #pragma once
 #include "intervention_state.h"
 #include "dungeon_gizmo_identity.h"
-#include "subscriber_motion.h"
+#include "framework_readers.h"
 #include <bit>
 #include <cmath>
 #include <variant>
