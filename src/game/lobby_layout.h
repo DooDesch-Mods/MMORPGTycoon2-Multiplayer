@@ -24,7 +24,8 @@ inline std::vector<uint64_t> ordered_members(std::vector<uint64_t> members,uint6
     return members;
 }
 
-inline std::map<std::string,Widget> make_layout(){
+// The locked layout is fixed for the process: a too-old Framework cannot change while the game runs.
+inline std::map<std::string,Widget> make_layout(bool locked=false){
     std::map<std::string,Widget> result;
     auto add=[&](const char* id,const char* type,int x,int y,int width,int height,const char* text,const char* group="main",int size=16)->Widget& {
         Widget value{id,type,text,group,x,y,width,height};value.size=size;
@@ -109,6 +110,20 @@ inline std::map<std::string,Widget> make_layout(){
     add("list_previous","button",212,348,136,36,"Previous","browser").style="quiet";
     add("list_next","button",360,348,136,36,"Next","browser").style="quiet";
     add("list_back","button",16,420,212,36,"Back","find").style="quiet";
+    if(locked){
+        // The Framework draws a disabled button with its normal white label and cannot disable an input, so the
+        // locked controls become dimmed text. They keep their IDs so every state update still applies.
+        result.at("entry_state").tone="error";
+        for(const char* id:{"host","host_public","search","join"}){
+            auto& control=result.at(id);
+            control.type="text";control.tone="muted";control.disabled=true;
+            control.x+=10;control.y+=(control.height-22)/2;control.width-=20;control.height=22;
+        }
+        // The Lobby ID field turns into the backing that also carries the Join text.
+        auto& lobby_id=result.at("lobby_id");
+        lobby_id.type="panel";lobby_id.tone="subtle";lobby_id.max_length=0;lobby_id.width=796-lobby_id.x;
+        result.at("lobby_id_hint").tone="muted";
+    }
     return result;
 }
 }

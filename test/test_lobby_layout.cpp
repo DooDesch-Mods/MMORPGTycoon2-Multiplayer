@@ -29,7 +29,7 @@ bool contains(const Widget& parent, const Widget& child) {
            child.y + child.height <= parent.y + parent.height;
 }
 
-void check_native_contract(const Layout& layout) {
+void check_native_contract(const Layout& layout, bool locked = false) {
     require(!layout.empty() && layout.size() <= 80, "Native declaration exceeds the 80-widget budget");
     const std::set<std::string> types{"text", "button", "input", "image", "panel"};
     const std::set<std::string> styles{"button", "tab", "row", "quiet"};
@@ -55,6 +55,7 @@ void check_native_contract(const Layout& layout) {
     }
     for (const auto& [id, limit] : std::array<std::pair<const char*, int>, 3>{{
              {"chat_input", 240}, {"report_comment", 1000}, {"lobby_id", 20}}}) {
+        if (locked && std::string_view(id) == "lobby_id") continue;
         const auto& input = layout.at(id);
         require(input.type == "input" && input.max_length == limit,
                 std::string("Domain/native input byte limits differ: ") + id);
@@ -131,6 +132,25 @@ void check_visible_interactions(const Layout& layout) {
     }
 }
 
+void check_locked_entry(const Layout& normal, const Layout& locked) {
+    require(locked.at("entry_state").tone == "error", "Locked notice is not in the warning tone");
+    for (const char* id : {"host", "host_public", "search", "join", "lobby_id"}) {
+        const auto& widget = locked.at(id);
+        require(!interactive(widget) && widget.visible, std::string("Locked entry keeps a usable control: ") + id);
+    }
+    for (const char* id : {"host", "host_public", "search", "join"}) {
+        const auto& text = locked.at(id);
+        require(text.type == "text" && text.tone == "muted" && text.text == normal.at(id).text &&
+                    contains(normal.at(id), text),
+                std::string("Locked stand-in lost its dimmed label or left its control's place: ") + id);
+    }
+    require(locked.size() == normal.size(), "Locked layout adds or drops widgets");
+    require(locked.at("lobby_id").type == "panel" && contains(locked.at("lobby_id"), locked.at("join")), "Locked Lobby ID backing does not hold the Join label");
+    for (const auto& [id, widget] : locked)
+        if (widget.group == "entry")
+            require(!interactive(widget), "Locked entry exposes an interactive widget: " + id);
+}
+
 void check_roster_order() {
     using mt2mp::game::lobby_ui::ordered_members;
     std::vector<uint64_t> members{7, 19, 42, 88};
@@ -153,8 +173,12 @@ int main() {
         const auto layout = mt2mp::game::lobby_ui::make_layout();
         check_native_contract(layout);
         check_visible_interactions(layout);
+        const auto locked = mt2mp::game::lobby_ui::make_layout(true);
+        check_native_contract(locked, true);
+        check_visible_interactions(locked);
+        check_locked_entry(layout, locked);
         check_roster_order();
-        std::cout << "PASS native layout bounds, byte limits, visible hit regions, direct actions and stable roster\n";
+        std::cout << "PASS native layout bounds, byte limits, visible hit regions, direct actions, locked entry and stable roster\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL " << error.what() << '\n';
