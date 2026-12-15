@@ -157,9 +157,13 @@ def expect_state(ctx, name, peer, op, path, equals, timeout):
     return {'value': value}
 
 
-@block('digests_agree', 'Read state_digest on every peer: no peer reports a mismatch and peers at the same tick hold the '
-       'same hash for every component they both read; waits up to timeout seconds.', timeout=30)
-def digests_agree(ctx, name, timeout):
+@block('digests_agree', 'Read state_digest on every peer: no peer reports a mismatch, and either peers at the same tick '
+       'hold the same hash for every component they both read or, in a running world where the peers are read at '
+       'different ticks, the host agreed_tick advances by at least advance ticks; waits up to timeout seconds.',
+       advance=3, timeout=30)
+def digests_agree(ctx, name, advance, timeout):
+    agreed_start = []
+
     def probe():
         digests = {peer: read(ctx, name, peer, 'state_digest').get('state_digest') for peer in ctx.peers}
         missing = [peer for peer, digest in digests.items() if not isinstance(digest, dict)]
@@ -170,7 +174,15 @@ def digests_agree(ctx, name, timeout):
             fail(name, 'postcondition', f'state digest mismatch: {mismatches}')
         ticks = {peer: digest.get('tick') for peer, digest in digests.items()}
         if len(set(ticks.values())) != 1:
-            return False, f'peers are at different ticks: {ticks}'
+            # The host compares every peer digest per tick and advances agreed_tick only on a match.
+            agreed = (digests.get('host') or {}).get('agreed_tick')
+            if type(agreed) is not int:
+                return False, f'peers are at different ticks and the host reports no agreed_tick: {ticks}'
+            if not agreed_start:
+                agreed_start.append(agreed)
+            if agreed < agreed_start[0] + advance:
+                return False, f'peers are at different ticks and host agreed_tick {agreed} has not advanced by {advance} from {agreed_start[0]}: {ticks}'
+            return True, {'ticks': ticks, 'agreed_tick': [agreed_start[0], agreed]}
         components = {peer: digest.get('components') or {} for peer, digest in digests.items()}
         first = next(iter(components.values()))
         differing = sorted({key for values in components.values() for key, value in values.items()

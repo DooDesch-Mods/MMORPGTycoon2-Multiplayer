@@ -150,6 +150,18 @@ class LabApiBlocks(unittest.TestCase):
         with self.assertRaisesRegex(BlockError, 'different ticks'):
             run(skewed, block='digests_agree', timeout=0.05)
 
+        running = ScriptedRunner({('game_state_digest', 'host'): [{'state_digest': dict(agree, agreed_tick=100)},
+                                                                  {'state_digest': dict(agree, agreed_tick=101)},
+                                                                  {'state_digest': dict(agree, agreed_tick=103)}],
+                                  ('game_state_digest', 'client'): [{'state_digest': dict(agree, tick=12)}]}, peers=('host', 'client'))
+        evidence = run(running, block='digests_agree', timeout=5)
+        self.assertEqual(evidence['agreed_tick'], [100, 103])
+
+        stalled = ScriptedRunner({('game_state_digest', 'host'): [{'state_digest': dict(agree, agreed_tick=100)}],
+                                  ('game_state_digest', 'client'): [{'state_digest': dict(agree, tick=12)}]}, peers=('host', 'client'))
+        with self.assertRaisesRegex(BlockError, 'has not advanced'):
+            run(stalled, block='digests_agree', timeout=0.05)
+
     def test_expect_ui_matches_fields(self):
         runner = ScriptedRunner({'game_ui_state': [{'node': {'active': False, 'visible': True}}, {'node': {'active': True, 'visible': True}}]})
         evidence = run(runner, block='expect_ui', peer='host', id='a', expect={'active': True, 'visible': True}, timeout=5)
