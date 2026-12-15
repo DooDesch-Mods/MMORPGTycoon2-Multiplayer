@@ -1,0 +1,9 @@
+{
+  "name": "force-divergence",
+  "description": "Make one peer diverge on purpose: force_divergence changes one state digest component on that peer only, and the digest comparison must name exactly that component. Ends the shared session on builds that stop on a mismatch, so run it last. Needs a loaded session and --set peer=... --set component=global_rng|cash.",
+  "steps": [
+    {"block": "digest_equal"},
+    {"block": "mcp", "peer": "${peer}", "tool": "game_force_divergence", "args": {"component": "${component}"}, "save": "forced"},
+    {"block": "expect_log", "peer": "host", "pattern": "State digest differs tick=\\d+ peer=\\d+ components=${component}\\b", "timeout": 60}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "countdown-after-delegation",
+  "description": "The client delegates one periodic autosave through the game's own timer path, then the countdown probe opens the original periodic countdown on the same client a second time; each delegation must end in a completed shared save with equal digests. Needs a loaded session (for example after lobby_load).",
+  "steps": [
+    {"block": "digest_equal"},
+    {"block": "autosave_now", "peer": "client-1"},
+    {"block": "digest_equal"},
+    {"block": "mcp", "peer": "client-1", "tool": "game_native_periodic_countdown"},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[NativeSave\\] Original file and companion complete after all acknowledgements",
+     "timeout": 300, "forbid": "\\[OrderedStartup\\] phase=failed"},
+    {"block": "digest_equal"}
+  ]
+}

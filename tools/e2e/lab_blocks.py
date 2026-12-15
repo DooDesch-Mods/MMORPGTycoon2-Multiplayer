@@ -407,7 +407,22 @@ def mcp_block(ctx, name, peer, tool, args, save):
     return {'result': result}
 
 
-@block('select_service', 'Select a service row of a building in the native service window.',
+SAVE_COMPLETE = r'\[NativeSave\] Original file and companion complete after all acknowledgements'
+
+
+@block('autosave_now', 'Make the periodic autosave of one peer due now: the game opens its own autosave countdown '
+       'on the next frame and runs the native save path (host save or client delegation). Waits until the host '
+       'reports the completed shared save. Replaces waiting for the autosave interval.',
+       peer='host', timeout=300)
+def autosave_now(ctx, name, peer, timeout):
+    due = mcp(ctx, name, peer, 'game_native_autosave_due')
+    if due.get('state') != 'autosave-timer-due':
+        fail(name, 'action', f'{peer} autosave timer not set due: {due}')
+    line = wait_log(ctx, name, 'host', SAVE_COMPLETE, timeout, 'mark', r'\[OrderedStartup\] phase=failed').group(0)
+    return {'due': due, 'saved': line}
+
+
+@block('select_service','Select a service row of a building in the native service window.',
        peer=REQUIRED, building=REQUIRED, ordinal=REQUIRED)
 def select_service(ctx, name, peer, building, ordinal):
     key = f'{ctx.vars.get("world_key")}:world:building:{building}'

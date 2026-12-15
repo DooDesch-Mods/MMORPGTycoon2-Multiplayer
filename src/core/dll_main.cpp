@@ -1561,6 +1561,14 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["native_periodic_countdown"]=!Config::instance().is_host&&original_save_probe;
     result["capabilities"]["force_divergence"]=game::native::in_game()&&net::ordered_snapshot_selected()&&net::current_world_epoch()!=0&&
         game::ordered_startup::status().value("phase",std::string{})=="running";
+    result["capabilities"]["native_autosave_due"]=game::native::in_game()&&ordinary_save_id.empty();
+    if(game::native::in_game()) {
+        game::native::AutosaveTimer timer;std::string timer_error;
+        if(game::native::read_autosave_timer(timer,timer_error))
+            result["autosave_timer"]={{"enabled",timer.enabled},{"minutes",timer.minutes},{"seconds",timer.seconds},
+                {"countdown_visible",timer.countdown_visible},{"countdown",timer.countdown}};
+        else result["autosave_timer_error"]=timer_error;
+    }
     auto window=hooks::get_game_window();
     if(window) {
         int width=0,height=0;
@@ -2867,10 +2875,12 @@ static void diagnostics_tick() {
             if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||Config::instance().is_host||
                 !net::ordered_snapshot_selected()||!ordinary_save_id.empty()||game::typed_action_runtime::ordered_snapshot_active())
                 throw std::runtime_error("Periodic countdown probe requires idle owned ordered Client and empty arguments");
+            // An earlier delegation that has completed leaves no retained or queued save; the original
+            // countdown then requires its window hidden and unlocked again, which rejects one still in flight.
             const auto retained=game::typed_action_runtime::ordered_native_save_status();
-            if(retained.value("client_periodic_delegated",uint64_t{0})!=0||retained.value("retained",false)||
-                !retained.value("queued_nonce",std::string{}).empty()||!retained.value("runtime_failure",std::string{}).empty())
-                throw std::runtime_error("Periodic countdown probe requires a fresh Client without an earlier delegation");
+            if(retained.value("retained",false)||!retained.value("queued_nonce",std::string{}).empty()||
+                !retained.value("runtime_failure",std::string{}).empty())
+                throw std::runtime_error("Periodic countdown probe requires a Client without a pending ordered save: "+retained.dump());
             std::string error;MT2FW_MT2_StepReceipt step{};step.size=sizeof(step);
             if(!game::typed_action_runtime::read_ordered_steps(step,error)||!mt2mp::core::countdown_owner(step))
                 throw std::runtime_error("Periodic countdown probe lacks its entered original Client owner: phase="+std::to_string(step.phase)+
@@ -2891,6 +2901,18 @@ static void diagnostics_tick() {
             const auto digest=game::typed_action_runtime::ordered_snapshot_status().value("state_digest",json::object());
             response["ok"]=true;response["result"]={{"component",forced.component},{"before",forced.before},{"after",forced.after},
                 {"tick",digest.value("tick",uint64_t{0})},{"role",Config::instance().is_host?"host":"client"}};
+        }
+        else if(lab_operation=="native_autosave_due") {
+            if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||!ordinary_save_id.empty())
+                throw std::runtime_error("Autosave due requires an idle session and empty arguments");
+            const auto retained=game::typed_action_runtime::ordered_native_save_status();
+            if(retained.value("retained",false)||!retained.value("queued_nonce",std::string{}).empty()||
+                !retained.value("runtime_failure",std::string{}).empty())
+                throw std::runtime_error("Autosave due requires no pending ordered save: "+retained.dump());
+            game::native::AutosaveTimer before;float due=0;std::string error;
+            if(!game::native::request_autosave_due(before,due,error))throw std::runtime_error(error);
+            response["ok"]=true;response["result"]={{"state","autosave-timer-due"},{"seconds_before",before.seconds},
+                {"seconds_due",due},{"minutes",before.minutes},{"role",Config::instance().is_host?"host":"client"}};
         }
         else if(lab_operation=="native_periodic_save") {
             if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||!Config::instance().is_host||

@@ -44,7 +44,7 @@ class OperationMetadataTests(unittest.TestCase):
 
     def test_empty_native_contracts_and_annotations(self):
         tools = {tool.name: tool for tool in server.tools_for(Available(server.OPS))}
-        for op in ('native_periodic_countdown', 'read_toon_motion_trace', 'read_ordered_world'):
+        for op in ('native_periodic_countdown', 'native_autosave_due', 'read_toon_motion_trace', 'read_ordered_world'):
             self.assertIn(op, server.OPS)
             validator = Draft202012Validator(server.OP_SCHEMAS[op])
             validator.validate({})
@@ -52,7 +52,7 @@ class OperationMetadataTests(unittest.TestCase):
                 validator.validate({'extra': 1})
         for op in ('read_terrain_tab', 'read_toon_motion_trace', 'read_ordered_world'):
             self.assertTrue(tools['game_' + op].annotations.readOnlyHint)
-        for op in ('native_terrain_tab', 'native_periodic_countdown'):
+        for op in ('native_terrain_tab', 'native_periodic_countdown', 'native_autosave_due'):
             self.assertTrue(tools['game_' + op].annotations.destructiveHint)
 
     def test_force_divergence_contract(self):
