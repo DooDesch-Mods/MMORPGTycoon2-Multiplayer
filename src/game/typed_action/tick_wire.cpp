@@ -49,9 +49,9 @@ void put_input(Writer& w,const Input& in,uint64_t owner,const std::string& world
         const auto& snapshot_request=std::get<SnapshotRequest>(in.command);
         require(snapshot_request.peer==1&&snapshot_request.sequence&&uuid(snapshot_request.nonce),"Snapshot request Host/sequence/nonce invalid");
         Writer save;save.number(snapshot_request.peer,8);save.number(snapshot_request.sequence,8);save.number(snapshot_request.observed_revision,8);save.text(snapshot_request.nonce);
-        require(uint8_t(snapshot_request.purpose)<=1,"Snapshot purpose invalid");
+        require(uint8_t(snapshot_request.purpose)<=snapshot_purpose_limit,"Snapshot purpose invalid");
         if(revision==3)save.number(uint8_t(snapshot_request.purpose),1);
-        else require(snapshot_request.purpose==SnapshotPurpose::Ordinary,"Periodic snapshot requires tick wire version3");
+        else require(snapshot_request.purpose==SnapshotPurpose::Ordinary,"Periodic or resync snapshot requires tick wire version3");
         body=std::move(save.bytes);
     }
     w.number(in.command.index(),1);w.number(body.size(),4);w.raw(body.data(),body.size());
@@ -73,7 +73,7 @@ Input get_input(Reader& r,uint64_t owner,const std::string& world,uint8_t mask,u
     }else{
         require(length==(revision==3?61:60),"Snapshot request exact byte count differs");Reader save{body,size_t(length)};
         SnapshotRequest value{save.number(8),save.number(8),save.number(8),save.text(36)};
-        if(revision==3){const auto purpose=save.number(1);require(purpose<=1,"Snapshot purpose invalid");value.purpose=SnapshotPurpose(purpose);}
+        if(revision==3){const auto purpose=save.number(1);require(purpose<=snapshot_purpose_limit,"Snapshot purpose invalid");value.purpose=SnapshotPurpose(purpose);}
         require(value.peer==1&&value.sequence&&uuid(value.nonce),"Snapshot request Host/sequence/nonce invalid");in.command=std::move(value);
     }
     require(member(mask,peer(in)),"Embedded request peer is outside membership");return in;
@@ -101,7 +101,7 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
         require(owner&&uuid(world)&&p.peer_mask<=15&&member(p.peer_mask,1),"Tick packet session, snapshot or membership invalid");
         const auto* proof=std::get_if<Receipt>(&p.value);
         const bool extended=proof&&!proof->command_evidence.empty();
-        const auto periodic=[](const Input& input){const auto* s=std::get_if<SnapshotRequest>(&input.command);return s&&s->purpose==SnapshotPurpose::HostPeriodic;};
+        const auto periodic=[](const Input& input){const auto* s=std::get_if<SnapshotRequest>(&input.command);return s&&s->purpose!=SnapshotPurpose::Ordinary;};
         bool version3=false;
         version3=std::holds_alternative<PeriodicRequest>(p.value);
         if(const auto* input=std::get_if<Input>(&p.value))version3=periodic(*input);

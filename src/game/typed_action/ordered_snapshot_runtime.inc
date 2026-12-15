@@ -25,20 +25,58 @@ public:
         if((!save_.queued().empty()&&save_.queued()!=nonce)||context_.role!=Role::Host||reload_held_||(!reload_token_.empty()&&(manage_clock||asynchronous))||snapshot_active()||!capture||!snapshot_witness_||!snapshot_completion_timeout_||snapshot_nonces_.contains(nonce)){
             error="Snapshot request requires idle Host, fresh nonce and owned capture/witness";return false;
         }
-        snapshot_requested_=nonce;snapshot_periodic_=periodic;snapshot_capture_=std::move(capture);snapshot_nonces_.insert(nonce);
+        snapshot_requested_=nonce;snapshot_purpose_=periodic?SnapshotPurpose::HostPeriodic:SnapshotPurpose::Ordinary;
+        snapshot_capture_=std::move(capture);snapshot_nonces_.insert(nonce);
         snapshot_async_=asynchronous;snapshot_native_live_=false;snapshot_pump_error_.clear();
         snapshot_submitted_=false;snapshot_manage_clock_=manage_clock||!reload_token_.empty();snapshot_clock_phase_=SnapshotClockPhase::Idle;
         snapshot_clock_sequence_=0;snapshot_clock_confirmed_=false;snapshot_resume_scale_=0;
         return true;
     }
+    // The Host's save of the held tick in Framework memory: the record, the save and its meta.
+    using ResyncSink=std::function<bool(const MT2FW_MT2_ResyncRecord&,std::string&& save,std::string&& meta,std::string&)>;
+    // A resync rides on an ordered reload hold: every peer stops at the same tick, the Host
+    // captures through the Framework, and the peers' differing witnesses are recorded.
+    // `capture` arms the Multiplayer capture identities and calls resync_save() once.
+    bool request_resync(const std::string& nonce,SnapshotCapture capture,ResyncSink sink,std::string& error){
+        if(!current(error))return false;
+        if(context_.role!=Role::Host||reload_token_.empty()||reload_held_||snapshot_active()||!capture||!sink||!snapshot_witness_||
+           !snapshot_completion_timeout_||snapshot_nonces_.contains(nonce)||!save_.queued().empty()||
+           !service_.resync_capture||!service_.resync_collect||!service_.resync_read||!service_.resync_release){
+            error="Resync requires an idle Host with its reload hold, a fresh nonce and the Framework resync service";return false;
+        }
+        snapshot_requested_=nonce;snapshot_purpose_=SnapshotPurpose::Resync;snapshot_capture_=std::move(capture);snapshot_resync_sink_=std::move(sink);
+        resync_in_capture_=resync_dispatched_=resync_collect_due_=false;
+        snapshot_nonces_.insert(nonce);snapshot_async_=true;snapshot_native_live_=false;snapshot_pump_error_.clear();
+        snapshot_submitted_=false;snapshot_manage_clock_=true;snapshot_clock_phase_=SnapshotClockPhase::Idle;
+        snapshot_clock_sequence_=0;snapshot_clock_confirmed_=false;snapshot_resume_scale_=0;
+        error.clear();return true;
+    }
+    // Inside the resync capture callback: the Framework saves the held tick into its own memory.
+    bool resync_save(std::string& error){
+        if(!current(error))return false;
+        if(!resync_in_capture_||resync_dispatched_||!snapshot_.resync()||snapshot_.phase!=SnapshotBarrier::Phase::Capturing){
+            error="Resync Save requires its single capture callback";return false;
+        }
+        if(!snapshot_api(MT2FW_MT2_SNAPSHOT_CAPTURE,error,false,true))return false;
+        resync_dispatched_=true;snapshot_native_live_=true;error.clear();return true;
+    }
     bool snapshot_file(const std::string& nonce,std::string& error){
         if(!current(error))return false;
+        // The Framework still holds the resync bytes; the held service collects them and then
+        // acknowledges the file.
+        if(snapshot_.resync()&&snapshot_.host()){
+            if(nonce!=snapshot_.nonce||snapshot_.phase!=SnapshotBarrier::Phase::Captured||snapshot_native_live_||resync_collect_due_){
+                error="Resync file receipt lacks its completed capture";return false;
+            }
+            resync_collect_due_=true;error.clear();return true;
+        }
         return snapshot_.confirm_file(nonce,error);
     }
     void snapshot_failed(const std::string& cause){std::string error;snapshot_.fail(cause,error);}
     nlohmann::json snapshot_status()const{
         static constexpr const char* names[]={"idle","armed","sealed","capturing","captured","releasing","released","failed"};
         return {{"phase",names[int(snapshot_.phase)]},{"requested",snapshot_requested_},{"nonce",snapshot_.nonce},
+            {"purpose",int(snapshot_.phase==SnapshotBarrier::Phase::Idle?snapshot_purpose_:snapshot_.purpose)},{"witness_differences",snapshot_.witness_differences},
             {"tick",snapshot_.tick},{"order",snapshot_.order},{"prepared_mask",snapshot_.prepared},{"released_mask",snapshot_.released},
             {"peer_mask",context_.peer_mask},{"file_confirmed",snapshot_.file_confirmed},{"witness_sha256",snapshot_.witness},
             {"native_pending",snapshot_native_live_},{"native_pump_error",snapshot_pump_error_},{"managed_clock",snapshot_manage_clock_},{"clock_phase",int(snapshot_clock_phase_)},{"resume_scale",snapshot_resume_scale_},{"reload_token",reload_token_},{"reload_nonce",reload_nonce_},{"reload_held",reload_held_},{"covered_observation_artifact",snapshot_diagnostic_receipt_},{"wait_deadline_ms",snapshot_deadline_},{"cause",snapshot_.cause},{"runtime_failure",failure_},{ "held_membership_interruption",held_membership_cause_},
@@ -117,7 +155,45 @@ private:
     std::array<std::optional<wire::SnapshotControl>,5> snapshot_early_{};
     std::set<std::string> snapshot_nonces_;std::string snapshot_requested_;nlohmann::json snapshot_observation_;
     uint64_t snapshot_command_order_=0;
-    bool snapshot_submitted_=false,snapshot_periodic_=false;
+    bool snapshot_submitted_=false;SnapshotPurpose snapshot_purpose_=SnapshotPurpose::Ordinary;
+    ResyncSink snapshot_resync_sink_;
+    bool resync_in_capture_=false,resync_dispatched_=false,resync_collect_due_=false;
+    static constexpr uint64_t resync_part_limit=256ull*1024*1024;
+    bool resync_part(uint32_t part,uint64_t bytes,std::string& out,std::string& error){
+        if(!bytes||bytes>resync_part_limit){error="Resync part size outside 1.."+std::to_string(resync_part_limit)+" part="+std::to_string(part);return false;}
+        out.assign(size_t(bytes),'\0');uint64_t offset=0;
+        while(offset<bytes){
+            uint64_t written=0;
+            const auto result=service_.resync_read(service_.context,part,offset,out.data()+offset,bytes-offset,&written);
+            if(result!=MT2FW_MT2_OK||!written||written>bytes-offset){
+                error="Resync read failed part="+std::to_string(part)+" offset="+std::to_string(offset)+" result="+std::to_string(result);return false;
+            }
+            offset+=written;
+        }
+        return true;
+    }
+    // After the native Save finished: the Framework holds the bytes; MP copies them, frees
+    // the Framework's copy and hands them on before the file acknowledgment.
+    bool snapshot_resync_collect(std::string& error){
+        MT2FW_MT2_ResyncRecord record{};record.size=sizeof(record);
+        MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
+        const auto result=service_.resync_collect(service_.context,lease_,&record,&receipt);
+        if(result==MT2FW_MT2_BUSY)return true;
+        if(result!=MT2FW_MT2_OK)return snapshot_.fail(api_cause("resync collect",result,receipt),error);
+        if(record.session!=context_.session||record.world_epoch!=world_||record.tick!=snapshot_.tick||
+           std::string(record.nonce,strnlen(record.nonce,sizeof(record.nonce)))!=snapshot_.nonce)
+            return snapshot_.fail("Resync record session, world, tick or nonce differs from its Snapshot barrier",error);
+        std::string save,meta;
+        if(!resync_part(MT2FW_MT2_RESYNC_PART_SAVE,record.save_bytes,save,error)||
+           !resync_part(MT2FW_MT2_RESYNC_PART_META,record.meta_bytes,meta,error))return snapshot_.fail(error,error);
+        const auto released=service_.resync_release(service_.context);
+        if(released!=MT2FW_MT2_OK)return snapshot_.fail("Resync held bytes not released result="+std::to_string(released),error);
+        if(!snapshot_resync_sink_||!snapshot_resync_sink_(record,std::move(save),std::move(meta),error))
+            return snapshot_.fail(error.empty()?"Resync bytes lack their owner":error,error);
+        resync_collect_due_=false;
+        LOG_INFO("[Resync] Host collected tick={} nonce={} save_bytes={} meta_bytes={}",record.tick,snapshot_.nonce,record.save_bytes,record.meta_bytes);
+        return snapshot_.confirm_file(snapshot_.nonce,error);
+    }
     std::string reload_token_,reload_nonce_;bool reload_held_=false;
     uint64_t snapshot_completion_timeout_=0,snapshot_deadline_=0;
     bool snapshot_wait(uint64_t duration,std::string& error){
@@ -134,7 +210,7 @@ private:
         }
         return snapshot_.receive(peer,value,error);
     }
-    bool snapshot_api(uint32_t operation,std::string& error,bool terminal=false){
+    bool snapshot_api(uint32_t operation,std::string& error,bool terminal=false,bool resync=false){
         MT2FW_MT2_SnapshotRequest request{};request.size=sizeof(request);request.operation=operation;
         request.lease=lease_;request.session=context_.session;request.world_epoch=world_;
         request.tick=snapshot_.tick;request.order=snapshot_.order;request.peer_mask=context_.peer_mask;
@@ -143,7 +219,8 @@ private:
         else std::copy(snapshot_.witness.begin(),snapshot_.witness.end(),request.witness_sha256);
         if(operation==MT2FW_MT2_SNAPSHOT_CAPTURE||operation==MT2FW_MT2_SNAPSHOT_RELEASE||operation==MT2FW_MT2_SNAPSHOT_PUMP||operation==MT2FW_MT2_SNAPSHOT_CLIENT_CACHE)request.ack_mask=context_.peer_mask;
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
-        const auto result=service_.snapshot(service_.context,&request,
+        const auto result=resync&&operation==MT2FW_MT2_SNAPSHOT_CAPTURE?service_.resync_capture(service_.context,&request,&receipt):
+            service_.snapshot(service_.context,&request,
             operation==MT2FW_MT2_SNAPSHOT_CAPTURE?&snapshot_capture_call:nullptr,
             operation==MT2FW_MT2_SNAPSHOT_CAPTURE?this:nullptr,&receipt);
         if(result!=MT2FW_MT2_OK){error=api_cause(("snapshot operation "+std::to_string(operation)).c_str(),result,receipt);
@@ -155,7 +232,9 @@ private:
     }
     bool snapshot_arm(const SnapshotRequest& request,std::string& error){
         if(!borrowed_||!snapshot_witness_||!snapshot_completion_timeout_||!snapshot_command_order_)return snapshot_.fail("Snapshot ARM lacks borrowed command and witness",error);
-        if(context_.role==Role::Host&&(snapshot_requested_!=request.nonce||snapshot_periodic_!=(request.purpose==SnapshotPurpose::HostPeriodic)||!snapshot_capture_||!snapshot_submitted_))return snapshot_.fail("Snapshot Host capture owner differs",error);
+        if(context_.role==Role::Host&&(snapshot_requested_!=request.nonce||snapshot_purpose_!=request.purpose||!snapshot_submitted_||
+           (request.purpose==SnapshotPurpose::Resync?!snapshot_resync_sink_:!snapshot_capture_)))return snapshot_.fail("Snapshot Host capture owner differs",error);
+        if(request.purpose==SnapshotPurpose::Resync&&reload_token_.empty())return snapshot_.fail("Resync Snapshot lacks its reload hold",error);
         if(!snapshot_.arm(context_,request,borrowed_->tick,snapshot_command_order_,error))return false;
         snapshot_diagnostic_receipt_=nullptr;
         for(uint64_t peer=1;peer<=4;++peer)if(snapshot_early_[peer]){
@@ -175,7 +254,7 @@ private:
             // Original Go can retain a request, but only the held service enters Controller transport.
             if(controller_.status().pending)return true;
             bool paused=false;if(!snapshot_pause(paused,error))return false;if(!paused)return true;
-            if(!controller_.submit_ordered_snapshot(snapshot_requested_,now_(),error,snapshot_periodic_))return snapshot_.fail(error,error);
+            if(!controller_.submit_ordered_snapshot(snapshot_requested_,now_(),error,uint8_t(snapshot_purpose_)))return snapshot_.fail(error,error);
             snapshot_submitted_=true;return true;
         }
         if(!snapshot_.active())return true;
@@ -205,12 +284,23 @@ private:
             if(!snapshot_witness_(hash,fresh,error))return snapshot_.fail(error,error);
             if(hash!=snapshot_.witness||fresh!=snapshot_observation_)return snapshot_.fail("Snapshot covered witness changed after SEAL",error);
             if(!snapshot_.begin_capture(error))return false;
-            const bool accepted=snapshot_api(MT2FW_MT2_SNAPSHOT_CAPTURE,error);
-            if(!accepted)return false;
+            if(snapshot_.resync()){
+                // The capture arms the Multiplayer identities, then the Framework dispatches the original async Save.
+                LOG_ERROR("[Resync] Host captures tick={} nonce={} witness_differences={}",snapshot_.tick,snapshot_.nonce,snapshot_.witness_differences);
+                auto capture=std::move(snapshot_capture_);bool accepted=false;
+                resync_in_capture_=true;
+                try{accepted=capture&&capture(error);}
+                catch(const std::exception& e){error=std::string("Resync capture exception: ")+e.what();}
+                resync_in_capture_=false;
+                if(accepted&&!resync_dispatched_){accepted=false;error="Resync capture returned without the Framework Save";}
+                if(!accepted)return snapshot_.fail(error.empty()?"Resync capture failed without original cause":error,error);
+            }else if(!snapshot_api(MT2FW_MT2_SNAPSHOT_CAPTURE,error))return false;
             if(!snapshot_.capture_returned(true,{},error))return false;
             if(!snapshot_wait(snapshot_completion_timeout_,error))return false;
         }
         if(snapshot_.host()&&snapshot_.phase==Phase::Captured&&!snapshot_pump(error))return snapshot_.fail(error,error);
+        if(snapshot_.host()&&snapshot_.resync()&&snapshot_.phase==Phase::Captured&&resync_collect_due_&&!snapshot_native_live_&&
+           !snapshot_.file_confirmed&&!snapshot_resync_collect(error))return false;
         if(snapshot_.host()&&snapshot_.phase==Phase::Captured&&snapshot_.file_confirmed){
             if(snapshot_native_live_)return snapshot_.fail("Snapshot file acknowledged before native async completion",error);
             if(!snapshot_wait(controller_.ack_timeout_ms(),error))return false;
@@ -227,7 +317,8 @@ private:
                 // Reload restores the retained selected speed only in the new epoch.
                 snapshot_clock_phase_=SnapshotClockPhase::Done;
             }
-            controller_.hold_ordered_snapshot(false);snapshot_requested_.clear();snapshot_periodic_=false;snapshot_capture_={};
+            controller_.hold_ordered_snapshot(false);snapshot_requested_.clear();snapshot_purpose_=SnapshotPurpose::Ordinary;
+            snapshot_capture_={};snapshot_resync_sink_={};resync_dispatched_=resync_collect_due_=false;
             last_time_us_=deadline_us_=monotonic_us_();
             snapshot_deadline_=0;
         }

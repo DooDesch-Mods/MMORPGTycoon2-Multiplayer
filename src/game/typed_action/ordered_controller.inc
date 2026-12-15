@@ -98,9 +98,10 @@ bool Controller::submit_ordered_time(game::time_session::Intent intent,uint64_t 
     if(!ordered_)return fail("Ordered time input requires ordered mode",error);
     return ordered_submit({context_.session,context_.snapshot_uuid,tc::TimeRequest{0,0,0,intent}},now,error);
 }
-bool Controller::submit_ordered_snapshot(const std::string& nonce,uint64_t now,std::string& error,bool periodic){
+bool Controller::submit_ordered_snapshot(const std::string& nonce,uint64_t now,std::string& error,uint8_t purpose){
     if(!ordered_||context_.role!=Role::Host||ordered_->snapshot_hold)return fail("Snapshot preparation requires idle ordered Host",error);
-    return ordered_submit({context_.session,context_.snapshot_uuid,tc::SnapshotRequest{0,0,0,nonce,periodic?tc::SnapshotPurpose::HostPeriodic:tc::SnapshotPurpose::Ordinary}},now,error);
+    if(purpose>tc::snapshot_purpose_limit)return fail("Snapshot preparation purpose is unknown",error);
+    return ordered_submit({context_.session,context_.snapshot_uuid,tc::SnapshotRequest{0,0,0,nonce,tc::SnapshotPurpose(purpose)}},now,error);
 }
 bool Controller::bind_ordered_snapshot(OrderedSnapshotReceive receive,std::string& error){
     if(!ordered_||ordered_->snapshot_receive||!receive)return fail("Snapshot receiver requires fresh ordered Controller",error);

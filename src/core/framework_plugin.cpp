@@ -256,17 +256,23 @@ bool ordered_services(MT2FW_MT2_StepServiceDraftV1& steps,MT2FW_MT2_PatchesV1& p
     if(!provider){error="Ordered services loaded Framework provider is absent";return false;}
     const auto query_steps=reinterpret_cast<MT2FW_MT2_QueryStepServiceDraftFn>(GetProcAddress(provider,"MT2FW_MT2_QueryStepServiceDraft"));
     const auto query_patches=reinterpret_cast<MT2FW_MT2_QueryPatchesFn>(GetProcAddress(provider,"MT2FW_MT2_QueryPatches"));
-    if(!query_steps||!query_patches){error="Loaded Framework does not expose ordered Step/session-provider services";return false;}
+    if(!query_steps||!query_patches){error=framework_version::service_mismatch(provider,"no ordered Step or session-provider service");LOG_ERROR("[Framework] {}",error);return false;}
     MT2FW_MT2_StepServiceDraftV1 actual_steps{};MT2FW_MT2_PatchesV1 actual_patches{};
     const auto step_result=query_steps(state.host,MT2FW_MT2_STEP_DRAFT_VERSION,&actual_steps,sizeof(actual_steps));
+    // A Framework that serves another Step draft rejects this query; the player needs the matching release.
+    if(step_result==MT2FW_MT2_INVALID){
+        error=framework_version::service_mismatch(provider,"ordered Step draft "+std::to_string(MT2FW_MT2_STEP_DRAFT_VERSION)+" unavailable");
+        LOG_ERROR("[Framework] {}",error);return false;
+    }
     if(step_result!=MT2FW_MT2_OK){error="Framework ordered Step query rejected current owner result="+std::to_string(step_result);return false;}
     const auto patch_result=query_patches(state.host,MT2FW_MT2_PATCHES_VERSION,&actual_patches,sizeof(actual_patches));
     if(patch_result!=MT2FW_MT2_OK){error="Framework session-provider query rejected current owner result="+std::to_string(patch_result);return false;}
     if(actual_steps.size<sizeof(actual_steps)||actual_steps.version!=MT2FW_MT2_STEP_DRAFT_VERSION||!actual_steps.context||
        !actual_steps.bind||!actual_steps.activate||!actual_steps.read||!actual_steps.preflight_exit||!actual_steps.exit_save||!actual_steps.unbind||
+       !actual_steps.resync_capture||!actual_steps.resync_collect||!actual_steps.resync_read||!actual_steps.resync_stage||!actual_steps.resync_release||
        actual_patches.size<sizeof(actual_patches)||actual_patches.version!=MT2FW_MT2_PATCHES_VERSION||!actual_patches.context||
        !actual_patches.bind_session_provider||!actual_patches.unbind_session_provider){
-        error="Framework ordered Step/session-provider service returned an incomplete contract";return false;
+        error=framework_version::service_mismatch(provider,"incomplete ordered Step or session-provider contract");LOG_ERROR("[Framework] {}",error);return false;
     }
     steps=actual_steps;patches=actual_patches;error.clear();return true;
 }

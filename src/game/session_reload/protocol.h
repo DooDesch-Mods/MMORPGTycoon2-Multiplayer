@@ -5,7 +5,9 @@
 
 namespace mt2mp::game::session_reload {
 inline constexpr uint8_t channel=14;
-enum class Kind:uint8_t {Begin=1,Ready,Failed,Request,OrderedBegin,CaptureReady,Captured};
+// ResyncBegin is an ordered reload that repairs a divergence from the Host's held tick.
+enum class Kind:uint8_t {Begin=1,Ready,Failed,Request,OrderedBegin,CaptureReady,Captured,ResyncBegin};
+inline bool ordered_begin(Kind kind){return kind==Kind::OrderedBegin||kind==Kind::ResyncBegin;}
 struct Packet {
     Kind kind=Kind::Begin;
     uint64_t session=0;
@@ -24,7 +26,7 @@ inline bool uuid(const std::string& value){
 inline bool valid(const Packet& value){
     if(!value.session||!uuid(value.token)||value.required>15||!(value.required&1)||value.cause.size()>512)return false;
     switch(value.kind){
-    case Kind::Begin:case Kind::Ready:case Kind::Request:case Kind::OrderedBegin:case Kind::CaptureReady:case Kind::Captured:return value.cause.empty();
+    case Kind::Begin:case Kind::Ready:case Kind::Request:case Kind::OrderedBegin:case Kind::CaptureReady:case Kind::Captured:case Kind::ResyncBegin:return value.cause.empty();
     case Kind::Failed:return !value.cause.empty();
     }
     return false;
@@ -45,7 +47,7 @@ inline bool decode(const uint8_t* bytes,uint32_t size,Packet& out,std::string& e
             result=v.get<uint64_t>();return true;
         };
         uint64_t revision=0,kind=0,session=0,required=0;
-        if(!integer(value.at("revision"),revision)||(revision!=1&&revision!=2)||!integer(value.at("kind"),kind)||kind<1||kind>7||revision!=(kind>=5?2:1)||
+        if(!integer(value.at("revision"),revision)||(revision!=1&&revision!=2)||!integer(value.at("kind"),kind)||kind<1||kind>8||revision!=(kind>=5?2:1)||
            !integer(value.at("session"),session)||!integer(value.at("required"),required)||required>15){
             error="world reload packet numeric field invalid";return false;
         }
@@ -57,7 +59,7 @@ inline bool decode(const uint8_t* bytes,uint32_t size,Packet& out,std::string& e
 class Barrier {
 public:
     bool begin(const Packet& packet,uint8_t local,std::string& error){
-        if(!valid(packet)||(packet.kind!=Kind::Begin&&packet.kind!=Kind::OrderedBegin)||local<1||local>4||!(packet.required&(1u<<(local-1)))){
+        if(!valid(packet)||(packet.kind!=Kind::Begin&&!ordered_begin(packet.kind))||local<1||local>4||!(packet.required&(1u<<(local-1)))){
             error="world reload barrier requires current Host begin and local membership";return false;
         }
         if(active_){
@@ -74,7 +76,7 @@ public:
         ready_|=uint8_t(1u<<(sender-1));error.clear();return true;
     }
     bool capture_ready(uint64_t sender,const Packet& packet,std::string& error){
-        if(!active_||begin_.kind!=Kind::OrderedBegin||!valid(packet)||packet.kind!=Kind::CaptureReady||
+        if(!active_||!ordered_begin(begin_.kind)||!valid(packet)||packet.kind!=Kind::CaptureReady||
            packet.session!=begin_.session||packet.token!=begin_.token||packet.required!=begin_.required||
            sender<1||sender>4||!(required_&(1u<<(sender-1)))){
             error="Ordered reload CaptureReady differs from its full original cohort";return false;
@@ -84,7 +86,7 @@ public:
     bool capture_complete()const{return active_&&capture_ready_==required_;}
     Packet capture_ready_packet()const{auto result=begin_;result.kind=Kind::CaptureReady;return result;}
     bool retain_members(uint8_t still_present,std::string& error){
-        if(active_&&begin_.kind==Kind::OrderedBegin&&still_present!=required_){
+        if(active_&&ordered_begin(begin_.kind)&&still_present!=required_){
             error="Ordered reload cannot reduce its original process cohort";return false;
         }
         if(!active_||!(still_present&1)||still_present>15){error="world reload original Host no longer present";return false;}

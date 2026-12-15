@@ -46,6 +46,9 @@ bool declared_children(void* reader,uint64_t generation,int32_t& count,std::stri
 enum class ArrayKind { Building, DungeonInstance };
 bool array_record(void* reader,uint64_t generation,ArrayKind kind,int32_t& count,std::string& error) noexcept;
 bool note_request_attempt(uint64_t generation,std::string& error);
+// The Framework mounted the Host's resync bytes over the pinned snapshot's folder; the
+// load may read them from that archive. The Framework verified them against the pinned SHA-256.
+bool accept_resync_archive(const std::string& uuid,const std::string& sha,std::string& error);
 bool worker_before(void* init_task,uint64_t generation,std::string& error) noexcept;
 bool worker_after(void* init_task,uint64_t generation,std::string& error) noexcept;
 void original_failed(const std::string& operation,const std::string& cause) noexcept;

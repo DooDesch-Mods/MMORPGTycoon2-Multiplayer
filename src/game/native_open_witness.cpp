@@ -54,6 +54,8 @@ bool framework_binding(std::string& error,framework_open_paths::AttributeReader&
     catch(const std::exception& problem) {error=problem.what();return false;}
 }
 std::string virtual_name;
+// Name of the Framework's resync archive that may serve the pinned snapshot; empty otherwise.
+std::string staged_archive;
 void* native_file=nullptr;void* native_stream=nullptr;void* native_reader=nullptr;
 void* native_task=nullptr;void* native_mode=nullptr;
 void* mode_override=nullptr;
@@ -185,6 +187,12 @@ bool mapped_file(std::string& error) {
     if(!lookup_string(real_dir,virtual_name,source,error)||!lookup_string(mount_point,source,mount,error)||
        !lookup_string(real_dir,virtual_name,again,error))return false;
     if(source!=again)return fail(error,"physfs_mount_source_changed");
+    if(!staged_archive.empty()&&source==staged_archive){
+        // The archive holds the bytes of the pinned SHA-256 under the snapshot's own name.
+        const auto folder=virtual_name.substr(0,virtual_name.rfind('/'));
+        if(mount!=folder&&mount!=folder+"/")return fail(error,"resync_archive_mount_mismatch");
+        return true;
+    }
     std::string relative=virtual_name;
     if(!mount.empty()) {
         if(mount.back()!='/')mount.push_back('/');
@@ -416,6 +424,7 @@ bool begin(const std::filesystem::path& runtime_root,const std::string& steam_id
         for(const auto& part:route_name){
             route/=part;if(!no_reparse(route,error))return false;
         }
+        staged_archive.clear();
         current={};callback_failure.store(false);current.uuid=uuid;current.sha256=sha;current.bytes=bytes;current.generation=generation;current.world_epoch=world_epoch;current.state="opening";current.game_thread=GetCurrentThreadId();
         native_file=nullptr;native_stream=nullptr;native_reader=nullptr;file_pending=stream_pending=reader_pending=false;
         native_task=nullptr;native_mode=nullptr;worker_pending=false;
@@ -523,6 +532,13 @@ bool note_request_attempt(uint64_t generation,std::string& error) {
     if(!generation||generation!=current.generation||current.native_request_attempted||!active(error))return fail(error,"native_load_request_replay_or_unbound");
     if(GetCurrentThreadId()!=current.game_thread)return fail(error,"native_request_not_bound_game_thread");
     current.native_request_attempted=true;
+    return true;
+}
+bool accept_resync_archive(const std::string& uuid,const std::string& sha,std::string& error) {
+    std::lock_guard lock(gate);
+    if(held==INVALID_HANDLE_VALUE||current.uuid!=uuid||current.sha256!=sha||current.native_request_attempted||!string_format(sha,false))
+        return fail(error,"resync_archive_without_unrequested_pinned_snapshot");
+    staged_archive="mt2fw-resync-"+sha.substr(0,16)+".zip";
     return true;
 }
 bool worker_before(void* task,uint64_t generation,std::string& error) noexcept try {

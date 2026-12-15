@@ -28,9 +28,17 @@ namespace mt2mp::game::typed_action_runtime {
 // the current provider token and immutable session; this API creates neither.
 // The real proof owner must retain callback/user storage until unbind succeeds,
 // including any BUSY return. The callback is read-only and cannot retire itself.
+// A resync record makes the bind load the staged Host bytes of its tick.
 bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1&,const action_session::Context&,
     uint64_t session_provider_token,MT2FW_MT2_StepProofFn,void* proof_user,
-    std::function<bool(std::string&)>,std::string&);
+    std::function<bool(std::string&)>,std::string&,const MT2FW_MT2_ResyncRecord* resync=nullptr);
+// The Host's capture of its held tick for a resync. `capture` arms the capture identities
+// and calls ordered_resync_save() once; the sink receives the Framework's bytes.
+using ResyncSink=std::function<bool(const MT2FW_MT2_ResyncRecord&,std::string&& save,std::string&& meta,std::string&)>;
+bool request_ordered_resync(const std::string& nonce,std::function<bool(std::string&)> capture,ResyncSink,std::string&);
+bool ordered_resync_save(std::string& error);
+// The current session's first divergent tick, as JSON; null while every peer agrees.
+nlohmann::json ordered_divergence();
 // Activation carries the real local bootstrap witness, after peer agreement.
 bool prepare_initial_witness(std::array<uint8_t,32>&,nlohmann::json&,std::string&);
 bool start_ordered(const action_session::tick_commands::Config&,const shared_time::Config&,

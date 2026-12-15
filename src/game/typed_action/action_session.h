@@ -424,7 +424,8 @@ public:
     bool bind_ordered_snapshot(OrderedSnapshotReceive,std::string&);
     bool bind_ordered_periodic(OrderedPeriodicReceive,std::string&);
     bool send_ordered_periodic(const tick_commands::wire::PeriodicRequest&,std::string&);
-    bool submit_ordered_snapshot(const std::string&,uint64_t,std::string&,bool periodic=false);
+    // purpose is a tick_commands::SnapshotPurpose value.
+    bool submit_ordered_snapshot(const std::string&,uint64_t,std::string&,uint8_t purpose=0);
     bool send_ordered_snapshot(uint64_t,const tick_commands::wire::SnapshotControl&,std::string&);
     void hold_ordered_snapshot(bool);
     uint64_t ack_timeout_ms()const{return timeout_;}

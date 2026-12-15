@@ -40,7 +40,7 @@ if(WIN32)
                 "${MT2_FRAMEWORK_SDK}/include" "${MT2_FRAMEWORK_SDK}/adapters/mt2/sdk")
         endif()
     endforeach()
-    foreach(name lifecycle)
+    foreach(name lifecycle resync)
         add_executable(test_ordered_${name} "${ordered_test_root}/test_${name}.cpp")
         target_include_directories(test_ordered_${name} PRIVATE
             "${MT2MP_SOURCE_ROOT}/src/game" "${MT2MP_SOURCE_ROOT}/include"
