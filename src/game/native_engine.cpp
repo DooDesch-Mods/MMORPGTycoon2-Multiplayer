@@ -1,6 +1,7 @@
 #include "mt2mp/hooks/framework_backend.h"
 #include "mt2mp/core/framework_open_paths.h"
 #include "save_companion_retirement.h"
+#include "dungeon_typeinfo.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/hooks/original_body.h"
 #include "initial_release/release_entry.h"
@@ -333,7 +334,7 @@ DWORD cast_dungeon_instance(void* object, void*& instance) {
     const auto base = image.load();
     __try {
         instance = reinterpret_cast<void*(*)(void*, const void*, const void*, ptrdiff_t)>(base + 0x1270eb0)(
-            object, reinterpret_cast<void*>(base + 0x165c850), reinterpret_cast<void*>(base + 0x1669da0), 0);
+            object, reinterpret_cast<void*>(base + 0x165c850), reinterpret_cast<void*>(base + mt2mp::game::dungeon_instance_typeinfo), 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return GetExceptionCode(); }
     return 0;
 }
