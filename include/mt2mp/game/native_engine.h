@@ -285,6 +285,10 @@ bool capture_original_save(uintptr_t mode,const std::string& filename,uint32_t k
 bool request_original_save(const std::string& filename,bool blocking,std::string& error);
 bool request_original_periodic_save(std::string& error);
 bool request_original_periodic_countdown(std::string& error);
+// Lab: changes one state digest component on this peer only (global_rng: one Default RNG draw,
+// cash: +1 balance), without an ordered command. before/after are the changed values as text.
+struct ForcedDivergence {std::string component,before,after;};
+bool force_divergence(const std::string& component,ForcedDivergence& out,std::string& error);
 // Accepts save/<game-folder>/<filename>.vrz while the title mode is active.
 // True means a load was requested, not that world activation completed.
 bool request_load(const std::string& filename, std::string& error);

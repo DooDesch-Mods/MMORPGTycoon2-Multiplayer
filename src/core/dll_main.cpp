@@ -1559,6 +1559,8 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["native_original_save"]=original_save_probe;
     result["capabilities"]["native_periodic_save"]=Config::instance().is_host&&original_save_probe;
     result["capabilities"]["native_periodic_countdown"]=!Config::instance().is_host&&original_save_probe;
+    result["capabilities"]["force_divergence"]=game::native::in_game()&&net::ordered_snapshot_selected()&&net::current_world_epoch()!=0&&
+        game::ordered_startup::status().value("phase",std::string{})=="running";
     auto window=hooks::get_game_window();
     if(window) {
         int width=0,height=0;
@@ -2876,6 +2878,19 @@ static void diagnostics_tick() {
                     " attempted="+std::to_string(step.original_attempted)+" returned="+std::to_string(step.original_returned)+" cause="+error);
             if(!game::native::request_original_periodic_countdown(error))throw std::runtime_error(error);
             response["ok"]=true;response["result"]={{"state","original-periodic-countdown-opened"}};
+        }
+        else if(lab_operation=="force_divergence") {
+            const auto& args=request.at("args");
+            if(internal_request||!args.is_object()||args.size()>1||(args.size()==1&&(!args.contains("component")||!args.at("component").is_string())))
+                throw std::runtime_error("Forced divergence takes only an optional component string");
+            const auto phase=game::ordered_startup::status().value("phase",std::string{});
+            if(!net::ordered_snapshot_selected()||net::current_world_epoch()==0||phase!="running")
+                throw std::runtime_error("Forced divergence requires a running ordered session; phase="+phase);
+            game::native::ForcedDivergence forced;std::string error;
+            if(!game::native::force_divergence(args.value("component",std::string("global_rng")),forced,error))throw std::runtime_error(error);
+            const auto digest=game::typed_action_runtime::ordered_snapshot_status().value("state_digest",json::object());
+            response["ok"]=true;response["result"]={{"component",forced.component},{"before",forced.before},{"after",forced.after},
+                {"tick",digest.value("tick",uint64_t{0})},{"role",Config::instance().is_host?"host":"client"}};
         }
         else if(lab_operation=="native_periodic_save") {
             if(internal_request||!request.at("args").is_object()||!request.at("args").empty()||!Config::instance().is_host||
