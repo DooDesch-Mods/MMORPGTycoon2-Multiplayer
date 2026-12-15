@@ -79,12 +79,14 @@ def cursor_changed(ctx, name, peer, before):
     return probe
 
 
-@block('ui_click', 'Press a UI element by id. A tab is confirmed when it is active; a control below a content pane is '
-       'clicked once at its centre and confirmed when the cursor behavior changes (wait seconds). Never presses twice.',
+@block('ui_click', 'Press a UI element by id with one click at its centre. A tab is confirmed when it is active; a '
+       'control below a content pane is confirmed when the cursor behavior changes (wait seconds). Works in a running '
+       'world. Never presses twice.',
        peer=REQUIRED, id=REQUIRED, wait=10)
 def ui_click(ctx, name, peer, id, wait):
     result = read(ctx, name, peer, 'ui_click', {'id': id, 'token': str(uuid.uuid4())})
-    if result.get('queued') is True:
+    # A queued tab click is confirmed by the tab turning active, a queued control click by the cursor.
+    if result.get('queued') is True and 'tab' not in result:
         before = result.get('cursor_before')
         done, cursor = wait_for(wait, cursor_changed(ctx, name, peer, before))
         if not done:

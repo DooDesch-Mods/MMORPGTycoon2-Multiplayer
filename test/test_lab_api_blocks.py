@@ -60,6 +60,14 @@ class LabApiBlocks(unittest.TestCase):
         self.assertEqual(len(runner.presses('game_ui_click')), 1)
         self.assertEqual(len(runner.presses('game_ui_state')), 3)
 
+    def test_queued_tab_click_waits_for_the_tab_not_the_cursor(self):
+        runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'pressed': True, 'queued': True, 'tab': 'Network'}],
+                                 'game_ui_state': [{'node': {'active': False}}, {'node': {'active': True}}]})
+        run(runner, block='ui_click', peer='host', id='bar:Edit/tab:Network', wait=5)
+        self.assertEqual(len(runner.presses('game_ui_click')), 1)
+        self.assertEqual(len(runner.presses('game_ui_state')), 2)
+        self.assertEqual(runner.presses('game_state_tool'), [])
+
     def test_unconfirmed_press_fails_with_the_last_state(self):
         runner = ScriptedRunner({'game_ui_click': [{'confirmed': False, 'pressed': True}],
                                  'game_ui_state': [{'node': {'active': False, 'name': 'Network'}}]})

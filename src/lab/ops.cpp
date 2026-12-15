@@ -65,55 +65,25 @@ json node_json(const ui_tree::Node& node,const Tree& tree){
 
 json problems_json(const Tree& tree){return tree.problems;}
 
-// The tab operations of the existing tool preparation, one per toolbar family.
-struct Family{
-    const char* name;
-    bool(*press)(const json&,json&,std::string&);
-};
-const Family families[]={
-    {"Buildings",game::native_tool_prepare::prepare_buildings_tab},
-    {"Network",game::native_tool_prepare::prepare_network_tab},
-    {"Scenery",game::native_tool_prepare::prepare_scenery_tab},
-    {"Terrain",game::native_tool_prepare::prepare_terrain_tab},
-    {"Interact",game::native_tool_prepare::prepare_interact_tab},
-};
-const Family* family_of(const std::string& name){
-    for(const auto& family:families)if(name==family.name)return &family;
-    return nullptr;
-}
+bool click_control(const ui_tree::Node& node,const Tree& tree,const std::string& token,json& result,std::string& error);
 
-// The identity the tool preparation requires: the loaded world's epoch and generation and its snapshot.
-bool tab_context(const std::string& token,json& context,std::string& error){
-    game::building_mixed_identity::opened_file::CurrentWorld world;
-    if(!game::native_open_runtime::read_current_world(world,error))return false;
-    const auto snapshot=net::current_snapshot_id();
-    if(snapshot.empty()||!world.world||!world.state)return fail(error,"No world is loaded");
-    context={{"acceptance_token",token},{"snapshot_uuid",snapshot},
-        {"expected_world_epoch",world.world_epoch},{"expected_generation",world.generation}};
-    return true;
-}
-
-// Presses a family tab once, unless it is already active, and reads it back.
-// result: tab, was_active, pressed, confirmed, ready, pending, cause, node.
-bool select_tab(const ui_tree::Node& tab,const std::string& token,json& result,std::string& error){
-    const auto* family=family_of(tab.name);
-    if(!family)return fail(error,"Tab "+tab.name+" has no native press path");
+// Presses a family tab once, unless it is already active. The press is one synthetic click at the tab's
+// centre, the same input a player gives, so it works in a running shared world; the click runs over the
+// next frames and the caller confirms it by reading the tab active.
+// result: tab, was_active, pressed, queued, confirmed, ready, pending, gesture, center.
+bool select_tab(const ui_tree::Node& tab,const Tree& tree,const std::string& token,json& result,std::string& error){
     result["tab"]=tab.name;result["was_active"]=tab.has_active&&tab.active;
     if(tab.has_active&&tab.active){
         // An active tab is never pressed again; the request is already satisfied.
         result["pressed"]=false;result["confirmed"]=true;result["ready"]=true;result["pending"]=false;
         return true;
     }
-    json context,receipt=json::object();
-    if(!tab_context(token,context,error))return false;
-    result["pressed"]=true;result["confirmed"]=false;result["ready"]=false;result["pending"]=false;
-    const bool ok=family->press(context,receipt,error);
-    result["receipt"]=receipt;
-    result["confirmed"]=ok&&receipt.value("confirmed",false);
-    result["ready"]=ok&&receipt.value("tab_ready",false);
-    result["pending"]=ok&&receipt.value("tab_pending",false);
-    result["cause"]=receipt.value("cause",std::string());
-    return ok;
+    result["pressed"]=false;result["confirmed"]=false;result["ready"]=false;result["pending"]=false;
+    json click=json::object();
+    if(!click_control(tab,tree,token,click,error))return false;
+    result["pressed"]=true;result["queued"]=true;result["pending"]=true;
+    result["gesture"]=click.at("gesture");result["center"]=click.at("center");
+    return true;
 }
 
 const ui_tree::Node* tab_of_family(const std::vector<ui_tree::Node>& nodes,const std::string& family){
@@ -225,7 +195,7 @@ bool ui_click(const json& args,json& result,std::string& error){
     if(node->kind=="child")return click_control(*node,tree,token,result,error);
     if(node->kind!="tab")return fail(error,"UI element "+id+" is a "+node->kind+"; only tabs and the controls below a content pane can be pressed");
     if(!node->visible||!node->clickable)return fail(error,"UI element "+id+" is not visible and clickable");
-    const bool ok=select_tab(*node,token,result,error);
+    const bool ok=select_tab(*node,tree,token,result,error);
     Tree after;
     std::string read_error;
     if(read_tree(after,read_error)){
@@ -253,7 +223,7 @@ bool tool_select(const json& args,json& result,std::string& error){
     if(!tab->clickable)return fail(error,"Toolbar family "+family+" is not clickable");
     result["family"]=family;
     const auto token=args.at("token").get<std::string>();
-    const bool ok=select_tab(*tab,token,result,error);
+    const bool ok=select_tab(*tab,tree,token,result,error);
     Tree after;
     std::string read_error;
     json slots=json::array();
@@ -263,9 +233,8 @@ bool tool_select(const json& args,json& result,std::string& error){
     result["slots"]=slots;
     if(!ok)return false;
     if(!args.contains("slot"))return true;
-    // The tab is selected; the slot gets one click through its content pane. The family tab press and the slot
-    // click share the token only through the pointer gesture, so a tab that was just pressed and is not ready
-    // yet is refused before any click is queued.
+    // The slot gets one click through its content pane once the tab is active. A tab pressed by this call has
+    // queued its own click under the token and is not ready yet, so the slot is refused before a second click.
     const auto slot=args.at("slot").get<int64_t>();
     result["slot"]=slot;result["slot_pressed"]=false;result["confirmed"]=false;
     if(!result.value("ready",false))return fail(error,"Tab "+family+" is not ready yet; call again once it is selected");
