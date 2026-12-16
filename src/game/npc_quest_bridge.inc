@@ -66,15 +66,25 @@ bool records(Memory& memory,uintptr_t image,int32_t saved_region,const npc_censu
         uintptr_t ap=0;if(!field(memory,pointer,0,ap,cause))return false;
         if(ap==image+0x16c6b10)return monster_action_runtime::quest_authoring::direct_destination(pointer,key,cause);
         if(ap==image+0x1748d20)return monster_action_runtime::quest_authoring::npc_destination(pointer,key,cause);
-        bool in_dungeon=false;
-        if(!targets::bind_current_destination(pointer,key,in_dungeon,cause))return false;
+        bool in_dungeon=false;int32_t destination_region=-1;
+        if(!targets::bind_current_destination(pointer,key,in_dungeon,destination_region,cause))return false;
         if(in_dungeon)return true;
-        const auto building=std::find(current.building_keys.begin(),current.building_keys.end(),key);
-        const auto zone=std::find(current.monster_zone_keys.begin(),current.monster_zone_keys.end(),key);
-        return building!=current.building_keys.end()||zone!=current.monster_zone_keys.end()||
-            fail(cause,"NPC Quest destination absent from original ordered target pools key="+key+
-                " class_rva="+std::to_string(ap-image)+" npc_saved_region="+std::to_string(current.saved_region)+
-                " pool_buildings="+std::to_string(current.building_keys.size())+" pool_zones="+std::to_string(current.monster_zone_keys.size()));
+        const auto pooled=[&key](const targets::CurrentTargets& pools){
+            return std::find(pools.building_keys.begin(),pools.building_keys.end(),key)!=pools.building_keys.end()||
+                std::find(pools.monster_zone_keys.begin(),pools.monster_zone_keys.end(),key)!=pools.monster_zone_keys.end();
+        };
+        if(pooled(current))return true;
+        // A Quest may send its taker to a target in another Region; that Region's pools cover it.
+        targets::CurrentTargets other;
+        if(destination_region>=0&&destination_region!=current.saved_region){
+            if(!targets::read_current(destination_region,other,cause))return false;
+            if(other.snapshot_uuid!=current.snapshot_uuid)return fail(cause,"NPC Quest destination Region pool snapshot differs");
+            if(pooled(other))return true;
+        }
+        return fail(cause,"NPC Quest destination absent from original ordered target pools key="+key+
+            " class_rva="+std::to_string(ap-image)+" npc_saved_region="+std::to_string(current.saved_region)+
+            " destination_saved_region="+std::to_string(destination_region)+
+            " pool_buildings="+std::to_string(current.building_keys.size())+" pool_zones="+std::to_string(current.monster_zone_keys.size()));
         });
     };
     if(!measured(cost,&ReadCost::records,&ReadCost::record_us,[&]{return quest::read(memory,image,row.local_pointer,destination,output,error);}))return false;
