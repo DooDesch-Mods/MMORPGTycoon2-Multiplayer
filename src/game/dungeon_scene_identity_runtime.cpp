@@ -7,7 +7,7 @@
 #include "mt2mp/net/snapshot_sync.h"
 #include "world_targets.h"
 #include "scenery_scene_key.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "building_capture_identity.h"
 #include "dungeon_scene_records.h"
 #include "dungeon_scene_record_codes.h"

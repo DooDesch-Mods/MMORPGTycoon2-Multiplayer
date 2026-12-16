@@ -2,7 +2,7 @@
 #include "../families/management/runtime.h"
 #include <intrin.h>
 #include "native_guards.h"
-#include "subscriber_needs.h"
+#include "framework_readers.h"
 #include "day_rollover/sync.h"
 #include "day_rollover/rebind_time.h"
 #include "native_memory/process_memory.h"

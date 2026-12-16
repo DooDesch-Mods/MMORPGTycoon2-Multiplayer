@@ -1,6 +1,6 @@
 #pragma once
 #include "region_rng_snapshot.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 
 namespace mt2mp::game::region_rng_capture {
 template<class Read>

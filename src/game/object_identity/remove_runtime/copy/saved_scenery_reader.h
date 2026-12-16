@@ -1,7 +1,7 @@
 #pragma once
 #include "scenery_witness.h"
 #include "prop_lease.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include <algorithm>
 
 namespace mt2mp::build_actions::private_native::host {

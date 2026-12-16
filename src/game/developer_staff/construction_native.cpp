@@ -10,7 +10,7 @@
 #include "construction_plan.h"
 #include "construction_occurrence.h"
 #include "scalar.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "world_targets.h"
 #include "session_provider.h"
 #include "live_host_state/scalar_store.h"

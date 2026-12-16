@@ -1,6 +1,6 @@
 namespace {
 using Motion=subscriber_motion::Pose;
-struct MotionOwner {uintptr_t map=0,root=0,toon=0,region=0,manager=0;};
+using MotionOwner=subscriber_passive::MotionOwner;
 struct MotionManagerHeader {
     uintptr_t manager=0,data=0;int32_t count=0,capacity=0;
     bool operator==(const MotionManagerHeader&)const=default;
@@ -11,6 +11,8 @@ struct MotionSamplePass {
     building_mixed_identity::opened_file::CurrentWorld world;
     SampleRegionIndex regions;
     std::map<uintptr_t,Manager> managers;
+    // Dungeon Shards of sampled Toons, re-read when the pass finishes.
+    std::map<uintptr_t,dungeon_shard::Scene> scenes;
 };
 bool sample_motion_world(const Pin& p,MotionSamplePass& pass,MotionOwner& out,std::string& e){
     if(!pass.bound){
@@ -66,30 +68,28 @@ bool sample_motion_member(const Pin& p,MotionSamplePass& pass,MotionOwner& owner
     if(receiver!=owner.toon)return fail(e,"Subscriber motion sample actual Toon membership slot changed");
     owner.manager=actual.manager;return true;
 }
+// The Framework reader owns the sampling rules; these callbacks add the World binding and the pass caches.
 bool motion_read(const Pin& p,uintptr_t subscriber,std::optional<Motion>& pose,std::string& e,MotionOwner* selected=nullptr,SampleRegionIndex* index=nullptr,MotionSamplePass* pass=nullptr){
     apply_timing::PageReadScope pages(pass==nullptr);
-    pose.reset();uintptr_t toon=0;if(!at(subscriber,0x80,toon,e))return false;
-    if(!toon)return true;
-    uintptr_t backlink=0;uint8_t logged=0;if(!ap(toon,p.image,0x174b230,e)||!at(toon,0x940,backlink,e)||backlink!=subscriber||!at(toon,0x825,logged,e)||logged>1)return fail(e,e.empty()?"Subscriber motion reciprocal native Toon/login differs":e);
-    if(!logged)return true;
-    Motion value;MotionOwner owner;owner.toon=toon;uintptr_t shard=0,last=0,render=0,callback=0;
-    if(!(pass?sample_motion_world(p,*pass,owner,e):motion_world(p,owner,e))||!at(toon,0x170,shard,e)||!at(toon,0x178,owner.region,e)||!at(toon,0x9a8,last,e)||!at(owner.region,0x834,value.region,e))return false;
-    if(shard!=owner.root||last!=owner.region)return fail(e,"Subscriber motion requires reciprocal registered root-shard Toon");
-    uintptr_t region=0;if(!motion_region(p,owner,value.region,owner.region,region,e,pass?&pass->regions:index)||!at(toon,0x30,render,e)||!at(render,0x38,callback,e))return false;
-    if(callback!=p.image+0x3ecdb0)return fail(e,"Subscriber motion native Toon transform callback differs");
-    if(!memory.copy(toon+0x100,value.orientation.data(),sizeof value.orientation,e)||!memory.copy(toon+0x110,value.position.data(),sizeof value.position,e)||!memory.copy(toon+0x11c,value.scale.data(),sizeof value.scale,e))return false;
-    if(!subscriber_motion::valid(value,e)){
-        const auto original=e;int32_t subscriber_id=-1;uint64_t toon_uid=0;std::string id_error,uid_error;
-        const bool id_read=at(subscriber,0x20,subscriber_id,id_error);const bool uid_read=at(toon,0x18,toon_uid,uid_error);
-        double norm_squared=0;std::array<uint32_t,4> bits{};for(size_t i=0;i<value.orientation.size();++i){const auto component=value.orientation[i];norm_squared+=double(component)*component;bits[i]=std::bit_cast<uint32_t>(component);}
-        nlohmann::json detail={{"subscriber_id_read",id_read},{"toon_uid_read",uid_read},{"orientation",value.orientation},{"orientation_bits",bits},{"norm_squared",norm_squared},{"region",value.region}};
-        if(id_read)detail["subscriber_id"]=subscriber_id;else detail["subscriber_id_read_error"]=id_error;
-        if(uid_read)detail["toon_uid"]=toon_uid;else detail["toon_uid_read_error"]=uid_error;
-        return fail(e,original+" native_motion_sample="+detail.dump());
-    }
-    if(pass){if(!sample_motion_member(p,*pass,owner,e))return false;}
-    else {std::vector<uintptr_t> registered;if(!motion_manager(p,owner.region,owner.manager,registered,e)||std::count(registered.begin(),registered.end(),toon)!=1)return fail(e,e.empty()?"Subscriber motion Toon absent from registered Region manager":e);}
-    pose=value;if(selected)*selected=owner;return true;
+    auto read=[](uintptr_t base,size_t offset,auto& value,std::string& error){return at(base,offset,value,error);};
+    auto world=[&](MotionOwner& owner,std::string& error){return pass?sample_motion_world(p,*pass,owner,error):motion_world(p,owner,error);};
+    auto region=[&](const MotionOwner& owner,int32_t id,uintptr_t expected,uintptr_t& found,std::string& error){
+        return motion_region(p,owner,id,expected,found,error,pass?&pass->regions:index);};
+    auto member=[&](MotionOwner& owner,std::string& error){
+        if(pass){
+            if(!sample_motion_member(p,*pass,owner,error))return false;
+            if(owner.scene.shard){
+                const auto [scene,inserted]=pass->scenes.emplace(owner.scene.shard,owner.scene);
+                if(!inserted&&scene->second!=owner.scene)return fail(error,"Subscriber motion dungeon Shard identity differs between Toons");
+            }
+            return true;
+        }
+        std::vector<uintptr_t> registered;
+        if(!motion_manager(p,owner.region,owner.manager,registered,error)||std::count(registered.begin(),registered.end(),owner.toon)!=1)
+            return fail(error,error.empty()?"Subscriber motion Toon absent from registered Region manager":error);
+        return true;
+    };
+    return subscriber_passive::motion(memory,read,p.image,subscriber,world,region,member,pose,e,selected);
 }
 bool finish_motion_index(const Pin& p,const SampleRegionIndex& index,std::string& e){
     if(!index.active())return true;
@@ -110,10 +110,26 @@ bool finish_motion_pass(const Pin& p,const MotionSamplePass& pass,std::string& e
         if(!motion_manager(p,region,manager,members,e,&header))return false;
         if(header!=entry.header||members!=entry.members)return fail(e,"Subscriber motion complete manager/membership changed during pass");
     }
+    const auto read=[](uintptr_t base,size_t offset,auto& value,std::string& error){return at(base,offset,value,error);};
+    for(const auto& [shard,scene]:pass.scenes){
+        dungeon_shard::Scene current;
+        if(!dungeon_shard::read(read,p.image,reinterpret_cast<uintptr_t>(actual.map)+0x1c0,shard,current,e))return false;
+        if(current!=scene)return fail(e,"Subscriber motion dungeon Shard identity changed during pass");
+    }
     return true;
 }
 bool motion_target(const Pin& p,const MotionOwner& owner,const Motion& target,uintptr_t& region,std::string& e){
-    if(!subscriber_motion::valid(target,e)||!motion_region(p,owner,target.region,0,region,e))return false;
+    if(!subscriber_motion::valid(target,e))return false;
+    // The native setter moves a Toon within its Shard. A dungeon Toon keeps its one dungeon Region; a move between
+    // the world and a dungeon has no native setter here.
+    const bool dungeon=owner.scene.shard!=0;
+    if(dungeon!=(target.scene_type!=0))return fail(e,"Subscriber motion between the world and a dungeon has no native setter; no replay");
+    if(dungeon){
+        if(target.scene_type!=owner.scene.type||target.exterior_uid!=owner.scene.exterior_uid||target.instance!=owner.scene.instance)
+            return fail(e,"Subscriber motion target names another dungeon Shard; no replay");
+        region=owner.region;return true;
+    }
+    if(!motion_region(p,owner,target.region,0,region,e))return false;
     const auto region_at=reinterpret_cast<uintptr_t(*)(uintptr_t,const float*,uintptr_t)>(p.image+0x50eb00);
     if(region_at(owner.root,target.position.data(),owner.region)!=region)return fail(e,"Subscriber motion target pose resolves to another native Region");
     uint8_t follows=0;if(!at(owner.toon,0x490,follows,e))return false;

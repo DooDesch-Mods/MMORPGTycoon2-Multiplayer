@@ -1,5 +1,5 @@
 #pragma once
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "vendor/nlohmann/json.hpp"
 
 namespace mt2mp::game::snapshot_construction {

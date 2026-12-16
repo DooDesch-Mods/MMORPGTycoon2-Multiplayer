@@ -19,7 +19,7 @@
 #include "npc_probe.h"
 #include "monster_target_key.h"
 #include "direct_monster_identity.h"
-#include "region_saved_identity.h"
+#include "framework_readers.h"
 #include "network_identity.h"
 #include "typed_action_runtime.h"
 #include "typed_action/tick_authority.h"
