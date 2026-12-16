@@ -313,6 +313,9 @@ inline bool maintain_session(std::string& error){
     if(!agreed){phase("waiting_for_matching_worlds");error.clear();return true;}
     action_session::tick_commands::Config commands;
     if(!action_session::selected_session().current(commands.context,error))return fail(error,error);
+    // A resync load continues at the tick after the Host's captured one.
+    commands.first_tick=session_reload::first_tick();
+    commands.resync_divergence=session_reload::divergence_repairable(commands.resync_refusal);
     MT2FW_MT2_StepActivation activation{};activation.size=sizeof(activation);
     activation.lease=receipt.lease;activation.session=receipt.session;activation.world_epoch=receipt.world_epoch;
     activation.first_tick=commands.first_tick;
@@ -320,6 +323,7 @@ inline bool maintain_session(std::string& error){
     std::memcpy(activation.snapshot_uuid,commands.context.snapshot_uuid.c_str(),commands.context.snapshot_uuid.size()+1);
     std::memcpy(activation.initial_witness_sha256,receipt.initial_witness_sha256,32);
     if(!typed_action_runtime::start_ordered(commands,state.clock,activation,error))return fail(error,error);
+    session_reload::resync_activated(state.steps,commands.first_tick);
     if(!lobby_prepare::enable_captures(error))return fail(error,error);
     if(!net::retain_ordered_original_cohort(error))return fail(error,error);
     state.started=true;phase("running");error.clear();return true;
@@ -376,8 +380,10 @@ inline bool tick_unbound(std::string& error){
     if(!state.proof->bind(state.patches,error))return fail(error,error);
     action_session::Context context{identity.session,identity.local_peer,1,identity.peer_mask,
         identity.local_peer==1?action_session::Role::Host:action_session::Role::Client,identity.snapshot_uuid};
+    const MT2FW_MT2_ResyncRecord* resync=nullptr;
+    if(!session_reload::stage_resync(state.steps,identity,resync,error))return fail(error,error);
     if(!typed_action_runtime::bind_ordered_steps(state.steps,context,state.proof->token(),
-        ordered_session::ProofOwner::callback(),state.proof.get(),&maintain,error))return fail(error,error);
+        ordered_session::ProofOwner::callback(),state.proof.get(),&maintain,error,resync))return fail(error,error);
     state.bound=true;
     MT2FW_MT2_StepRecoveryDraftV1 recovery_api{};MT2FW_MT2_StepReceipt armed{};armed.size=sizeof(armed);
     if(!framework_runtime::ordered_recovery(recovery_api,error)||!typed_action_runtime::read_ordered_steps(armed,error))return fail(error,error);

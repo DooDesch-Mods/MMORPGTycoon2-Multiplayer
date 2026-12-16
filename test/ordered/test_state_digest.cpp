@@ -11,12 +11,15 @@ sd::Digest full(){sd::Digest d;for(size_t i=0;i<sd::component_count;++i)d.set(sd
 // One Host and one Client queue whose world digests the test controls.
 struct Peers {
     sd::Digest host_world=full(),client_world=full();
-    tc::Queue host{config(1,&host_world),valid},client{config(2,&client_world),valid};
+    tc::Queue host,client;
     std::string error;
+    explicit Peers(bool resync=false,std::string refusal={})
+        :host{config(1,&host_world,resync,refusal),valid},client{config(2,&client_world,resync,refusal),valid}{}
     static bool valid(const tc::Input&,std::string&){return true;}
-    static tc::Config config(uint64_t peer,const sd::Digest* source){
+    static tc::Config config(uint64_t peer,const sd::Digest* source,bool resync=false,std::string refusal={}){
         tc::Config c;c.context={77,peer,1,3,peer==1?Role::Host:Role::Client,world};
         if(source)c.observe=[source]{return *source;};
+        c.resync_divergence=resync;c.resync_refusal=std::move(refusal);
         return c;
     }
     static bool consume(tc::Queue& queue,uint64_t tick,tc::Receipt& receipt,std::string& cause){
@@ -130,7 +133,48 @@ void witness_sections(){
         need(has(error,"peer=2 tick=5 sections=ledger,path_graph"),"witness failure does not name sections: "+error);
     }
 }
+// A session that may resync records its first divergence and keeps running until the Host captures.
+void divergence_awaits_resync(){
+    Peers p(true);
+    const auto first=p.client_tick();p.host_tick(1);
+    need(p.host.acknowledge(2,first,p.error),p.error);
+    p.client_world.values[sd::Cash]++;
+    const auto second=p.client_tick();p.host_tick(2);
+    const auto third=p.client_tick();p.host_tick(3);
+    need(p.host.acknowledge(2,second,p.error)&&!p.host.state().locked,"a repairable divergence locked the Host: "+p.error);
+    const auto& divergence=p.host.state().divergence;
+    need(divergence&&divergence->tick==2&&divergence->peer==2&&has(divergence->mismatch,"components=cash"),"first divergence not recorded");
+    need(p.host.acknowledge(2,third,p.error)&&p.host.state().divergence->tick==2,"a later tick replaced the first divergence");
+    need(p.host.state().digest_agreed_tick==1,"a diverged tick was recorded as agreed");
+    const auto json=tc::divergence_json(*divergence);
+    need(json.at("tick")==2&&json.at("peer")==2&&json.at("components")=="cash","divergence report differs: "+json.dump());
+    need(tc::digest_status(p.host.state()).at("divergence").at("tick")==2,"diagnostic status lacks the divergence");
+}
+// Past the resync limit the divergence ends the session and names the limit.
+void divergence_past_limit(){
+    Peers p(false,"resync limit reached (3 within 30 minutes)");
+    p.client_world.values[sd::Cash]++;
+    const auto first=p.client_tick();p.host_tick(1);
+    need(!p.host.acknowledge(2,first,p.error)&&p.host.state().locked,"divergence past the limit did not lock the Host");
+    need(has(p.error,"components=cash")&&has(p.error,"; resync limit reached (3 within 30 minutes)"),"refusal does not name the limit: "+p.error);
+    need(!p.host.state().divergence,"a refused divergence was recorded for resync");
+}
+// A resync capture accepts a differing world witness and names it; an ordinary one refuses it.
+void resync_barrier_accepts_witness(){
+    const Context context{77,1,1,3,Role::Host,world};std::string error;
+    std::array<uint8_t,32> mine{},theirs{};mine.fill(7);theirs.fill(8);
+    auto changed=observation();changed["canonical"]["ledger"]["cash"]=11;
+    tc::SnapshotBarrier barrier;
+    need(barrier.arm(context,{1,1,0,nonce_id,tc::SnapshotPurpose::Resync},5,8,error),error);
+    auto remote=barrier.packet(tc::wire::SnapshotPhase::Prepared,2);remote.witness=theirs;remote.sections=sd::section_hashes(changed);
+    need(barrier.seal(mine,error,sd::section_hashes(observation())),error);
+    need(barrier.receive(2,remote,error),"resync refused a differing witness: "+error);
+    need(has(barrier.witness_differences,"peer=2 tick=5 sections=ledger"),"resync did not name the differing witness: "+barrier.witness_differences);
+    tc::SnapshotBarrier too_high;
+    need(!too_high.arm(context,{1,1,0,nonce_id,tc::SnapshotPurpose(tc::snapshot_purpose_limit+1)},5,8,error),"unknown snapshot purpose armed");
+}
 int main(){try{
     compare();first_divergent_tick();report_only_component();redirect_makes_object_ids_fatal();client_before_host();without_observer();wire_round_trip();witness_sections();
+    divergence_awaits_resync();divergence_past_limit();resync_barrier_accepts_witness();
     std::cout<<"state digest checks="<<checks<<"\n";return 0;
 }catch(const std::exception& e){std::cerr<<"state digest failure after checks="<<checks<<": "<<e.what()<<"\n";return 1;}}

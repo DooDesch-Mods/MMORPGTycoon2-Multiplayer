@@ -3,7 +3,12 @@
 #endif
 #include "production.h"
 #include "protocol.h"
+#include "resync.h"
 #include "recovery_wire.h"
+#include "native_open_witness.h"
+#include "../../core/framework_version.h"
+#include "mt2mp/core/framework_open_paths.h"
+#include "mt2mp/core/runtime_paths.h"
 #include "monster_snapshot_companion.h"
 #include "mt2mp/net/snapshot_buffer.h"
 namespace mt2mp { void ordered_snapshot_diagnostics(); }
@@ -21,6 +26,9 @@ namespace mt2mp { void ordered_snapshot_diagnostics(); }
 #include <bcrypt.h>
 #include <array>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <optional>
 
 namespace mt2mp::game::session_reload {
 namespace {
@@ -39,6 +47,77 @@ float resume_scale=0;
 std::string operation,saved_snapshot,saved_world_name,first_failure,last_wait;
 std::string last_failure;
 json last_ordered_handoff=json::object();
+// The active ordered reload repairs a divergence.
+bool resync_reload=false;
+// The completed resync capture: Save file, identities and companion.
+json resync_capture_result=nullptr;
+// Outlives each reload: the resync limit, and the bytes and record between the
+// Host's capture and the next session's bind and activation.
+struct ResyncState {
+    resync::Policy policy;
+    struct Held {resync::Packet packet;std::string world,save;bool host=false;};
+    std::optional<Held> held;
+    std::optional<MT2FW_MT2_ResyncRecord> bound;
+    uint64_t reported_session=0,reported_tick=0,completed=0,dropped=0;
+    json last_report=nullptr;
+};
+ResyncState resync_state;
+std::string physfs_write_dir(){
+    using GetWriteDir=const char*(*)();
+    const auto module=GetModuleHandleW(L"libphysfs.dll");
+    const auto getter=module?reinterpret_cast<GetWriteDir>(GetProcAddress(module,"PHYSFS_getWriteDir")):nullptr;
+    const auto* actual=getter?getter():nullptr;
+    if(!actual||!*actual)throw std::runtime_error("PHYSFS write directory unavailable");
+    return actual;
+}
+std::filesystem::path snapshot_file(const std::string& world,const std::string& uuid,bool create){
+    return framework_open_paths::snapshot(framework_open_paths::absolute(Config::instance().runtime_root),physfs_write_dir().c_str(),world,uuid,create);
+}
+void write_exclusive(const std::filesystem::path& path,const std::string& bytes){
+    const auto file=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(file==INVALID_HANDLE_VALUE)throw std::runtime_error("resync file create failed Win32="+std::to_string(GetLastError())+" path="+path.string());
+    DWORD written=0;
+    const bool wrote=bytes.size()<=MAXDWORD&&WriteFile(file,bytes.data(),DWORD(bytes.size()),&written,nullptr)&&written==bytes.size();
+    const auto write_error=wrote?0:GetLastError();
+    if(!CloseHandle(file))throw std::runtime_error("resync file close failed Win32="+std::to_string(GetLastError()));
+    if(!wrote)throw std::runtime_error("resync file write failed Win32="+std::to_string(write_error)+" path="+path.string());
+}
+// Runs inside the Host's held service once the Framework holds the save of the held tick.
+// The save becomes this world's snapshot file so the next selection distributes it.
+bool keep_host_resync(const MT2FW_MT2_ResyncRecord& record,std::string&& save,std::string&& meta,std::string& error){
+    try{
+        if(meta.size()>resync::meta_limit){error="Resync meta part exceeds "+std::to_string(resync::meta_limit)+" bytes";return false;}
+        std::string world;if(!native::read_active_world_folder(world,error))return false;
+        const auto id=resync::nonce(record);
+        const auto path=snapshot_file(world,id,true);
+        auto meta_path=path;meta_path.replace_extension(".meta.vrz");
+        write_exclusive(path,save);write_exclusive(meta_path,meta);
+        ResyncState::Held held;held.packet.record=record;held.packet.meta=std::move(meta);held.world=world;held.save=std::move(save);held.host=true;
+        resync_state.held=std::move(held);
+        LOG_INFO("[Resync] Host save kept nonce={} tick={} world={} save_bytes={} meta_bytes={}",id,record.tick,world,record.save_bytes,record.meta_bytes);
+        error.clear();return true;
+    }catch(const std::exception& cause){error=std::string("Resync Host save not kept: ")+cause.what();return false;}
+}
+// Names the divergence before the resync replaces the diverged worlds.
+void write_resync_report(const json& divergence,uint64_t now){
+    std::string framework,version_error;
+    if(!framework_version::loaded_module_version(GetModuleHandleW(L"MT2Framework.dll"),framework,version_error))framework=version_error;
+    SYSTEMTIME utc{};GetSystemTime(&utc);
+    std::array<char,32> stamp{};
+    std::snprintf(stamp.data(),stamp.size(),"%04u%02u%02uT%02u%02u%02u%03u",utc.wYear,utc.wMonth,utc.wDay,utc.wHour,utc.wMinute,utc.wSecond,utc.wMilliseconds);
+    json bundle={{"schema","mt2mp-resync-report-v1"},{"utc",stamp.data()},{"session",net::session_wire::session_id()},
+        {"snapshot_uuid",net::current_snapshot_id()},{"divergence",divergence},
+        {"state_digest",typed_action_runtime::ordered_snapshot_status().value("state_digest",json(nullptr))},
+        {"multiplayer_version",MOD_VERSION},{"framework_version",framework},
+        {"resync_count",resync_state.policy.used(now)},{"resync_limit",resync::Policy::limit},{"window_minutes",resync::Policy::window_ms/60000}};
+    try{
+        const auto path=resync::write_bundle(runtime_paths::diagnostics(framework_open_paths::absolute(Config::instance().runtime_root)),
+            std::string("resync-")+stamp.data()+"-tick"+std::to_string(divergence.value("tick",uint64_t(0))),bundle);
+        bundle["path"]=path.string();
+        LOG_INFO("[Resync] Report bundle written path={}",path.string());
+    }catch(const std::exception& cause){bundle["write_error"]=cause.what();LOG_ERROR("[Resync] Report bundle not written: {}",cause.what());}
+    resync_state.last_report=std::move(bundle);
+}
 bool bind_thread(std::string& error){
     if(thread){
         if(thread==GetCurrentThreadId())return true;
@@ -108,7 +187,7 @@ bool freeze(std::string& error){
     if(native::in_game()&&!native::set_clock(true,1,error))return false;
     return typed_action_runtime::begin_world_reload(error);
 }
-bool host_begin(std::string& error){
+bool host_begin(std::string& error,bool resync=false){
     const auto controller=typed_action_runtime::controller_status();
     if(controller.value("pending",false)||lobby_operations::pending()||!lobby_operations::executor_idle()){
         error="current action or native operation is still active";return false;
@@ -126,7 +205,10 @@ bool host_begin(std::string& error){
     if(ordered_reload&&(!ordered_startup::started()||net::session_wire::membership_retirement_mask()!=required)){
         error="Ordered reload requires every original process before shared capture";fail(error);return false;
     }
-    Packet packet{ordered_reload?Kind::OrderedBegin:Kind::Begin,net::session_wire::session_id(),
+    if(resync&&!ordered_reload){error="Resync requires the running ordered session";fail(error);return false;}
+    resync_reload=resync;
+    if(resync)resync_state.held.reset();
+    Packet packet{resync?Kind::ResyncBegin:ordered_reload?Kind::OrderedBegin:Kind::Begin,net::session_wire::session_id(),
         ordered_reload?required:net::session_wire::membership_retirement_mask(),id,{}};
     if(!barrier.begin(packet,1,error)){fail(error);return false;}
     old_session=packet.session;was_host=true;had_world=native::in_game();resume_scale=0;title_requested=false;
@@ -145,7 +227,24 @@ bool host_begin(std::string& error){
     return true;
 }
 #include "recovery_runtime.inc"
+// A Client keeps the Host's resync record until its next bind stages the matching bytes.
+void resync_receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
+    resync::Packet packet;std::string error;
+    if(!resync::decode(bytes,size,packet,error)){++rejected_count;LOG_WARN("[Resync] Record rejected sender={} cause={}",sender,error);return;}
+    const auto local=net::session_wire::local_peer();
+    if(sender!=1||local==1||packet.session!=net::session_wire::session_id()||!barrier.active()||barrier.packet().kind!=Kind::ResyncBegin||
+       packet.token!=barrier.packet().token||phase!=Phase::CaptureWait||!resync_reload){
+        ++rejected_count;LOG_WARN("[Resync] Record outside its resync reload sender={} phase={}",sender,label());return;
+    }
+    ResyncState::Held held;held.packet=std::move(packet);
+    LOG_INFO("[Resync] Record received nonce={} tick={} save_bytes={}",resync::nonce(held.packet.record),held.packet.record.tick,held.packet.record.save_bytes);
+    resync_state.held=std::move(held);
+}
 void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
+    if(resync::claims(bytes,size)){
+        std::string error;if(!bind_thread(error)){fail(error,false);return;}
+        resync_receive(sender,bytes,size);return;
+    }
     if(bytes&&size&&size<=4096&&recovery_receive(sender,bytes,size))return;
     Packet packet;std::string error;
     if(!bind_thread(error)){fail(error,false);return;}
@@ -158,7 +257,7 @@ void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
         if(local!=1||phase!=Phase::Idle||packet.required!=mask){++rejected_count;return;}
         manual_requested=true;return;
     }
-    if(packet.kind==Kind::Begin||packet.kind==Kind::OrderedBegin){
+    if(packet.kind==Kind::Begin||ordered_begin(packet.kind)){
         if(sender!=1||local==1||!(packet.required&(1u<<(local-1)))||(packet.required&~mask)){
             ++rejected_count;LOG_WARN("[WorldReload] Begin requires current physical Host/quorum");return;
         }
@@ -166,14 +265,16 @@ void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
             if(barrier.packet()!=packet){++rejected_count;LOG_WARN("[WorldReload] Conflicting Begin while world retirement active");}
             return;
         }
-        if((packet.kind==Kind::OrderedBegin)!=ordered_startup::selected()||
-           (packet.kind==Kind::OrderedBegin&&(!ordered_startup::started()||packet.required!=mask))){
+        if(ordered_begin(packet.kind)!=ordered_startup::selected()||
+           (ordered_begin(packet.kind)&&(!ordered_startup::started()||packet.required!=mask))){
             fail("Reload Begin mode or full ordered cohort differs");return;
         }
         if(phase!=Phase::Idle||!barrier.begin(packet,uint8_t(local),error)){fail(error.empty()?"world reload Begin while native operation active":error);return;}
         old_session=packet.session;was_host=false;had_world=native::in_game();title_requested=false;++request_count;
         client_request_pending=false;
-        ordered_reload=packet.kind==Kind::OrderedBegin;
+        ordered_reload=ordered_begin(packet.kind);
+        resync_reload=packet.kind==Kind::ResyncBegin;
+        if(resync_reload){resync_state.held.reset();LOG_ERROR("[Resync] Host repairs a divergence session={} token={}",packet.session,packet.token);}
         if(ordered_reload){
             if(!had_world||!typed_action_runtime::hold_ordered_snapshot_for_reload(packet.token,error)||
                !send(1,barrier.capture_ready_packet(),error)){fail(error);return;}
@@ -195,6 +296,7 @@ void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
            !typed_action_runtime::ordered_snapshot_reload_held(packet.token,error)){
             fail(error.empty()?"Ordered reload Captured lacks exact released hold":error);return;
         }
+        if(resync_reload&&!resync_state.held){fail("Resync Captured arrived without the Host's record");return;}
         enter(Phase::ReturnTitle);return;
     }
     if(packet.kind==Kind::Failed){fail("peer="+std::to_string(sender)+" world reload: "+packet.cause,false);return;}
@@ -205,7 +307,7 @@ void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
 void clear(){
     recovery_state={};
     barrier.clear();phase=Phase::Idle;manual_requested=was_host=had_world=title_requested=client_request_pending=false;old_session=began=client_request_began=0;
-    ordered_reload=false;retirement_before=0;operation.clear();saved_snapshot.clear();saved_world_name.clear();first_failure.clear();last_wait.clear();
+    ordered_reload=resync_reload=false;resync_capture_result=nullptr;retirement_before=0;operation.clear();saved_snapshot.clear();saved_world_name.clear();first_failure.clear();last_wait.clear();
 }
 }
 bool bind_recovery(recovery::Owner& owner,ordered_session::ProofOwner& proof,const MT2FW_MT2_StepRecoveryDraftV1& api,
@@ -287,6 +389,7 @@ bool release_for_leave(std::string& error){
     if(GetCurrentThreadId()!=thread||lobby_operations::pending()){
         error="world reload Leave waits for the current native operation; it was not cancelled";return false;
     }
+    if(resync_state.held){LOG_INFO("[Resync] Leave drops the unbound resync bytes nonce={}",resync::nonce(resync_state.held->packet.record));resync_state.held.reset();}
     clear();error.clear();return true;
 }
 bool request_resync(std::string& error){
@@ -312,6 +415,22 @@ void tick()try{
         if(client_request_pending&&GetTickCount64()-client_request_began>=uint64_t(net::snapshot_native_load_timeout_seconds)*1000){
             fail("world reload request timed out waiting for the Host begin; request was not replayed");return;
         }
+        // The Host repairs a recorded divergence before any other reload.
+        if(net::session_wire::connected()&&net::session_wire::local_peer()==1&&ordered_startup::started()){
+            const auto divergence=typed_action_runtime::ordered_divergence();
+            if(!divergence.is_null()){
+                const auto session=net::session_wire::session_id();const auto tick=divergence.value("tick",uint64_t(0));
+                if(resync_state.reported_session!=session||resync_state.reported_tick!=tick){
+                    const auto now=GetTickCount64();
+                    resync_state.reported_session=session;resync_state.reported_tick=tick;resync_state.policy.count(now);
+                    LOG_ERROR("[Resync] Divergence session={} tick={} peer={} components={} resync={}/{}",session,tick,
+                        divergence.value("peer",uint64_t(0)),divergence.value("components",std::string{}),resync_state.policy.used(now),resync::Policy::limit);
+                    write_resync_report(divergence,now);
+                }
+                std::string error;if(!host_begin(error,true)&&phase!=Phase::Failed)wait(error);
+                return;
+            }
+        }
         if(net::session_wire::connected()&&net::session_wire::local_peer()==1&&
            (manual_requested||net::session_wire::membership_pending())){
             std::string error;if(!host_begin(error)&&phase!=Phase::Failed)wait(error);
@@ -333,8 +452,51 @@ void tick()try{
     if(phase==Phase::CaptureWait)return;
     if(phase==Phase::CaptureReady){
         if(!barrier.capture_complete())return;
+        if(resync_reload){
+            resync_capture_result=nullptr;
+            if(!lobby_operations::submit("capture_resync_snapshot",json::object(),operation,error)){fail(error);return;}
+            enter(Phase::Capture);return;
+        }
         if(!lobby_operations::submit("capture_local_snapshot",json::object(),operation,error)){fail(error);return;}
         enter(Phase::Capture);
+    }
+    if(phase==Phase::Capture&&resync_reload){
+        if(resync_capture_result.is_null()){
+            json response;if(!lobby_operations::take_response(operation,response)){wait("resync capture of the held tick");return;}
+            if(!response.value("ok",false)){fail("Resync capture failed: "+response.value("error",json::object()).value("message",std::string("no cause")));return;}
+            const auto& result=response.at("result");
+            if(result.value("state",std::string{})!="snapshot_file_complete"||!result.value("export_only",false)||
+               !result.value("companion_complete",false)||result.value("distribution_requested",true)||
+               result.value("snapshot_identities_published",true)||!result.value("building_bindings_confirmed",false)){
+                fail("Resync capture lacks isolated completed Save, identities and companion: "+result.value("building_identity_error",std::string{}));return;
+            }
+            resync_capture_result=result;
+        }
+        const auto snapshot=typed_action_runtime::ordered_snapshot_status();
+        if(snapshot.value("phase",std::string{})=="failed"){fail("Resync capture failed: "+snapshot.value("cause",std::string{}));return;}
+        std::string held_error;
+        if(!resync_state.held||!typed_action_runtime::ordered_snapshot_reload_held(barrier.packet().token,held_error)){wait("resync bytes and release of the held tick");return;}
+        auto& held=*resync_state.held;
+        const auto id=resync_capture_result.value("snapshot_id",std::string{});
+        if(!held.host||resync::nonce(held.packet.record)!=id||resync_capture_result.value("sha256",std::string{})!=resync::hex(held.packet.record.save_sha256,32)||
+           held.world!=resync_capture_result.value("world_name",std::string{})){
+            fail("Resync bytes differ from the captured Save");return;
+        }
+        saved_snapshot=id;saved_world_name=held.world;operation.clear();
+        last_ordered_handoff["capture"]={{"snapshot_id",saved_snapshot},{"world_name",saved_world_name},{"tick",held.packet.record.tick},
+            {"bytes",held.packet.record.save_bytes},{"sha256",resync_capture_result.at("sha256")},{"companion_complete",true},
+            {"witness_differences",snapshot.value("witness_differences",std::string{})}};
+        auto record=held.packet;record.session=old_session;record.token=barrier.packet().token;
+        const auto raw=resync::encode(record).dump();
+        for(uint64_t peer=2;peer<=4;++peer)if(barrier.packet().required&(1u<<(peer-1))){
+            if(!net::session_wire::send(channel,reinterpret_cast<const uint8_t*>(raw.data()),uint32_t(raw.size()),peer)){
+                fail("Resync record send not acknowledged: "+net::session_wire::failure_reason());return;
+            }
+        }
+        LOG_INFO("[Resync] Record sent nonce={} tick={} bytes={}",saved_snapshot,held.packet.record.tick,raw.size());
+        auto captured=barrier.packet();captured.kind=Kind::Captured;
+        if(!send_required(captured,error)){fail(error);return;}
+        enter(Phase::ReturnTitle);
     }
     if(phase==Phase::Capture){
         json response;if(!lobby_operations::take_response(operation,response))return;
@@ -450,10 +612,66 @@ void tick()try{
         ++completed_count;LOG_INFO("[WorldReload] Shared reload completed session={} snapshot={}",net::session_wire::session_id(),net::current_snapshot_id());clear();
     }
 }catch(const std::exception& cause){fail(std::string("world reload: ")+cause.what());}
+bool keep_resync_bytes(const MT2FW_MT2_ResyncRecord& record,std::string&& save,std::string&& meta,std::string& error){
+    if(!resync_reload||phase!=Phase::Capture||record.tick==0){error="Resync bytes arrived outside the Host's resync capture";LOG_ERROR("[Resync] {}",error);return false;}
+    return keep_host_resync(record,std::move(save),std::move(meta),error);
+}
+bool stage_resync(const MT2FW_MT2_StepServiceDraftV1& steps,const net::OrderedSnapshotIdentity& identity,
+                  const MT2FW_MT2_ResyncRecord*& record,std::string& error){
+    record=nullptr;resync_state.bound.reset();
+    if(!resync_state.held){error.clear();return true;}
+    auto held=std::move(*resync_state.held);resync_state.held.reset();
+    const auto& value=held.packet.record;
+    const auto sha=resync::hex(value.save_sha256,32);
+    // Only the world the resync distributed carries these bytes; any other selection loads normally.
+    if(identity.sha256!=sha||identity.bytes!=value.save_bytes){
+        ++resync_state.dropped;
+        LOG_WARN("[Resync] Bytes of nonce={} do not match the selected world sha256={}; the session loads its file normally",resync::nonce(value),identity.sha256);
+        error.clear();return true;
+    }
+    try{
+        std::string save=std::move(held.save);
+        if(!held.host){
+            const auto path=snapshot_file(identity.world_name,identity.snapshot_uuid,false);
+            std::ifstream stream(path,std::ios::binary);
+            if(!stream){error="Resync world file unopened: "+path.string();return false;}
+            save.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+            if(stream.bad()){error="Resync world file unreadable: "+path.string();return false;}
+        }
+        if(save.size()!=value.save_bytes||held.packet.meta.size()!=value.meta_bytes){error="Resync bytes differ in size from their record";return false;}
+        const std::string folder=identity.world_name,name="snapshot-"+identity.snapshot_uuid;
+        MT2FW_MT2_ResyncStage stage{};stage.size=sizeof(stage);stage.record=&value;
+        stage.world_folder=folder.c_str();stage.save_name=name.c_str();stage.save=save.data();stage.meta=held.packet.meta.data();
+        const auto result=steps.resync_stage(steps.context,&stage);
+        if(result!=MT2FW_MT2_OK){error="Framework resync stage rejected result="+std::to_string(result)+" nonce="+resync::nonce(value);return false;}
+        if(!building_mixed_identity::opened_file::accept_resync_archive(identity.snapshot_uuid,identity.sha256,error))
+            {error="Resync archive not admitted for the pinned snapshot: "+error;return false;}
+    }catch(const std::exception& cause){error=std::string("Resync stage failed: ")+cause.what();return false;}
+    resync_state.bound=value;record=&*resync_state.bound;
+    LOG_INFO("[Resync] Bytes staged nonce={} tick={} world={} snapshot={}",resync::nonce(value),value.tick,identity.world_name,identity.snapshot_uuid);
+    error.clear();return true;
+}
+uint64_t first_tick(){return resync_state.bound?resync_state.bound->tick+1:1;}
+bool divergence_repairable(std::string& refusal){
+    const auto now=GetTickCount64();
+    if(resync_state.policy.allowed(now)){refusal.clear();return true;}
+    refusal=resync_state.policy.refusal(now);return false;
+}
+void resync_activated(const MT2FW_MT2_StepServiceDraftV1& steps,uint64_t first){
+    if(!resync_state.bound)return;
+    const auto id=resync::nonce(*resync_state.bound);
+    const auto result=steps.resync_release?steps.resync_release(steps.context):MT2FW_MT2_UNAVAILABLE;
+    if(result!=MT2FW_MT2_OK)LOG_ERROR("[Resync] Framework resync bytes not released result={} nonce={}",int(result),id);
+    ++resync_state.completed;resync_state.bound.reset();
+    LOG_INFO("[Resync] Session continues session={} first_tick={} nonce={} resyncs={}",net::session_wire::session_id(),first,id,resync_state.completed);
+}
 const std::string& failure_reason(){return first_failure;}
 json status(){return {{"active",busy()},{"state",int(phase)},{"label",label()},{"session",old_session},
     {"token",barrier.active()?barrier.packet().token:std::string{}},{"pending_peer_mask",barrier.pending()},
     {"queued",manual_requested||client_request_pending},{"ordered",ordered_reload},{"capture_ready",barrier.capture_complete()},
     {"operation_id",operation},{"snapshot_id",saved_snapshot},{"requested",request_count},{"completed",completed_count},{"ordered_handoffs",ordered_handoffs},
-    {"last_ordered_handoff",last_ordered_handoff},{"rejected_packets",rejected_count},{"wait",last_wait},{"error",first_failure},{"last_failure",last_failure}};}
+    {"last_ordered_handoff",last_ordered_handoff},{"rejected_packets",rejected_count},{"wait",last_wait},{"error",first_failure},{"last_failure",last_failure},
+    {"resync",{{"active",resync_reload},{"held",resync_state.held.has_value()},{"bound",resync_state.bound.has_value()},
+        {"completed",resync_state.completed},{"dropped",resync_state.dropped},{"limit",resync::Policy::limit},
+        {"window_minutes",resync::Policy::window_ms/60000},{"last_report",resync_state.last_report}}}};}
 }

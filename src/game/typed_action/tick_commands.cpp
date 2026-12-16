@@ -48,6 +48,14 @@ bool Queue::reject(const std::string& cause,std::string& out,bool lock){
     if(lock&&!state_.locked){state_.locked=true;state_.cause=cause;}
     out=state_.locked?state_.cause:cause;return false;
 }
+bool Queue::diverge(uint64_t sender,const Receipt& local,const Receipt& remote,const std::string& mismatch){
+    if(!config_.resync_divergence)return false;
+    if(!state_.divergence)state_.divergence=Divergence{local.tick,sender,mismatch,local.digest,remote.digest};
+    return true;
+}
+std::string Queue::unrepaired(const std::string& mismatch)const{
+    return config_.resync_refusal.empty()?mismatch:mismatch+"; "+config_.resync_refusal;
+}
 bool Queue::guard(std::string& cause){
     if(std::this_thread::get_id()!=thread_)return reject("Tick command queue requires its bound game thread",cause);
     if(busy_)return reject("Tick command queue reentered an admission or native callback",cause,true);
@@ -64,7 +72,7 @@ bool Queue::input(const Input& in,std::string& cause){
         if(uint8_t(time->intent)>uint8_t(game::time_session::Intent::TogglePauseNormal))return reject("Time command intent invalid",cause);
     }else {
         const auto& save=std::get<SnapshotRequest>(in.command);
-        if(save.peer!=c.host_peer||save.nonce.size()!=36||uint8_t(save.purpose)>1)return reject("Snapshot preparation requires Host, exact nonce and valid purpose",cause);
+        if(save.peer!=c.host_peer||save.nonce.size()!=36||uint8_t(save.purpose)>snapshot_purpose_limit)return reject("Snapshot preparation requires Host, exact nonce and valid purpose",cause);
     }
     try{if(!validate_(in,cause))return reject(detail("Tick command validation",cause),cause);}
     catch(const std::exception& e){return reject(std::string("Tick command validator exception: ")+e.what(),cause,true);}
@@ -124,7 +132,8 @@ void Queue::retire(){
             state_.evidence_ack_mask=first.acknowledgements;
         }
         // A Host retires a tick only after every peer's digest passed the comparison.
-        if(config_.context.role==Role::Host&&first.receipt->digest.present)state_.digest_agreed_tick=first.receipt->tick;
+        // A diverged session agrees on no later tick.
+        if(config_.context.role==Role::Host&&first.receipt->digest.present&&!state_.divergence)state_.digest_agreed_tick=first.receipt->tick;
         // Keep command completion independently of empty simulation ticks and later UI input.
         // Host retirement requires every peer ACK; Clients retain their authenticated batch completion.
         for(const auto& command:first.batch.commands)if(const auto* request=std::get_if<Request>(&command.input.command)){
@@ -212,7 +221,8 @@ bool Queue::consume(uint64_t tick,const Current& current,const Execute& execute,
                 return failed(Outcome::Unknown,phase,"Required canonical command evidence was not bound");
             ++receipt.completed_commands;
         }
-        for(size_t peer=1;peer<slot->peer_receipts.size();++peer)if(slot->peer_receipts[peer]&&
+        // A diverged world executes commands differently; the resync replaces it.
+        if(!state_.divergence)for(size_t peer=1;peer<slot->peer_receipts.size();++peer)if(slot->peer_receipts[peer]&&
             slot->peer_receipts[peer]->command_evidence!=receipt.command_evidence)
             return failed(Outcome::Unknown,"peer canonical command evidence","peer="+std::to_string(peer)+" tick="+std::to_string(tick)+" differs before local simulation advance"+evidence_difference(receipt.command_evidence,slot->peer_receipts[peer]->command_evidence));
         phase="simulation boundary admission";error.clear();
@@ -227,7 +237,7 @@ bool Queue::consume(uint64_t tick,const Current& current,const Execute& execute,
             receipt.digest=config_.observe();state_.digest=receipt.digest;state_.digest_tick=tick;
             for(size_t peer=1;peer<slot->peer_receipts.size();++peer)if(slot->peer_receipts[peer]){
                 const auto mismatch=compare_state(state_,peer,receipt,*slot->peer_receipts[peer]);
-                if(!mismatch.empty())return failed(Outcome::Unknown,phase,mismatch);
+                if(!mismatch.empty()&&!diverge(peer,receipt,*slot->peer_receipts[peer],mismatch))return failed(Outcome::Unknown,phase,unrepaired(mismatch));
             }
         }
     }catch(const std::exception& e){return failed(Outcome::Unknown,phase,e.what());}
@@ -258,9 +268,9 @@ bool Queue::acknowledge(uint64_t sender,const Receipt& receipt,std::string& caus
     // It comes before the command evidence because it names the part of the world that differs.
     if(slot->receipt&&slot->receipt->tick_completed){
         const auto mismatch=compare_state(state_,sender,*slot->receipt,receipt);
-        if(!mismatch.empty())return reject(mismatch,cause,true);
+        if(!mismatch.empty()&&!diverge(sender,*slot->receipt,receipt,mismatch))return reject(unrepaired(mismatch),cause,true);
     }
-    if(slot->receipt&&slot->receipt->tick_completed&&slot->receipt->command_evidence!=receipt.command_evidence)
+    if(!state_.divergence&&slot->receipt&&slot->receipt->tick_completed&&slot->receipt->command_evidence!=receipt.command_evidence)
         return reject("Peer canonical command evidence differs peer="+std::to_string(sender)+" tick="+std::to_string(receipt.tick)+evidence_difference(slot->receipt->command_evidence,receipt.command_evidence),cause,true);
     slot->peer_receipts[sender]=receipt;slot->acknowledgements|=bit(sender);retire();cause.clear();return true;
 }

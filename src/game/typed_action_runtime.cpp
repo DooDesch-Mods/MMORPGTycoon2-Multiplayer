@@ -767,7 +767,8 @@ bool enable_action_features(std::string& error){
 }
 }
 bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action::Context& context,
-    uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,action::tick_commands::OrderedRuntime::Maintain maintain,std::string& error){
+    uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,action::tick_commands::OrderedRuntime::Maintain maintain,std::string& error,
+    const MT2FW_MT2_ResyncRecord* resync){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime){runtime=new Runtime;published_runtime.store(runtime,std::memory_order_release);}
     if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
@@ -811,7 +812,23 @@ bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action
         return mt2mp::ordered_native_save_request({{"kind",intent.kind},{"option",intent.option},{"filename",intent.filename},
             {"mode",intent.mode},{"session",intent.session},{"world_epoch",intent.world_epoch}},nonce,cause);
     });
-    return runtime->ordered_steps->bind(service,context,provider,proof,proof_user,error);
+    return runtime->ordered_steps->bind(service,context,provider,proof,proof_user,error,resync);
+}
+bool request_ordered_resync(const std::string& nonce,std::function<bool(std::string&)> capture,ResyncSink sink,std::string& error){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->ordered_steps){error="Resync requires the current ordered Runtime";return false;}
+    return runtime->ordered_steps->request_resync(nonce,std::move(capture),std::move(sink),error);
+}
+bool ordered_resync_save(std::string& error){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId()||!runtime->ordered_steps){error="Resync Save requires the current ordered Runtime";return false;}
+    return runtime->ordered_steps->resync_save(error);
+}
+nlohmann::json ordered_divergence(){
+    auto* runtime=published_runtime.load(std::memory_order_acquire);
+    if(!runtime||runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||!runtime->ordered_steps||!runtime->controller.status().started)return nullptr;
+    const auto state=runtime->controller.ordered_state();
+    return state.divergence?action::tick_commands::divergence_json(*state.divergence):nlohmann::json(nullptr);
 }
 bool prepare_initial_witness(std::array<uint8_t,32>& digest,nlohmann::json& details,std::string& error){
     auto* runtime=published_runtime.load(std::memory_order_acquire);

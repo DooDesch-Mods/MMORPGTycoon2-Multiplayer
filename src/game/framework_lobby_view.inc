@@ -68,7 +68,7 @@ const std::map<std::string,std::string> framework_commands={
 bool fail(const std::string&);
 void framework_layout(){
     if(framework_view_initialized)return;
-    framework_widgets=lobby_ui::make_layout();
+    framework_widgets=lobby_ui::make_layout(!framework_runtime::locked_notice().empty());
     framework_view_initialized=true;
 }
 FrameworkWidget* framework_widget(const char* id){

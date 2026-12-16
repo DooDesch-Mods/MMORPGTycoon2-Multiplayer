@@ -51,7 +51,7 @@ struct State {
     std::chrono::steady_clock::time_point reporting_previous_begin{};
     bool attempted=false,prepared=false,pair_active=false,ready=false,retired=false,stop_requested=false,reporting_started=false;
     bool runtime_announced=false;
-    std::string failure;
+    std::string failure,locked;
 };
 State state;
 void stop_reporting() noexcept {
@@ -185,6 +185,7 @@ void prepare() {
     std::string error;
     if(!game::native_lobby::framework_bind(state.host,&state.routes,&state.ownership,error))throw std::runtime_error("Framework lobby bind failed: "+error);
     if(!initialize(state.module))throw std::runtime_error("Multiplayer engine initialization failed; see original runtime cause");
+    if(!state.locked.empty())LOG_WARN("[Framework] Locked mode active: {}",state.locked);
     if(!game::npc_probe::monster_action_runtime::character_rename::framework_bind(state.character_preview,error))
         throw std::runtime_error("Framework Character preview selector bind failed: "+error);
     if(!game::coop_cursor::production::bind(state.host,error))throw std::runtime_error("Multiplayer cursor binding failed: "+error);
@@ -203,7 +204,7 @@ void prepare() {
 }
 void MT2FW_CALL update(void* owner,const char*,size_t) noexcept {
     try{if(callback(owner)){if(!state.attempted)prepare();if(state.ready)reporting::tick_session();}}
-    catch(const std::exception& error){fail("initialization",error.what());if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
+    catch(const std::exception& error){fail("initialization",state.locked.empty()?std::string(error.what()):state.locked+" ("+error.what()+")");if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
     catch(...){fail("initialization","unknown native exception");if(state.prepared&&state.thread==GetCurrentThreadId())stop(owner,nullptr,0);else if(state.reporting_started)stop_reporting();}
 }
 void MT2FW_CALL render(void* owner,const char*,size_t) noexcept {
@@ -241,6 +242,7 @@ void MT2FW_CALL stop(void* owner,const char*,size_t) noexcept {
 }
 }
 bool prepared()noexcept{return state.prepared&&!state.retired;}
+const std::string& locked_notice()noexcept{return state.locked;}
 void configure(){if(!prepared())throw std::runtime_error("Framework runtime paths were never admitted");framework_profile::configure(Config::instance(),state.paths,state.test?&*state.test:nullptr);}
 const framework_profile::Paths& paths(){if(!prepared())throw std::runtime_error("Framework paths unavailable");return state.paths;}
 const json& modules(){if(!prepared())throw std::runtime_error("Framework module evidence unavailable");return state.modules;}
@@ -256,17 +258,23 @@ bool ordered_services(MT2FW_MT2_StepServiceDraftV1& steps,MT2FW_MT2_PatchesV1& p
     if(!provider){error="Ordered services loaded Framework provider is absent";return false;}
     const auto query_steps=reinterpret_cast<MT2FW_MT2_QueryStepServiceDraftFn>(GetProcAddress(provider,"MT2FW_MT2_QueryStepServiceDraft"));
     const auto query_patches=reinterpret_cast<MT2FW_MT2_QueryPatchesFn>(GetProcAddress(provider,"MT2FW_MT2_QueryPatches"));
-    if(!query_steps||!query_patches){error="Loaded Framework does not expose ordered Step/session-provider services";return false;}
+    if(!query_steps||!query_patches){error=framework_version::service_mismatch(provider,"no ordered Step or session-provider service");LOG_ERROR("[Framework] {}",error);return false;}
     MT2FW_MT2_StepServiceDraftV1 actual_steps{};MT2FW_MT2_PatchesV1 actual_patches{};
     const auto step_result=query_steps(state.host,MT2FW_MT2_STEP_DRAFT_VERSION,&actual_steps,sizeof(actual_steps));
+    // A Framework that serves another Step draft rejects this query; the player needs the matching release.
+    if(step_result==MT2FW_MT2_INVALID){
+        error=framework_version::service_mismatch(provider,"ordered Step draft "+std::to_string(MT2FW_MT2_STEP_DRAFT_VERSION)+" unavailable");
+        LOG_ERROR("[Framework] {}",error);return false;
+    }
     if(step_result!=MT2FW_MT2_OK){error="Framework ordered Step query rejected current owner result="+std::to_string(step_result);return false;}
     const auto patch_result=query_patches(state.host,MT2FW_MT2_PATCHES_VERSION,&actual_patches,sizeof(actual_patches));
     if(patch_result!=MT2FW_MT2_OK){error="Framework session-provider query rejected current owner result="+std::to_string(patch_result);return false;}
     if(actual_steps.size<sizeof(actual_steps)||actual_steps.version!=MT2FW_MT2_STEP_DRAFT_VERSION||!actual_steps.context||
        !actual_steps.bind||!actual_steps.activate||!actual_steps.read||!actual_steps.preflight_exit||!actual_steps.exit_save||!actual_steps.unbind||
+       !actual_steps.resync_capture||!actual_steps.resync_collect||!actual_steps.resync_read||!actual_steps.resync_stage||!actual_steps.resync_release||
        actual_patches.size<sizeof(actual_patches)||actual_patches.version!=MT2FW_MT2_PATCHES_VERSION||!actual_patches.context||
        !actual_patches.bind_session_provider||!actual_patches.unbind_session_provider){
-        error="Framework ordered Step/session-provider service returned an incomplete contract";return false;
+        error=framework_version::service_mismatch(provider,"incomplete ordered Step or session-provider contract");LOG_ERROR("[Framework] {}",error);return false;
     }
     steps=actual_steps;patches=actual_patches;error.clear();return true;
 }
@@ -298,7 +306,15 @@ int load(const MT2FW_Host* host) {
     if(state.host||!host||host->size<sizeof(*host)||host->abi_version!=MT2FW_ABI_VERSION||!host->context||!host->request||!host->subscribe||!host->unsubscribe)return 0;
     state.host=host;
     std::string version_error;
-    if(!framework_version::loaded_module_at_least(GetModuleHandleW(L"MT2Framework.dll"),version_error))throw std::runtime_error(version_error);
+    // A too-old Framework keeps the menu so the player reads which version to install; sessions stay closed.
+    if(!framework_version::loaded_module_at_least(GetModuleHandleW(L"MT2Framework.dll"),version_error)){
+        state.locked=framework_version::too_old_notice(GetModuleHandleW(L"MT2Framework.dll"));
+        LOG_WARN("[Framework] Locked mode: {} cause={}",state.locked,version_error);
+        thread_local std::array<char,64*1024> output;
+        const auto input=json{{"level","warn"},{"message","Locked mode: "+state.locked}}.dump();
+        const auto count=host->request(host->context,"log",input.c_str(),output.data(),output.size());
+        if(!count||count>output.size()||output[count-1])LOG_WARN("[Framework] Locked mode log acknowledgement invalid; no replay");
+    }
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&MT2FW_PluginLoad),&state.module))
         throw std::runtime_error("Framework Multiplayer module pin failed Win32="+std::to_string(GetLastError()));
     state.update_token=host->subscribe(host->context,"update",update,&state);

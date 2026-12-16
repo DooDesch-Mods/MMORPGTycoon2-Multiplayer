@@ -1,8 +1,8 @@
 {
   "$schema": "./coop-status.schema.json",
-  "mod_version": "0.1.0-beta.35",
+  "mod_version": "0.1.0-beta.36",
   "game_build": "26719430",
-  "framework_runtime": "0.6.4",
+  "framework_runtime": "0.6.5",
   "vortex_min_version": "2.8.2",
   "updated": "2026-12-12",
   "tested_setup": "2 players, 2 game instances on one PC",

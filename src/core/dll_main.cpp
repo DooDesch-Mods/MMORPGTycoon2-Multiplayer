@@ -1843,7 +1843,9 @@ static void diagnostics_tick() {
                 if(complete_companion){
                     if(!game::network_identity::seal_host_capture(id,digest,error))
                         throw std::runtime_error("Network snapshot alias seal incomplete: "+error);
-                    if(!game::monster_saved_identity_runtime::write_companion(id,digest,length,snapshot_path,error))
+                    const auto companion_target=pending_snapshot.value("companion_path",json()).is_string()?
+                        net::snapshot_world_path::utf8_path(pending_snapshot.at("companion_path").get<std::string>()):snapshot_path;
+                    if(!game::monster_saved_identity_runtime::write_companion(id,digest,length,companion_target,error))
                         throw std::runtime_error("Monster snapshot companion incomplete: "+(error.empty()?identity.error:error));
                 }
                 json export_after;
@@ -2939,9 +2941,14 @@ static void diagnostics_tick() {
             response["ok"]=true;response["result"]={{"state","original-save-request-retained"},{"request",retained}};
         }
         else
-        if(operation=="capture_snapshot"||operation=="capture_local_snapshot"||operation=="capture_recovery_snapshot"||operation=="save_native") {
+        if(operation=="capture_snapshot"||operation=="capture_local_snapshot"||operation=="capture_recovery_snapshot"||operation=="capture_resync_snapshot"||operation=="save_native") {
             const bool ordinary=operation=="save_native";
             const bool recovery_capture=operation=="capture_recovery_snapshot";
+            // A resync capture saves the held tick through the Framework; the Multiplayer
+            // identities and the Monster companion are captured around that Save as for a reload.
+            const bool resync=operation=="capture_resync_snapshot";
+            if(resync&&(!internal_request||!Config::instance().is_host||!net::ordered_snapshot_selected()||!net::current_world_epoch()))
+                throw std::runtime_error("Resync capture requires its internal Host request on the running ordered world");
             if(recovery_capture&&(!internal_request||!Config::instance().is_host||
                 !game::session_reload::recovery_capture_pending(id)))
                 throw std::runtime_error("Recovery capture requires its retained internal Host request");
@@ -2954,14 +2961,14 @@ static void diagnostics_tick() {
                 if(!ordered_save_identity(original,identity_error,true))throw std::runtime_error(identity_error);
             }
             if(!ordinary&&!request.at("args").empty())throw std::runtime_error("snapshot capture requires empty arguments");
-            const bool asynchronous=ordinary&&original.at("kind").get<uint32_t>()!=2;
+            const bool asynchronous=(ordinary&&original.at("kind").get<uint32_t>()!=2)||resync;
             const bool periodic=ordinary&&mt2mp::core::host_periodic_save(original.at("kind").get<uint32_t>(),original.at("filename").get<std::string>(),original.at("option").get<bool>());
             const bool distribute=operation=="capture_snapshot"&&Config::instance().is_host;
             const bool ordered=net::ordered_snapshot_selected()&&net::current_world_epoch()!=0;
             if(ordered&&distribute)throw std::runtime_error("Active ordered resync requires coordinated retirement and reload; current-world export remains available");
             if(ordinary&&!ordered)throw std::runtime_error("Original shared Save requires current ordered world");
             if(recovery_capture&&!net::ordered_snapshot_selected())throw std::runtime_error("Recovery capture requires its retained ordered world");
-            auto capture=[id,dir,distribute,ordinary,asynchronous,original,recovery_capture](std::string& error)->bool {
+            auto capture=[id,dir,distribute,ordinary,asynchronous,original,recovery_capture,resync](std::string& error)->bool {
                 bool snapshot_observer_begun=false,snapshot_network_observer_begun=false,native_async_attempted=false;json response;
                 try{
             auto actual_root=physfs_write_dir();
@@ -2970,7 +2977,14 @@ static void diagnostics_tick() {
             if(!game::native::read_active_world_folder(world_name,error)) throw std::runtime_error(error);
             snapshot_path=framework_open_paths::snapshot(framework_open_paths::absolute(runtime_root),actual_root.c_str(),world_name,id,true);
             std::string native_target;
-            if(ordinary){
+            std::filesystem::path companion_path;
+            if(resync){
+                // The Framework's Save writes user/mt2fw-resync/<nonce>.vrz; the companion belongs to
+                // the world file the resync later writes from those bytes.
+                companion_path=snapshot_path;
+                native_target="user/mt2fw-resync/"+id+".vrz";
+                snapshot_path=framework_open_paths::verified_write_root(framework_open_paths::absolute(runtime_root),actual_root.c_str())/"mt2fw-resync"/(id+".vrz");
+            }else if(ordinary){
                 if(!game::native::original_save_target(original.at("mode").get<uintptr_t>(),original.at("filename").get<std::string>(),
                     original.at("kind").get<uint32_t>(),original.at("option").get<bool>(),native_target,error))throw std::runtime_error(error);
                 snapshot_path=net::snapshot_world_path::physical_original(framework_open_paths::verified_write_root(framework_open_paths::absolute(runtime_root),actual_root.c_str()),native_target);
@@ -3010,6 +3024,7 @@ static void diagnostics_tick() {
             native_async_attempted=asynchronous;
             response["ok"]=ordinary?game::native::capture_original_save(original.at("mode").get<uintptr_t>(),
                 original.at("filename").get<std::string>(),original.at("kind").get<uint32_t>(),original.at("option").get<bool>(),native_target,error):
+                resync?game::typed_action_runtime::ordered_resync_save(error):
                 game::native::capture_snapshot(net::snapshot_world_path::capture(world_name,id),error,export_only);
             if(export_only){
                 const auto original_error=error;
@@ -3033,7 +3048,8 @@ static void diagnostics_tick() {
                 write_json(dir/("save-observation-"+id+".json"),save_observation);
             }
             if(response["ok"].get<bool>()) {
-                pending_snapshot={{"id",id},{"snapshot_id",id},{"world_name",world_name},{"distribute",distribute},{"bind_snapshot_identities",bind_snapshot_identities},{"export_only",export_only},{"export_before",export_before},{"save_observation",save_observation},{"asynchronous",asynchronous},{"recovery",recovery_capture}}; snapshot_started=std::chrono::steady_clock::now(); last_request=id;
+                pending_snapshot={{"id",id},{"snapshot_id",id},{"world_name",world_name},{"distribute",distribute},{"bind_snapshot_identities",bind_snapshot_identities},{"export_only",export_only},{"export_before",export_before},{"save_observation",save_observation},{"asynchronous",asynchronous},{"recovery",recovery_capture},{"resync",resync},
+                    {"companion_path",companion_path.empty()?json(nullptr):json(net::snapshot_world_path::utf8(companion_path))}}; snapshot_started=std::chrono::steady_clock::now(); last_request=id;
                 LOG_INFO("[MCP] Snapshot pending: request={} target={}",id,snapshot_path.string()); return true;
             }
             if(!native_async_attempted){game::building_capture_identity::cancel(error);
@@ -3051,6 +3067,10 @@ static void diagnostics_tick() {
             if(recovery_capture){
                 if(!game::session_reload::retain_recovery_capture(id,std::move(capture),error))throw std::runtime_error(error);
                 last_request=id;return;
+            }
+            if(resync){
+                if(!game::typed_action_runtime::request_ordered_resync(id,std::move(capture),&game::session_reload::keep_resync_bytes,error))throw std::runtime_error(error);
+                pending_ordered_snapshot=id;last_request=id;return;
             }
             if(ordered){
                 if(!game::typed_action_runtime::request_ordered_snapshot(id,std::move(capture),error,ordinary,asynchronous,periodic))throw std::runtime_error(error);

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-beta.36
+
+### Fixed
+
+- Each autosave period now writes one save. Until now the host and the client could each start one, so a period wrote two saves.
+- Loading a world no longer writes a calendar error to the log.
+- A co-op session now starts with a save in which a Subscriber is logged in inside a dungeon. This needs MT2 Mod Framework Runtime 0.6.5.
+- A client can now join a world with a building inside a dungeon instance. Until now the client's load failed.
+- Large worlds with dungeon buildings no longer hang for minutes while the co-op session loads.
+
+### Changed
+
+- When the two games drift apart in a co-op session, the host now reloads its own state of that step on every game and the session goes on. Up to 3 repairs within 30 minutes; the next drift ends the session.
+- Before each repair a report naming the step and the differing parts is written to the `diagnostics` folder.
+- With a too old MT2 Mod Framework Runtime the Multiplayer menu still opens, names the Runtime version it needs and shows Host, Find a game and Join dimmed and off.
+
+### Known issues
+
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Joining from the lobby list or from a Steam invite, and leaving during a join, were checked with local test games only, not with two Steam accounts.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 36 and MT2 Mod Framework Runtime 0.6.5 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was checked with two local game instances on one PC: a co-op session through the lobby, each player's cursor marker seen by the other, equal world fingerprints during play, and one forced drift that the host repaired before the session went on with equal fingerprints. With Runtime 0.6.4 the Multiplayer menu opened locked and named Runtime 0.6.5. Separate-account online play was not retested for this release.
+
 ## 0.1.0-beta.35
 
 ### Fixed

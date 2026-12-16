@@ -60,4 +60,18 @@ inline bool loaded_module_version(HMODULE module,std::string& version,std::strin
     version=std::to_string(file[0])+"."+std::to_string(file[1])+"."+std::to_string(file[2]);
     error.clear();return true;
 }
+// The player-facing notice of the locked mode that a too-old Framework starts.
+inline std::string too_old_notice(HMODULE module){
+    std::string installed,ignored;
+    if(!loaded_module_version(module,installed,ignored))installed="unknown";
+    return "Multiplayer needs Framework " MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_MAJOR) "." MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_MINOR) "."
+        MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_PATCH) " or newer. Installed: "+installed+".";
+}
+// The player-facing cause when the loaded Framework lacks a service this build was made for.
+inline std::string service_mismatch(HMODULE module,const std::string& detail){
+    std::string installed,ignored;
+    if(!loaded_module_version(module,installed,ignored))installed="unknown";
+    return "Multiplayer needs Framework " MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_MAJOR) "." MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_MINOR) "."
+        MT2MP_FRAMEWORK_TEXT(MT2MP_FRAMEWORK_PATCH) ". Installed: "+installed+" ("+detail+").";
+}
 }

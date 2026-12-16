@@ -492,7 +492,8 @@ bool render_context(bool title_active,bool ingame_active,const nlohmann::json& p
     if(!label("session_id",member&&!Config::instance().local_test&&lobby_id?"Lobby ID: "+std::to_string(lobby_id):std::string{})){error=cause;return false;}
     const bool choose=title_active&&host&&!load_attempted;
     std::string entry_notice;
-    if(pending)entry_notice=ui_status;
+    if(!framework_runtime::locked_notice().empty())entry_notice=framework_runtime::locked_notice();
+    else if(pending)entry_notice=ui_status;
     else if(ui_status=="Invalid lobby ID")entry_notice="Enter a valid lobby ID";
     else if(!cause.empty()){
         if(cause=="Steam lobby interface unavailable"||cause=="Steam discovery interface unavailable")entry_notice="Steam is unavailable.";
@@ -599,6 +600,11 @@ void dispatch_action(void* mode,std::string cmd) {
     if(cmd=="MT2MPJoin"||cmd=="MT2MPSearch"||cmd=="MT2MPRefresh"||cmd=="MT2MPInvite")
         LOG_INFO("[NativeLobby] Lobby action={} mode={} pending={} admitted={}",cmd,ui_mode,pending,admitted());
     auto& mm=net::SteamMatchmaking::instance();
+    // Locked mode keeps navigation and closes every path into a lobby, Steam invites included.
+    if(!framework_runtime::locked_notice().empty()&&cmd!="MT2MPLeave"&&cmd!="MT2MPOpen"&&cmd!="MT2MPListBack"&&
+       cmd!="MT2MPListPrevious"&&cmd!="MT2MPListNext"){
+        LOG_WARN("[NativeLobby] Lobby action={} refused in locked mode: {}",cmd,framework_runtime::locked_notice());return;
+    }
     if(publication_failed&&cmd!="MT2MPLeave"&&cmd!="MT2MPOpen"&&cmd!="MT2MPChatSend"){fail("Host metadata unavailable: "+publication_error);return;}
     if(cmd=="MT2MPChatSend"){const auto failed=command_failures;if(!send_chat()&&command_failures==failed)++command_failures;return;}
     if(cmd=="MT2MPOpen"){framework_open=true;framework_browser=false;return;}

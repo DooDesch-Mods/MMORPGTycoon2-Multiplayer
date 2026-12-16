@@ -8,6 +8,8 @@
 
 namespace mt2mp::framework_runtime {
 bool prepared() noexcept;
+// Non-empty when the loaded Framework is older than this build needs: the menu opens, sessions stay closed.
+const std::string& locked_notice() noexcept;
 void configure();
 const framework_profile::Paths& paths();
 const nlohmann::json& modules();

@@ -42,7 +42,12 @@ int main()try{
         const auto legacy=bytes;
         ordinary.purpose=tc::SnapshotPurpose::HostPeriodic;input.command=ordinary;
         roundtrip({3,input});need(bytes[4]==3&&bytes.size()==legacy.size()+1,"periodic input must carry revision3 purpose");
-        auto malformed=bytes;malformed.back()=2;need(!wire::decode(malformed.data(),malformed.size(),decoded,error),"unknown purpose admitted");
+        auto malformed=bytes;malformed.back()=tc::snapshot_purpose_limit+1;need(!wire::decode(malformed.data(),malformed.size(),decoded,error),"unknown purpose admitted");
+        {
+            auto resync=input;std::get<tc::SnapshotRequest>(resync.command).purpose=tc::SnapshotPurpose::Resync;
+            roundtrip({3,resync});need(bytes[4]==3&&bytes.back()==uint8_t(tc::SnapshotPurpose::Resync),"resync input must carry revision3 purpose");
+            roundtrip({3,input});
+        }
         malformed=bytes;malformed.pop_back();need(!wire::decode(malformed.data(),malformed.size(),decoded,error),"truncated purpose admitted");
         malformed=bytes;malformed.push_back(0);need(!wire::decode(malformed.data(),malformed.size(),decoded,error),"trailing purpose admitted");
         malformed=bytes;malformed[4]=1;need(!wire::decode(malformed.data(),malformed.size(),decoded,error),"revision1 accepted extended body");

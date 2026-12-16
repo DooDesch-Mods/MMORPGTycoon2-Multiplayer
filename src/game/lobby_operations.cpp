@@ -20,7 +20,7 @@ std::string fresh_id(){
 bool submit(const std::string& op,const nlohmann::json& args,std::string& id,std::string& error) {
     if(run_id.empty()){error="owned native executor run is unavailable";return false;}
     if(pending()){error="native lobby operation already pending id="+active;return false;}
-    if(op!="capture_local_snapshot"&&op!="capture_snapshot"&&op!="capture_recovery_snapshot"&&op!="load_snapshot"&&op!="save_native"){error="native lobby operation is not admitted: "+op;return false;}
+    if(op!="capture_local_snapshot"&&op!="capture_snapshot"&&op!="capture_recovery_snapshot"&&op!="capture_resync_snapshot"&&op!="load_snapshot"&&op!="save_native"){error="native lobby operation is not admitted: "+op;return false;}
     if((op=="load_snapshot"&&(!args.is_object()||args.size()!=1||(!args.contains("snapshot_id")&&!args.contains("selected_file"))))||
        (op!="load_snapshot"&&op!="save_native"&&(!args.is_object()||!args.empty()))||
        (op=="save_native"&&(!args.is_object()||args.size()!=6||!args.contains("kind")||!args.contains("option")||

@@ -33,12 +33,15 @@ public:
 #ifdef MT2MP_FRAMEWORK_PLUGIN
     ~OrderedRuntime(){game::preview_id_redirect::unbind(this);}
 #endif
+    // A resync record makes this bind load the staged Host bytes of its tick.
     bool bind(const MT2FW_MT2_StepServiceDraftV1& service,const Context& context,
-              uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,std::string& error){
+              uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,std::string& error,
+              const MT2FW_MT2_ResyncRecord* resync=nullptr){
         if(!thread(error)||attempted_||controller_.status().started)return reject("Ordered step binding requires an unused Runtime",error);
         attempted_=true;
         if(service.size!=sizeof(service)||service.version!=MT2FW_MT2_STEP_DRAFT_VERSION||
            !service.snapshot||!service.exit_save||!service.context||!service.bind||!service.activate||!service.read||!service.unbind||!provider||!proof||
+           (resync&&(resync->size!=sizeof(*resync)||resync->version!=MT2FW_MT2_RESYNC_RECORD_VERSION))||
            !now_||!monotonic_us_||!run_||!maintain_)return reject("Ordered Framework driver or current session provider is unavailable",error);
         if(!context.session||context.snapshot_uuid.empty()||context.snapshot_uuid.size()>=MT2FW_MT2_STEP_UUID_BYTES||
            context.local_peer<1||context.local_peer>4||context.host_peer!=1||!context.peer_mask||context.peer_mask>15||
@@ -50,7 +53,7 @@ public:
         spec.session=context.session;spec.session_provider_token=provider;spec.frozen_peer_mask=context.peer_mask;
         std::memcpy(spec.snapshot_uuid,context.snapshot_uuid.c_str(),context.snapshot_uuid.size()+1);
         spec.boundary=&boundary_call;spec.service=&service_call;spec.user=this;
-        spec.proof=proof;spec.proof_user=proof_user;spec.save_request=&save_request_call;
+        spec.proof=proof;spec.proof_user=proof_user;spec.save_request=&save_request_call;spec.resync=resync;
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
         const auto result=service_.bind(service_.context,&spec,&receipt);
         // Keep any returned lease even when the provider reports a failed bind.
@@ -466,7 +469,8 @@ private:
         return MT2FW_MT2_FAILED;
     }
 };
-static_assert(MT2FW_MT2_STEP_DRAFT_VERSION==9,"Ordered Runtime requires Framework Step draft v9");
+static_assert(MT2FW_MT2_STEP_DRAFT_VERSION==10,"Ordered Runtime requires Framework Step draft v10");
 static_assert(sizeof(MT2FW_MT2_StepReceipt)==408,"Ordered Runtime requires the seed/bootstrap receipt");
-static_assert(sizeof(MT2FW_MT2_StepSpec)==152,"Ordered Runtime requires the retained proof callback spec");
+static_assert(sizeof(MT2FW_MT2_StepSpec)==160,"Ordered Runtime requires the resync record spec");
+static_assert(sizeof(MT2FW_MT2_ResyncRecord)==200,"Ordered Runtime requires the version 1 resync record");
 }

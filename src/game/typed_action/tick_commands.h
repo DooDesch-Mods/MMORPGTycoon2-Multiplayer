@@ -14,7 +14,9 @@ struct TimeRequest {
     game::time_session::Intent intent=game::time_session::Intent::Pause;
     bool operator==(const TimeRequest&)const=default;
 };
-enum class SnapshotPurpose : uint8_t { Ordinary = 0, HostPeriodic = 1 };
+// Resync captures the Host's world after a divergence; the peers' covered witnesses differ by definition.
+enum class SnapshotPurpose : uint8_t { Ordinary = 0, HostPeriodic = 1, Resync = 2 };
+inline constexpr uint8_t snapshot_purpose_limit=2;
 struct SnapshotRequest {
     uint64_t peer=0,sequence=0,observed_revision=0;
     std::string nonce;
@@ -78,6 +80,18 @@ struct Config {
     std::array<std::array<uint64_t,5>,3> sequences{};
     // Reads the world digest after a completed tick. Empty disables the comparison.
     std::function<state_digest::Digest()> observe;
+    // Set when a resync may repair a divergence: a session digest mismatch is recorded and
+    // the session keeps running until the Host's resync replaces every peer's world.
+    bool resync_divergence=false;
+    // Appended to the cause that ends the session when a mismatch cannot be repaired.
+    std::string resync_refusal;
+};
+// The first tick on which a peer's session digest differed from the Host's.
+struct Divergence {
+    uint64_t tick=0,peer=0;
+    std::string mismatch;
+    state_digest::Digest local,remote;
+    bool operator==(const Divergence&)const=default;
 };
 struct State {
     bool locked=false,consuming=false;
@@ -91,11 +105,18 @@ struct State {
     uint64_t digest_tick=0,digest_agreed_tick=0;
     state_digest::Digest digest;
     std::string digest_mismatch,digest_report;
+    std::optional<Divergence> divergence;
 };
+inline nlohmann::json divergence_json(const Divergence& value){
+    return {{"tick",value.tick},{"peer",value.peer},{"mismatch",value.mismatch},
+        {"components",state_digest::difference(value.local,value.remote,state_digest::session_components())},
+        {"local",state_digest::json(value.local)},{"remote",state_digest::json(value.remote)}};
+}
 inline nlohmann::json digest_status(const State& state){
     return {{"tick",state.digest_tick},{"components",state_digest::json(state.digest)},
         {"agreed_tick",state.digest_agreed_tick},{"mismatch",state.digest_mismatch},{"report",state.digest_report},
-        {"report_only",state_digest::names(state_digest::report_only_components())}};
+        {"report_only",state_digest::names(state_digest::report_only_components())},
+        {"divergence",state.divergence?divergence_json(*state.divergence):nlohmann::json(nullptr)}};
 }
 // This is an owned queue for the existing session controller, not a transport or
 // another native executor. Wire admission and current-world guards remain callers.
@@ -146,6 +167,9 @@ private:
     std::deque<CompletedAction> completed_actions_;
     bool guard(std::string&);
     bool reject(const std::string&,std::string&,bool lock=false);
+    // True when the mismatch is kept as the session's divergence instead of ending it.
+    bool diverge(uint64_t peer,const Receipt& local,const Receipt& remote,const std::string& mismatch);
+    std::string unrepaired(const std::string& mismatch)const;
     bool input(const Input&,std::string&);
     bool capacity(const Capacity&,const Batch&,std::string&);
     void remember(const Assigned&);
