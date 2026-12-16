@@ -188,6 +188,45 @@ class WindowsProcesses:
             if not self.api.CloseHandle(handle):
                 log("error", f"close process handle pid={record['pid']} failed: {ctypes.WinError(ctypes.get_last_error())}")
 
+    def image_running(self, name):
+        """True when a running process has an executable with this file name."""
+        class Entry(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", wintypes.WCHAR * 260)]
+        self.api.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        self.api.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        self.api.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        self.api.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        snapshot = self.api.CreateToolhelp32Snapshot(0x2, 0)
+        if snapshot == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            entry = Entry()
+            entry.dwSize = ctypes.sizeof(Entry)
+            found = self.api.Process32FirstW(snapshot, ctypes.byref(entry))
+            while found:
+                if entry.szExeFile.casefold() == name.casefold():
+                    return True
+                found = self.api.Process32NextW(snapshot, ctypes.byref(entry))
+            if ctypes.get_last_error() != 18:  # ERROR_NO_MORE_FILES ends a complete walk
+                raise ctypes.WinError(ctypes.get_last_error())
+            return False
+        finally:
+            if not self.api.CloseHandle(snapshot):
+                log("error", f"close process snapshot failed: {ctypes.WinError(ctypes.get_last_error())}")
+
+
+def require_steam_client(processes):
+    # Without a running Steam client the game copy starts Steam through steam://run, exits, and
+    # Steam then launches the installed game, which no run manifest owns.
+    if not processes.image_running("steam.exe"):
+        raise LaunchError("Steam client is not running; start Steam before a local launch, otherwise Steam "
+                          "launches the installed game instead of the test copy")
+    log("info", "Steam client running")
+
 
 class RuntimeLock:
     def __init__(self, root):
@@ -656,6 +695,7 @@ def launch(args, processes):
     if root.is_relative_to(source) or source.is_relative_to(root):
         raise LaunchError("source game and test root must be separate directories")
     safe_path(root, root)
+    require_steam_client(processes)
     previous = check_inactive(root, processes)
     reject_pending(root, previous)
     metagame = load_metagame_fixture(getattr(args, "metagame_fixture", None))

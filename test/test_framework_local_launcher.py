@@ -80,6 +80,27 @@ class FrameworkLauncherTests(unittest.TestCase):
             result = launcher.launch(self.args, processes)
         return result, launcher.read_json(self.root / "run.json")
 
+    def test_missing_steam_client_blocks_before_copy(self):
+        processes = mock.Mock()
+        processes.image_running.return_value = False
+        with mock.patch.object(launcher.subprocess, "Popen", side_effect=self.fake_popen):
+            with self.assertRaisesRegex(launcher.LaunchError, "Steam client is not running"):
+                launcher.launch(self.args, processes)
+        processes.image_running.assert_called_once_with("steam.exe")
+        self.assertEqual(self.started, [])
+        self.assertFalse((self.root / "runs").exists())
+        self.assertFalse((self.root / "run.json").exists())
+
+    def test_running_steam_client_is_checked_before_launch(self):
+        self.launch()
+        self.assertTrue(self.started)
+
+    @unittest.skipUnless(launcher.os.name == "nt", "process walk needs Windows")
+    def test_image_running_walks_real_processes(self):
+        processes = launcher.WindowsProcesses()
+        self.assertTrue(processes.image_running(Path(launcher.sys.executable).name))
+        self.assertFalse(processes.image_running("no-such-image-" + launcher.uuid.uuid4().hex + ".exe"))
+
     def test_two_peers_exact_layout_config_and_receipts(self):
         result, manifest = self.launch()
         self.assertEqual(result, 0)
