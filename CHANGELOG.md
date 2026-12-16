@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.0-beta.37
+
+### Fixed
+
+- A co-op session now starts with worlds whose quests lead into a dungeon, to a scenery building such as a festive tent, or into another region. Until now the session start failed on every player's game.
+
+### Changed
+
+- Co-op sessions run faster: the game checks that both worlds match once per tick and reuses that check. With MT2 Mod Framework Runtime 0.6.6 a two-player session on the test PC ran about 3 times as many ticks per second as Early Beta 36 (13 to 39).
+
+### Known issues
+
+- Worlds of Titans still ends the co-op session right after loading: the two games load it with small differences. A fix is planned for Early Beta 38.
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Joining from the lobby list or from a Steam invite, and leaving during a join, were checked with local test games only, not with two Steam accounts.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 37 and MT2 Mod Framework Runtime 0.6.5 or later on game build 26719430; Runtime 0.6.6 is faster. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was checked with two local game instances on one PC and Runtime 0.6.6: a co-op session through the lobby, each player's cursor marker seen by the other, equal world fingerprints during play, and one forced drift that the host repaired before the session went on with equal fingerprints. With Runtime 0.6.4 the Multiplayer menu opened locked and named Runtime 0.6.5. Separate-account online play was not retested for this release.
+
 ## 0.1.0-beta.36
 
 ### Fixed
