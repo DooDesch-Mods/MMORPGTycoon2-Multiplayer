@@ -842,7 +842,10 @@ bool prepare_initial_witness(std::array<uint8_t,32>& digest,nlohmann::json& deta
     auto& free=native_free_runtime::Runtime::instance();
     if(free.status().phase==native_free_runtime::Phase::Idle&&!free.prepare_and_enable(error))return false;
     native_free_runtime::Receipt heap;if(!free.read_actual_receipt(heap,error))return false;
-    if(!npc_probe::action_runtime::enable(error)||(!ui_region_runtime::enabled()&&!ui_region_runtime::enable(error)))return false;
+    // Quest pools with an NPC destination bind it through the Monster action runtime
+    // (its Mainthread and image), so the witness needs it before ordered start.
+    if(!npc_probe::action_runtime::enable(error)||!npc_probe::monster_action_runtime::enable(error)||
+       (!ui_region_runtime::enabled()&&!ui_region_runtime::enable(error)))return false;
     // Import confirmed normal-load identities once. Later engine bind reuses
     // the admitted registry instead of choosing a second identity source.
     json bindings;if(!world_targets::identity_bindings(bindings,error))return false;
