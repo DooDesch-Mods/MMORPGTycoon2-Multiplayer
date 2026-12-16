@@ -178,11 +178,23 @@ void capture(uintptr_t caller,void* display,void* destination_pointer)try{
 void entry(void* display,void* destination_pointer){capture(uintptr_t(_ReturnAddress()),display,destination_pointer);}
 }
 
+// Image and Mainthread of the pinned executable for read-only destination bindings.
+bool resolver_mainthread(const std::string& who,uintptr_t& image,uint32_t& thread,std::string& e){
+    std::string sha;
+    if(!native::read_resolver_receipt(image,thread,sha,e))return fail(e,e.empty()?who+" native resolver unavailable":e);
+    if(!image)return fail(e,who+" native resolver image is null");
+    if(sha!=exe_sha)return fail(e,who+" pinned executable differs");
+    if(!thread||GetCurrentThreadId()!=thread)return fail(e,who+" requires native resolver Mainthread");
+    return true;
+}
 bool npc_destination(uintptr_t pointer,std::string& key,std::string& e){
     key.clear();Memory m;host::LookupApi api;
-    if(!state.ready||GetCurrentThreadId()!=state.thread)return fail(e,"Quest NPC destination requires ready Mainthread");
-    if(!host::resolve_lookup(m.process,state.image,exe_sha,api,e))return false;
-    host::NativeOrigin origin;host::Reader reader(m.process,origin,state.image,state.thread,api);host::WorldState world;
+    // A read-only binding: the initial world witness runs it before the Monster action
+    // runtime installs, so image and Mainthread come from the native resolver receipt.
+    uintptr_t image=0;uint32_t thread=0;
+    if(!resolver_mainthread("Quest NPC destination",image,thread,e))return false;
+    if(!host::resolve_lookup(m.process,image,exe_sha,api,e))return false;
+    host::NativeOrigin origin;host::Reader reader(m.process,origin,image,thread,api);host::WorldState world;
     if(!reader.current(world,true,e))return false;
     const a::Binding binding{world.origin.world_epoch,world.origin.generation};
     const auto snapshot=net::current_snapshot_id();
@@ -193,18 +205,15 @@ bool npc_destination(uintptr_t pointer,std::string& key,std::string& e){
         return (local.object==object&&local.uid==uid&&actual_region==region)||fail(cause,"Quest NPC destination full current UID/manager binding differs");
     };
     npc_quest_npc_destination::Witness witness;
-    if(!npc_quest_npc_destination::bind(m,state.image,pointer,resolve,witness,e))return false;
+    if(!npc_quest_npc_destination::bind(m,image,pointer,resolve,witness,e))return false;
     host::WorldState after;if(!reader.current(after,true,e))return false;
     if(!action_runtime::same_world(world,after))return fail(e,"Quest NPC destination native world changed during binding");
     key=witness.key;return true;
 }
 bool direct_destination(uintptr_t pointer,std::string& key,std::string& e){
     key.clear();Memory m;Pin p;uint64_t uid=0;uintptr_t region=0;int32_t saved=-1;
-    uintptr_t image=0;uint32_t thread=0;std::string sha;
-    if(!native::read_resolver_receipt(image,thread,sha,e))return fail(e,e.empty()?"Quest direct Monster native resolver unavailable":e);
-    if(!image)return fail(e,"Quest direct Monster native resolver image is null");
-    if(sha!=exe_sha)return fail(e,"Quest direct Monster pinned executable differs");
-    if(!thread||GetCurrentThreadId()!=thread)return fail(e,"Quest direct Monster requires native resolver Mainthread");
+    uintptr_t image=0;uint32_t thread=0;
+    if(!resolver_mainthread("Quest direct Monster",image,thread,e))return false;
     if(!host::resolve_lookup(m.process,image,exe_sha,p.api,e))return fail(e,e.empty()?"Quest direct Monster pinned full UID lookup unavailable":e);
     host::NativeOrigin origin;host::Reader reader(m.process,origin,image,thread,p.api);
     if(!reader.current(p.world,true,e)||!field(m,pointer,0x18,uid,e)||!field(m,pointer,0x178,region,e))return false;

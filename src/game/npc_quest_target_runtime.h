@@ -32,6 +32,8 @@ bool stage_scenes(const dungeon_scene_identity_runtime::Census&,std::string& err
 bool bind_scene_destination(uintptr_t destination,std::string& key,std::string& error);
 // Resolve an existing Quest reference by its actual current scene, independent of the camera.
 bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_dungeon,std::string& error);
+// Same, plus the saved Region of a world destination (-1 inside a Dungeon scene).
+bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_dungeon,int32_t& saved_region,std::string& error);
 struct DungeonCellCascade {
     std::string snapshot,request;uint64_t epoch=0,generation=0;
     std::map<uintptr_t,npc_quest_targets::SavedPool> before;

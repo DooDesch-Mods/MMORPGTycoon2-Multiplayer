@@ -335,7 +335,10 @@ bool confirm_dungeon_cell_history(const action_session::Binding& binding,const a
     scene_pools=std::move(next);world_zone_pools=std::move(other);receipt.confirmed=true;error.clear();return true;
 }
 bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_dungeon,std::string& error){
-    key.clear();in_dungeon=false;int32_t id=-1;
+    int32_t region=-1;return bind_current_destination(destination,key,in_dungeon,region,error);
+}
+bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_dungeon,int32_t& saved_region,std::string& error){
+    key.clear();in_dungeon=false;saved_region=-1;int32_t id=-1;
     {
         std::lock_guard lock(gate);opened::CurrentWorld actual;uintptr_t shard=0,region=0,reverse=0;
         if(!healthy(error))return false;
@@ -348,6 +351,7 @@ bool bind_current_destination(uintptr_t destination,std::string& key,bool& in_du
         in_dungeon=shard!=uintptr_t(actual.map)+0x1c0;
         if(!in_dungeon&&!q::at(memory,region,0x834,id,error))return false;
     }
+    saved_region=id;
     return in_dungeon?bind_scene_destination(destination,key,error):bind_destination(id,destination,key,error);
 }
 bool initialize(std::string& error) {
