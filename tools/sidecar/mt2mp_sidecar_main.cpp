@@ -111,14 +111,12 @@ int server(uint16_t port, const std::string& token, uint64_t session) {
         peers.erase(std::remove_if(peers.begin(), peers.end(), [](const auto& peer) { return peer.dead; }), peers.end());
     }
 }
+// The relay drops a connection without Hello after 10 s, and only the DLL sends
+// Hello. The relay connection therefore opens once the DLL has connected, so a
+// slow game start cannot exhaust the relay handshake window.
 int bridge(uint16_t relay_port, uint16_t control_port, unsigned long local_timeout_ms) {
-    SOCKET upstream = socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(relay_port); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (upstream == INVALID_SOCKET || connect(upstream, reinterpret_cast<sockaddr*>(&address), sizeof(address))) { fprintf(stderr, "error: connect relay=%u WSA=%d\n", relay_port, WSAGetLastError()); return 4; }
-    u_long value = 1;
-    if (ioctlsocket(upstream, FIONBIO, &value)) { fprintf(stderr, "error: relay nonblocking WSA=%d\n", WSAGetLastError()); closesocket(upstream); return 4; }
     SOCKET listener = listen_on(control_port);
-    if (listener == INVALID_SOCKET) { closesocket(upstream); return 5; }
+    if (listener == INVALID_SOCKET) return 5;
     printf("info: CONTROL_READY port=%u\n", control_port);
     SOCKET local = INVALID_SOCKET;
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(local_timeout_ms);
@@ -128,8 +126,18 @@ int bridge(uint16_t relay_port, uint16_t control_port, unsigned long local_timeo
         if (FD_ISSET(listener, &read)) local = accept(listener, nullptr, nullptr);
     }
     closesocket(listener);
-    if (local == INVALID_SOCKET) { fprintf(stderr, "error: local DLL connect timeout required=%lums\n", local_timeout_ms); closesocket(upstream); return 6; }
-    if (ioctlsocket(local, FIONBIO, &value)) { fprintf(stderr, "error: local nonblocking WSA=%d\n", WSAGetLastError()); closesocket(local); closesocket(upstream); return 6; }
+    if (local == INVALID_SOCKET) { fprintf(stderr, "error: local DLL connect timeout required=%lums\n", local_timeout_ms); return 6; }
+    u_long value = 1;
+    if (ioctlsocket(local, FIONBIO, &value)) { fprintf(stderr, "error: local nonblocking WSA=%d\n", WSAGetLastError()); closesocket(local); return 6; }
+    SOCKET upstream = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(relay_port); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (upstream == INVALID_SOCKET || connect(upstream, reinterpret_cast<sockaddr*>(&address), sizeof(address))) {
+        fprintf(stderr, "error: connect relay=%u WSA=%d\n", relay_port, WSAGetLastError());
+        if (upstream != INVALID_SOCKET) closesocket(upstream);
+        closesocket(local); return 4;
+    }
+    if (ioctlsocket(upstream, FIONBIO, &value)) { fprintf(stderr, "error: relay nonblocking WSA=%d\n", WSAGetLastError()); closesocket(local); closesocket(upstream); return 4; }
+    printf("info: RELAY_CONNECTED port=%u\n", relay_port);
     Peer dll{local}, relay{upstream};
     while (!dll.dead && !relay.dead) {
         fd_set read, write; FD_ZERO(&read); FD_ZERO(&write);
