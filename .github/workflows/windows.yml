@@ -16,9 +16,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Two parallel parts on separate runners: the plugin with its package and the Python tests, and the
+  # C++ source tests. Each part keeps its own compiled-object cache.
   build:
+    name: ${{ matrix.part == 'plugin' && 'Plugin, package, Python tests' || 'C++ source tests' }}
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [plugin, tests]
     permissions:
       actions: write # Delete the older compiled-object caches of this ref.
       contents: read
@@ -26,6 +33,7 @@ jobs:
       SCCACHE_DIR: ${{ github.workspace }}/.ci-cache/sccache
       SCCACHE_CACHE_SIZE: 4G
       SCCACHE_DIRECT: 'false'
+      OBJECT_CACHE_PREFIX: windows-sccache-v3-${{ matrix.part }}-x64-msvc-
     defaults:
       run:
         shell: pwsh
@@ -37,13 +45,15 @@ jobs:
         with:
           python-version: '3.13'
           architecture: x64
-          cache: pip
+          cache: ${{ matrix.part == 'plugin' && 'pip' || '' }}
           cache-dependency-path: tools/mcp/requirements.txt
       - name: Install Python test dependencies
+        if: matrix.part == 'plugin'
         run: |
           python -m pip install --disable-pip-version-check -r tools/mcp/requirements.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check generated co-op status
+        if: matrix.part == 'plugin'
         run: |
           python -X utf8 tools/status/render.py --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -61,6 +71,7 @@ jobs:
           path: .ci-deps/framework
           persist-credentials: false
       - name: Check generated Framework hook catalog
+        if: matrix.part == 'plugin'
         run: |
           python -X utf8 tools/framework_catalog.py --check --sdk .ci-deps/framework
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -69,17 +80,18 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .ci-cache/sccache
-          key: windows-sccache-v2-${{ runner.os }}-x64-msvc-${{ github.sha }}
+          key: ${{ env.OBJECT_CACHE_PREFIX }}${{ github.sha }}
           restore-keys: |
-            windows-sccache-v2-${{ runner.os }}-x64-msvc-
+            ${{ env.OBJECT_CACHE_PREFIX }}
       - name: Install pinned compiler cache
         uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
         with:
           version: v0.18.0
-      - name: Build plugin, build and run C++ tests
+      - name: ${{ matrix.part == 'plugin' && 'Build plugin' || 'Build and run C++ tests' }}
         id: build
         env:
           BUILD_COMMIT: ${{ github.sha }}
+          PART: ${{ matrix.part }}
         run: |
           $python = Join-Path $env:pythonLocation 'python.exe'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -92,8 +104,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           sccache --zero-stats
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python .github/scripts/ci_build.py build --ci-ninja --sdk .ci-deps/framework --commit $env:BUILD_COMMIT
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:PART -eq 'plugin') {
+            python .github/scripts/ci_build.py build --ci-ninja --sdk .ci-deps/framework --commit $env:BUILD_COMMIT
+            exit $LASTEXITCODE
+          }
           cmake -S ci -B .ci-build/tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DMT2MP_CI_FORCE_HEADER=ON -DCMAKE_POLICY_DEFAULT_CMP0141=NEW '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>' "-DPython3_EXECUTABLE=$python" "-DMT2_FRAMEWORK_SDK=$env:GITHUB_WORKSPACE/.ci-deps/framework"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build .ci-build/tests --parallel $parallel
@@ -101,6 +115,7 @@ jobs:
           ctest --test-dir .ci-build/tests -C Release --no-tests=error --output-on-failure --timeout 60 -j $parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Run Python tests
+        if: matrix.part == 'plugin'
         run: |
           $env:PYTHONPATH = Join-Path $env:GITHUB_WORKSPACE 'tools/mcp'
           # One process per file: the test/mcp modules share module state and fail when loaded together.
@@ -116,6 +131,7 @@ jobs:
           }
           if ($failed) { Write-Host "::error::$failed Python test files failed"; exit 1 }
       - name: Package release ZIP
+        if: matrix.part == 'plugin'
         run: |
           $version = (Get-Content -LiteralPath mod.json -Raw | ConvertFrom-Json).version
           $zip = "artifacts/MMORPGTycoon2-Multiplayer-v$version-windows-x64.zip"
@@ -161,9 +177,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python .github/scripts/ci_cache.py drop-older --repo $env:GITHUB_REPOSITORY --prefix windows-sccache-v2-${{ runner.os }}-x64-msvc- --ref $env:GITHUB_REF --keep '${{ steps.object_cache.outputs.cache-primary-key }}'
+          python .github/scripts/ci_cache.py drop-older --repo $env:GITHUB_REPOSITORY --prefix $env:OBJECT_CACHE_PREFIX --ref $env:GITHUB_REF --keep '${{ steps.object_cache.outputs.cache-primary-key }}'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Keep exact native build and release ZIP
+        if: matrix.part == 'plugin'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: multiplayer-framework-build
