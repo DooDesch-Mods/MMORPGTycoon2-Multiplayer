@@ -1,3 +1,4 @@
+#include "../game/world_proof_memo.h"
 #include "../game/release_graph_native.h"
 #include "../game/gm_ticket_native.h"
 #include "../game/bug_authority/runtime_internal.h"
@@ -1068,6 +1069,7 @@ static void game_update_after(GameUpdateFrame& frame,float dt) {
     }
 }
 static void game_update(void* receiver,float dt) {
+    game::world_proof::advance_tick();
     GameUpdateFrame frame(receiver);
     {FrameTimingScope measured(FrameTimingPart::Original);original_game_update(receiver,dt);}
     game_update_after(frame,dt);
@@ -1102,6 +1104,7 @@ bool begin(const void* owner,const Frame& frame,std::string& error) {
     if(!frame.id||frame.id<=latest_entered_id||!frame.game||!std::isfinite(frame.dt)||frame.original_returned||update_depth==entered_updates.size())
         return update_failure(error,"Framework GameUpdate begin identity/original receipt/nesting budget differs");
     try {
+        game::world_proof::advance_tick();
         GameUpdateWorkScope measured(Section::Before);
         auto& entered=entered_updates[update_depth];
         entered.lifetime.emplace(frame.game);
@@ -1187,12 +1190,22 @@ static void write_json(const std::filesystem::path& path,const json& data) {
         if(!ReplaceFileW(path.c_str(),temporary.c_str(),nullptr,0,nullptr,nullptr)) throw std::runtime_error("ReplaceFile failed target="+path.string()+" Win32="+std::to_string(GetLastError()));
     } else if(!MoveFileExW(temporary.c_str(),path.c_str(),MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("MoveFile first publication failed target="+path.string()+" Win32="+std::to_string(GetLastError()));
 }
+// status.json is rewritten only when a field besides the running frame timing changed;
+// a published response always rewrites it so the request reader sees the same status.
+static void publish_status(const std::filesystem::path& path,const json& payload,bool always) {
+    static std::string published;
+    auto stable=payload;stable.erase("frame_timing");
+    auto bytes=stable.dump();
+    if(!always&&bytes==published)return;
+    write_json(path,payload);
+    published=std::move(bytes);
+}
 static void respond(const std::filesystem::path& dir,const json& response) {
     if(game::lobby_operations::receive(response)) {last_request=response.at("id").get<std::string>();return;}
     if(lab::unlocked()){
     deferred_response=response;
     last_request=response.at("id").get<std::string>();
-    write_json(dir/"status.json",status());
+    publish_status(dir/"status.json",status(),true);
     write_json(dir/"response.json",response);
     deferred_response=nullptr;
     }else{
@@ -1668,7 +1681,7 @@ static void diagnostics_tick() {
         auto dir=runtime_paths::diagnostics(runtime_root);
         static auto last_status=std::chrono::steady_clock::time_point{};
         if(lab::unlocked()){
-        if(lab::unlocked()&&now-last_status>=std::chrono::seconds(1)) { write_json(dir/"status.json",status(false)); last_status=now; }
+        if(lab::unlocked()&&now-last_status>=std::chrono::seconds(1)) { publish_status(dir/"status.json",status(false),false); last_status=now; }
         if(!deferred_response.is_null()) { write_json(dir/"response.json",deferred_response); deferred_response=nullptr; return; }
         if(!pending_frame.is_null()) return;
         if(!pending_camera.is_null()) {

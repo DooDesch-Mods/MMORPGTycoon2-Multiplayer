@@ -73,7 +73,8 @@ inline fs::path live_write(const Binding& b,AttributeReader& read_attributes=Get
     const auto getter=module?reinterpret_cast<Getter>(GetProcAddress(module,"PHYSFS_getWriteDir")):nullptr;
     return actual_write(b,getter?getter():nullptr,read_attributes);
 }
-// Only the parsed spelling is retained. Config, PhysFS and attributes stay fresh.
+// Only the parsed spelling is retained. Config and PhysFS stay fresh on every call; the account directory
+// attributes are re-read when the caller asks for them (once per tick) and whenever the spelling changes.
 class WriteOrigin {
     std::string raw_;
     fs::path path_,expected_,data_;
@@ -81,10 +82,10 @@ class WriteOrigin {
 public:
     void clear(){raw_.clear();path_.clear();expected_.clear();data_.clear();account_=false;}
     void validate(const Binding& b,const fs::path& expected,const char* actual,
-                  AttributeReader& read_attributes=GetFileAttributesW){
+                  AttributeReader& read_attributes=GetFileAttributesW,bool fresh_attributes=true){
         unchanged(b);
         if(actual&&!raw_.empty()&&raw_==actual&&expected_==expected&&data_==b.data){
-            if(account_){
+            if(account_&&fresh_attributes){
                 const auto attributes=read_attributes(path_.c_str());
                 if(attributes==INVALID_FILE_ATTRIBUTES)
                     throw std::runtime_error("actual Framework account directory unavailable Win32="+std::to_string(GetLastError()));
@@ -102,11 +103,11 @@ public:
         raw_.swap(raw);path_.swap(path_copy);expected_.swap(expected_copy);data_.swap(data_copy);account_=account;
     }
     void live_validate(const Binding& b,const fs::path& expected,
-                       AttributeReader& read_attributes=GetFileAttributesW){
+                       AttributeReader& read_attributes=GetFileAttributesW,bool fresh_attributes=true){
         using Getter=const char*(*)();
         const auto module=GetModuleHandleW(L"libphysfs.dll");
         const auto getter=module?reinterpret_cast<Getter>(GetProcAddress(module,"PHYSFS_getWriteDir")):nullptr;
-        validate(b,expected,getter?getter():nullptr,read_attributes);
+        validate(b,expected,getter?getter():nullptr,read_attributes,fresh_attributes);
     }
 };
 inline fs::path verified_write_root(const fs::path& runtime,const char* actual) {

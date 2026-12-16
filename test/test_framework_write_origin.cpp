@@ -87,5 +87,16 @@ int main(int argc,char** argv){try{
     cache.clear();attributes_count=0;
     for(unsigned i=0;i<3;++i)cache.validate(binding,expected,raw.c_str(),actual_attributes);
     need(attributes_count==3,"real account attributes were reused");
+    // Per-tick proofs skip the attribute query only for the exact bound spelling.
+    attribute_paths.clear();
+    cache.validate(binding,expected,raw.c_str(),fake_attributes,false);
+    need(attribute_paths.empty(),"per-tick warm proof queried attributes");
+    auto moved=outcome([&]{cache.validate(binding,expected,p::utf8(binding.data/"123").c_str(),fake_attributes,false);});
+    need(!moved.cause.empty(),"per-tick proof accepted a changed write path");
+    auto respelled=outcome([&]{cache.validate(binding,expected,lower.c_str(),fake_attributes,false);});
+    need(respelled.cause.empty()&&!respelled.paths.empty(),"per-tick proof skipped attributes for a new spelling");
+    config.local_test=false;
+    auto profile=outcome([&]{cache.validate(binding,expected,lower.c_str(),fake_attributes,false);});
+    need(!profile.cause.empty(),"per-tick proof accepted a changed profile");config=original_config;cases+=4;
     std::cout<<"PASS: Framework write origin: "<<cases<<" path/module cases, "<<assertions<<" assertions; fresh Config/PhysFS/attributes, fallback and errors preserved\n";return 0;
 }catch(const std::exception& e){std::cerr<<"error: Framework write origin: "<<e.what()<<'\n';return 1;}}

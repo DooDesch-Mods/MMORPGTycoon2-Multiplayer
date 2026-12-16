@@ -2290,6 +2290,10 @@ void observe_startup(const void* game, const WorldStatus& state) {
 
 bool read_world_status(WorldStatus& state, std::string& error) {
     if (!check_thread(error)) return false;
+    // A pure synchronous reader: the Game mode table and mode fields share a
+    // few pages, so one page query per region serves the whole status.
+    mt2mp::game::live_host_state::apply_timing::PageReadScope pages(
+        !mt2mp::game::live_host_state::apply_timing::PageReadScope::reader_active());
     state = {};
     world_available.store(false);
     title_available.store(false);
