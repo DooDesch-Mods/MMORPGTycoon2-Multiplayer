@@ -79,7 +79,10 @@ Chain format:
 
 `include` inserts another chain from the same folder. `${name}` inserts a
 variable from `--set` or from an earlier block (`session_identity` sets
-`snapshot`, `world_key`, `epoch` and `generation`). Wait blocks read the log
+`snapshot`, `world_key`, `epoch` and `generation`). A chain's `"defaults"`
+object gives variables a value that `--set` overrides; an including chain's
+defaults win over those of the chains it includes (`lobby_load.json` sets
+`load_timeout` to 300 s; `--set load_timeout=900` raises it for a slow world). Wait blocks read the log
 from the start of the previous step, so a line written during the action before
 them counts. `"since": "chain"` reads from the start of the chain, and
 `"since": "run"` reads the whole log.
