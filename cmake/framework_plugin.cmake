@@ -15,7 +15,15 @@ target_include_directories(MT2MultiplayerPlugin PRIVATE include src/game include
     "${MT2_FRAMEWORK_SDK}/third_party" "${MT2_FRAMEWORK_VENDOR}/minhook/include"
     "${MT2_FRAMEWORK_SDK}/include" "${MT2_FRAMEWORK_SDK}/adapters/mt2/sdk" "${MT2_FRAMEWORK_VENDOR}/SDL3/include")
 target_compile_definitions(MT2MultiplayerPlugin PRIVATE MT2MP_FRAMEWORK_PLUGIN
-    MT2MP_EXPORTS NOMINMAX WIN32_LEAN_AND_MEAN ${MT2_FRAMEWORK_VERSION_DEFINITIONS})
+    MT2MP_EXPORTS NOMINMAX WIN32_LEAN_AND_MEAN)
+# The pin version reaches the compiler through a forced header instead of the command line. Macro
+# definitions leave no trace in preprocessed output, so a raised pin changes the compiler cache key only of
+# sources that expand them (src/core/framework_version.h), not of every plugin source.
+set(framework_pin_header "${CMAKE_CURRENT_BINARY_DIR}/mt2mp_framework_pin.h")
+list(TRANSFORM MT2_FRAMEWORK_VERSION_DEFINITIONS REPLACE "^([A-Z0-9_]+)=(.*)$" "#define \\1 \\2" OUTPUT_VARIABLE pin_defines)
+list(JOIN pin_defines "\n" pin_defines)
+file(CONFIGURE OUTPUT "${framework_pin_header}" CONTENT "#pragma once\n${pin_defines}\n")
+target_compile_options(MT2MultiplayerPlugin PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/FI${framework_pin_header}>")
 # Lab and players run this same DLL. The diagnostic mailbox, its probe operations and pointer input
 # unlock at runtime only for a launcher test profile (Config::diagnostic_mailbox_enabled).
 target_link_libraries(MT2MultiplayerPlugin PRIVATE "${MT2_FRAMEWORK_VENDOR}/SDL3/lib/x64/SDL3.lib" opengl32 ws2_32 bcrypt version)

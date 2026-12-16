@@ -19,6 +19,9 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 90
+    permissions:
+      actions: write # Delete the older compiled-object caches of this ref.
+      contents: read
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.ci-cache/sccache
       SCCACHE_CACHE_SIZE: 4G
@@ -74,6 +77,7 @@ jobs:
         with:
           version: v0.18.0
       - name: Build plugin, build and run C++ tests
+        id: build
         env:
           BUILD_COMMIT: ${{ github.sha }}
         run: |
@@ -84,6 +88,8 @@ jobs:
           Import-Module (Join-Path $visualStudio 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
           Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           $parallel = [Environment]::ProcessorCount
+          python .github/scripts/ci_cache.py mark --marker .ci-cache/build-start
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           sccache --zero-stats
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python .github/scripts/ci_build.py build --ci-ninja --sdk .ci-deps/framework --commit $env:BUILD_COMMIT
@@ -123,14 +129,40 @@ jobs:
           if (-not (Get-Command sccache -ErrorAction SilentlyContinue)) { throw 'Compiler cache setup did not complete; statistics unavailable' }
           sccache --show-stats
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      # main saves after every push; other refs save only when nothing was restored, so PRs read main's
-      # cache and the repository stays under the 10 GB cache limit. always() keeps a timed-out cold build.
+      # Every branch and PR saves its own cache, and the restore finds the cache of its own ref before
+      # main's, so a rerun or the next push of a PR hits its own objects. The saved cache holds only the
+      # objects of a finished build, and each ref keeps only its newest cache. A failed, cancelled or
+      # timed-out build keeps every entry, so its partial progress adds to the old cache instead of
+      # replacing it. Tags build released commits and save nothing.
+      - name: Drop compiled objects this build did not use
+        id: object_prune
+        if: ${{ always() && steps.object_cache.outcome == 'success' && steps.object_cache.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          # The server writes entries after it answers the compiler; stopping it flushes them.
+          sccache --stop-server
+          if ($LASTEXITCODE) { Write-Host "::warning::sccache server stop failed with exit code $LASTEXITCODE" }
+          if ($env:BUILD_OUTCOME -ne 'success') {
+            Write-Host "info: build outcome $env:BUILD_OUTCOME; the cache keeps all entries"
+            exit 0
+          }
+          python .github/scripts/ci_cache.py prune --dir .ci-cache/sccache --marker .ci-cache/build-start
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Save compiled objects
-        if: ${{ always() && steps.object_cache.outcome == 'success' && steps.object_cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || steps.object_cache.outputs.cache-matched-key == '') }}
+        id: object_save
+        if: ${{ always() && steps.object_prune.outcome == 'success' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .ci-cache/sccache
           key: ${{ steps.object_cache.outputs.cache-primary-key }}
+      - name: Delete older compiled objects of this ref
+        if: ${{ always() && steps.object_save.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python .github/scripts/ci_cache.py drop-older --repo $env:GITHUB_REPOSITORY --prefix windows-sccache-v2-${{ runner.os }}-x64-msvc- --ref $env:GITHUB_REF --keep '${{ steps.object_cache.outputs.cache-primary-key }}'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Keep exact native build and release ZIP
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

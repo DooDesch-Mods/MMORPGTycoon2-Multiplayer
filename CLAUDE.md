@@ -24,7 +24,7 @@ Native Multiplayer plugin (`MT2MultiplayerPlugin.dll`) for the MT2 Mod Framework
 
 ## Traps
 
-- Release: version in `mod.json` plus a `## <version>` section in `CHANGELOG.md`, merge, then push tag `v<version>`. `release.yml` builds, creates the GitHub release and uploads to Nexus. Never publish from a branch.
+- Release: version in `mod.json` plus a `## <version>` section in `CHANGELOG.md`, merge, then push tag `v<version>`. `release.yml` takes the DLL, receipt and ZIP checked by the main CI run of the tagged commit (it builds only when that run is missing, cancelled or its artifact expired), creates the GitHub release and uploads to Nexus. Never publish from a branch.
 - Raising the pin raises the minimum Framework Runtime players need.
 
 ## Rules

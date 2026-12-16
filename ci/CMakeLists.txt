@@ -270,3 +270,5 @@ include("${CMAKE_CURRENT_LIST_DIR}/ordered_checks.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/startup_calendar_checks.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/hud_calendar_checks.cmake")
 
+
+include("${CMAKE_CURRENT_LIST_DIR}/shared_objects.cmake")

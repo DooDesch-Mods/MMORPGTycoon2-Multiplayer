@@ -1,6 +1,8 @@
 name: Release
 
-# A pushed tag v<mod.json version> builds, packages and publishes that version.
+# A pushed tag v<mod.json version> publishes that version. The release takes the DLL, its build receipt
+# and the ZIP from the main CI run that checked the tagged commit; it builds the commit itself only when
+# no such run exists, it was cancelled or its artifact expired.
 on:
   push:
     tags: ['v*']
@@ -9,14 +11,40 @@ permissions:
   contents: read
 
 jobs:
+  checked:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      actions: read # Read the main CI run and its artifact.
+      contents: read
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Find the main CI run of the tagged commit
+        id: find
+        run: python3 .github/scripts/checked_run.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+
   build:
+    needs: checked
+    if: needs.checked.outputs.run_id == ''
+    permissions:
+      actions: write # Required by windows.yml; a tag build saves and deletes no cache.
+      contents: read
     uses: ./.github/workflows/windows.yml
 
   release:
-    needs: build
+    needs: [checked, build]
+    if: ${{ !cancelled() && needs.checked.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read # Download the artifact of the main CI run.
       contents: write # Create the GitHub release.
     concurrency:
       group: release
@@ -28,15 +56,31 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - name: Download the build checked by main CI
+        if: needs.checked.outputs.run_id != ''
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: multiplayer-framework-build
           path: dist
-      - name: Check tag, ZIP and changelog
+          run-id: ${{ needs.checked.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Download the build of this run
+        if: needs.checked.outputs.run_id == ''
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: multiplayer-framework-build
+          path: dist
+      - name: Check tag, receipt, ZIP and changelog
         id: release
         run: |
           version="$(jq -r .version mod.json)"
           if [ "$TAG" != "v$version" ]; then echo "::error::Tag $TAG differs from mod.json version $version"; exit 1; fi
+          receipt="dist/.ci-build/mod-forced/bin/Release/framework-build.json"
+          built="$(jq -r .source_commit "$receipt")"
+          if [ "$built" != "$GITHUB_SHA" ]; then echo "::error::Build receipt names commit $built, the tag points to $GITHUB_SHA"; exit 1; fi
+          if [ "$(jq -r .version "$receipt")" != "$version" ]; then echo "::error::Build receipt version differs from $version"; exit 1; fi
+          dll="$(dirname "$receipt")/MT2MultiplayerPlugin.dll"
+          if [ "$(sha256sum "$dll" | cut -d' ' -f1)" != "$(jq -r .dll_sha256 "$receipt")" ]; then echo "::error::$dll differs from its build receipt"; exit 1; fi
           zip="dist/artifacts/MMORPGTycoon2-Multiplayer-v$version-windows-x64.zip"
           if [ ! -s "$zip" ]; then echo "::error::Release ZIP $zip is missing"; exit 1; fi
           awk -v heading="## $version" '$0 == heading {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md > dist/changes.md
