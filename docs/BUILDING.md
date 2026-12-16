@@ -27,7 +27,7 @@ foreach ($f in Get-ChildItem test, tools -Recurse -File -Filter 'test_*.py') {
 
 Each Python test file runs in its own process; the `test/mcp` modules share module state and fail when loaded together.
 
-The [Windows workflow](../.github/workflows/windows.yml) runs the same commands in one job, builds the native Framework plugin and packages the release ZIP. It does not launch the game or load the plugin. A successful build does not prove gameplay behavior.
+The [Windows workflow](../.github/workflows/windows.yml) runs the same commands in two parallel jobs: one builds the native Framework plugin, runs the Python tests and packages the release ZIP, the other builds and runs the C++ source tests. It does not launch the game or load the plugin. A successful build does not prove gameplay behavior.
 
 ## Plugin
 
