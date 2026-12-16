@@ -64,7 +64,8 @@ class LabGateSourceTests(unittest.TestCase):
         self.assertEqual(hits, [], 'lab and players run one DLL; diagnostics unlock at runtime only')
 
 
-PRODUCTION_OPERATIONS = {'capture_local_snapshot', 'capture_recovery_snapshot', 'capture_snapshot', 'load_snapshot', 'save_native'}
+PRODUCTION_OPERATIONS = {'capture_local_snapshot', 'capture_recovery_snapshot', 'capture_resync_snapshot', 'capture_snapshot',
+                         'load_snapshot', 'save_native'}
 OPERATION_COMPARISON = re.compile(r'\b(?:operation|op)\s*==\s*"([a-z_]+)"|at\("op"\)\s*==\s*"([a-z_]+)"')
 
 
