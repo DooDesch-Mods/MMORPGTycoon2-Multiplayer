@@ -41,6 +41,10 @@ private:
     OwnerMemo memo_;OwnerMemo* previous_;
 };
 }
+bool with_shared_owner_reads(const std::function<bool(std::string&)>& read,std::string& error){
+    OwnerReadScope owners;
+    return read(error)&&owners.finish(error);
+}
 bool registered(const std::string& snapshot,const std::string& key,uint64_t uid){
     const auto found=registry.find(registry_id(snapshot,key));
     return found!=registry.end()&&found->second.generation==registry_generation&&found->second.snapshot==snapshot&&

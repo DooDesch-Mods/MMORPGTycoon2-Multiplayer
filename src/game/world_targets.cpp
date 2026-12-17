@@ -295,7 +295,10 @@ bool collect_bindings_body(json& out,std::string& error,BindingDetails details,c
 }
 bool collect_bindings(json& out,std::string& error,BindingDetails details,const std::set<uint64_t>* omit_metadata=nullptr){
     host::RootSceneryReadBatch batch;json pending;
-    if(!collect_bindings_body(pending,error,details,omit_metadata)){out=std::move(pending);return false;}
+    // Every retained Scene Scenery binding resolves its owner; one shared pool
+    // read keeps that linear in the number of bindings.
+    if(!scene_scenery::with_shared_owner_reads([&](std::string& why){return collect_bindings_body(pending,why,details,omit_metadata);},error)){
+        out=std::move(pending);return false;}
     if(!batch.finish(error)){out=json::object();return false;}
     out=std::move(pending);return true;
 }
@@ -776,7 +779,7 @@ bool with_local_target_batch(uintptr_t manager,const std::function<bool(const Lo
         if(saved.generation==registry_generation&&saved.world==actual&&saved.snapshot==snapshot&&saved.scene_owner!="retired"){retained=true;break;}}
     const bool warm=!unknown_locked&&admitted_world==actual&&retained&&!scene_scenery::saved_admission_pending();
     json sources;const auto collect_start=clock::now();
-    if(!warm&&!collect_bindings_body(sources,error,BindingDetails::Identity))return false;
+    if(!warm&&!scene_scenery::with_shared_owner_reads([&](std::string& why){return collect_bindings_body(sources,why,BindingDetails::Identity);},error))return false;
     const auto collect_us=std::chrono::duration_cast<std::chrono::microseconds>(clock::now()-collect_start).count();
     const auto generation=registry_generation;
     const auto stable=[&](std::string& why){
