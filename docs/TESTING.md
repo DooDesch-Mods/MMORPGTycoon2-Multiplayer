@@ -6,7 +6,9 @@ input, another player's process, or private save profiles.
 ## Shared New World flow
 
 Start two instances with `tools/framework_local_test.py`. Retain its `run.json`,
-the frozen plugin DLL and the Framework DLL checksum. Then run:
+the frozen plugin DLL and the Framework DLL checksum. Each launch deletes older
+directories under `<test-root>/runs` so that `--keep-runs` (default 3) remain,
+including the previous run; a run with a live process stays. Then run:
 
 ```powershell
 python -B -X utf8 tools/lobby_ui/creation_acceptance.py `
