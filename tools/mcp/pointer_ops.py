@@ -10,7 +10,7 @@ COORDINATE = {"type": "number", "minimum": 0, "maximum": 16384}
 GESTURES = ("click", "double_click", "down", "up", "move", "drag", "wheel", "key")
 STEP_ACTIONS = GESTURES + ("wait",)
 ACTIONS = GESTURES + ("window", "sequence")
-MAX_STEPS, MAX_WAIT_FRAMES = 200, 600
+MAX_STEPS, MAX_WAIT_FRAMES, MAX_SPACING = 200, 600, 10
 GESTURE_FIELDS = {
     "x": COORDINATE, "y": COORDINATE, "x2": COORDINATE, "y2": COORDINATE,
     "button": {"type": "string", "enum": ["left", "right", "middle"]},
@@ -26,6 +26,7 @@ FIELDS = dict(GESTURE_FIELDS, **{
     "width": {"type": "integer", "minimum": 640, "maximum": 3840},
     "height": {"type": "integer", "minimum": 360, "maximum": 2160},
     "bordered": {"type": "boolean"},
+    "spacing": {"type": "integer", "minimum": 0, "maximum": MAX_SPACING},
     "steps": {"type": "array", "minItems": 1, "maxItems": MAX_STEPS, "items": STEP},
 })
 REQUIRED = {
@@ -33,7 +34,8 @@ REQUIRED = {
     "drag": {"x", "y", "x2", "y2"}, "wheel": {"x", "y", "wheel"}, "key": {"scancode"}, "window": {"width", "height", "bordered"},
     "sequence": {"steps"}, "wait": {"frames"},
 }
-OPTIONAL = {"click": {"button"}, "double_click": {"button"}, "down": {"button"}, "up": {"button"}, "drag": {"button"}}
+OPTIONAL = {"click": {"button", "spacing"}, "double_click": {"button", "spacing"}, "down": {"button"}, "up": {"button"},
+            "drag": {"button", "spacing"}, "sequence": {"spacing"}}
 SCHEMAS = {
     "native_pointer": {"type": "object", "properties": FIELDS, "required": ["token", "action"], "additionalProperties": False},
     "read_pointer": {"type": "object", "properties": {"token": UUID}, "required": ["token"], "additionalProperties": False},
@@ -42,7 +44,8 @@ DESCRIPTIONS = {
     "native_pointer": "Queue one synthetic gesture (click, double_click, down, up, move, drag, wheel or key) in the owned "
                       "test window, a sequence of up to 200 such steps and waits (steps; a wait step holds frames 1 through 600) "
                       "under one token, or set the window size (window). Coordinates are window pixels. Events enter SDL's device "
-                      "ingress on the game thread, one every two frames; the OS cursor and focus stay untouched. Preserve the token "
+                      "ingress on the game thread, one every two frames (spacing sets 0 through 10; 0 sends all events up to the next wait "
+                      "in one frame); the OS cursor and focus stay untouched. Preserve the token "
                       "and read its receipt.",
     "read_pointer": "Read the receipt of a queued synthetic gesture by its token: events sent, done and error.",
 }
@@ -60,7 +63,8 @@ def check(where, action, args, extra):
         raise RuntimeErrorDetail("invalid_args", f"{where} scancode requires an SDL scancode 1 through 511")
     if "button" in args and args["button"] not in ("left", "right", "middle"):
         raise RuntimeErrorDetail("invalid_args", f"{where} button requires left, right or middle")
-    for key, low, high in (("width", 640, 3840), ("height", 360, 2160), ("frames", 1, MAX_WAIT_FRAMES)):
+    for key, low, high in (("width", 640, 3840), ("height", 360, 2160), ("frames", 1, MAX_WAIT_FRAMES),
+                            ("spacing", 0, MAX_SPACING)):
         if key in args and (type(args[key]) is not int or not low <= args[key] <= high):
             raise RuntimeErrorDetail("invalid_args", f"{where} {key} requires an integer {low} through {high}")
     if "bordered" in args and type(args["bordered"]) is not bool:

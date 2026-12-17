@@ -112,18 +112,21 @@ with stable ids such as `bar:Edit/tab:Buildings`; `ui_state`, `ui_click` and
 `state_session`, `state_digest` and `state_tool` are the typed reads. Every
 operation is declared in `src/lab/op_specs.cpp`, and `tools/mcp/lab_api_ops.json`
 is generated from it (`test_lab_api --dump <path>`); the blocks are in
-`tools/e2e/lab_api_blocks.py`. All of it answers only in a lab profile. A tab is
-pressed through its native `Tab::Press`. A slot or another control below a
-content pane has no press method of its own, so `ui_click` and `tool_select`
-with `slot` queue one synthetic click at the element's centre (from the layout
-rectangle `ui_list` reports and the window size) and the block confirms it by the
-changed cursor behavior of `state_tool`. A hidden bar or a hidden ancestor refuses
-the click. `ui_raw` dumps an element's native object, or the object one of its
+`tools/e2e/lab_api_blocks.py`. All of it answers only in a lab profile, paused or
+running. A tab, a slot or another control below a content pane is pressed with
+one synthetic click at the element's centre (from the layout rectangle `ui_list`
+reports and the window size). A tab is confirmed when it reads active, a slot by
+the changed cursor behavior of `state_tool`. The Default tool (Interact slot 0)
+changes nothing while the Default behavior already runs, so `tool_select` with
+`"cursor": "default"` skips the click then and otherwise waits for the Default
+behavior. A hidden bar or a hidden ancestor refuses the click. `ui_raw` dumps an element's native object, or the object one of its
 pointer fields points to (`follow`), to find fields.
 
 Synthetic input (`click`, `drag`, `hover`, `wheel`, `key`) uses the MCP tool
 `game_native_pointer`. It feeds SDL's own device ingress on the game thread,
-one event every two frames, at window pixels of the 1280x720 lab window.
+one event every two frames, at window pixels of the 1280x720 lab window. A
+`spacing` of 0 on `click` sends the move, press and release in one frame, so the
+game reads them in one input drain, as a fast physical click within one tick.
 `screenshot` captures a window without focus, so coordinates can be read from
 the image. Each input block starts one MCP job (about 10 s); `sequence` runs up
 to 200 gestures and `{"action": "wait", "frames": N}` steps under one job, for

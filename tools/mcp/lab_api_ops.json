@@ -39,7 +39,7 @@
       "name": "ui_state"
     },
     {
-      "doc": "Press one UI element by its id; the caller passes no coordinates. A tab runs the game's own press path and confirmed is true when it is active afterwards. A control below a content pane gets one synthetic click at its centre: the result is queued with confirmed false, and the caller reads the effect (state_tool) and never presses again.",
+      "doc": "Press one UI element by its id; the caller passes no coordinates. The element gets one synthetic click at its centre: the result is queued with confirmed false (an already active tab is confirmed without a click), and the caller reads the effect (ui_state for a tab, state_tool for a control) and never presses again.",
       "fields": [
         {
           "doc": "Element id from ui_list.",
@@ -90,17 +90,10 @@
       "doc": "Select a toolbar family (the action bar tab) and report the slots below it. confirmed is true when the family tab is active and its content is ready. With slot, the tab must already be ready and the slot gets one click; the result is queued and carries cursor_before, and the caller confirms with state_tool.",
       "fields": [
         {
-          "doc": "Toolbar family.",
+          "doc": "Toolbar family: the name of a visible action bar tab, for example Buildings, Interact or NPCs.",
           "name": "family",
           "required": true,
-          "type": "string",
-          "values": [
-            "Buildings",
-            "Network",
-            "Scenery",
-            "Terrain",
-            "Interact"
-          ]
+          "type": "string"
         },
         {
           "doc": "Caller-chosen lowercase UUID that names this action; it is used once and its receipt stays readable.",

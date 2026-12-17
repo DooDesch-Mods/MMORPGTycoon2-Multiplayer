@@ -67,7 +67,8 @@ void argument_validation(){
 
     const Spec& select=*find_spec("tool_select");
     require(validate(select,{{"family","Buildings"},{"token",token},{"slot",4}},error),"family and slot pass");
-    require(!validate(select,{{"family","Roads"},{"token",token}},error)&&error.find("no value Roads")!=std::string::npos,"family outside the list is refused");
+    require(validate(select,{{"family","NPCs"},{"token",token}},error),"any tab name passes; the game refuses an absent tab");
+    require(!validate(select,{{"family",5},{"token",token}},error),"a family that is not text is refused");
     require(!validate(select,{{"family","Buildings"},{"token",token},{"slot",-1}},error),"slot below the bound is refused");
     require(!validate(select,{{"family","Buildings"},{"token",token},{"slot",256}},error),"slot above the bound is refused");
     require(!validate(select,{{"family","Buildings"},{"token",token},{"slot",1.5}},error)&&error.find("integer")!=std::string::npos,"fractional slot is refused");
