@@ -13,6 +13,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -374,6 +375,79 @@ def archive_previous(root, manifest):
         log("info", f"previous run and its private profile evidence retained: {archive}")
 
 
+def clear_readonly(function, path, error):
+    # Game files copied with copy2 can keep a read-only attribute, which blocks deletion on Windows.
+    if not isinstance(error, PermissionError):
+        raise error
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
+
+
+def live_run_process(run, root, processes):
+    """Return why a run must stay because a recorded process may still use it, else None."""
+    path = run / "run.json"
+    if not path.exists():
+        return None
+    try:
+        manifest = read_json(path)
+        validate_manifest(manifest, root)
+        for record in manifest["processes"]:
+            state = processes.inspect(record)
+            if state == "alive":
+                return f"{record['role']} pid={record['pid']} is alive"
+    except (OSError, ValueError, KeyError, TypeError, LaunchError) as error:
+        return f"process state unknown: {error}"
+    return None
+
+
+def prune_runs(root, previous, keep, processes):
+    """Delete the oldest run directories so at most `keep` runs remain before a new run starts.
+
+    Every run holds a full game copy per peer, so unpruned runs fill the disk within a day of
+    test runs. The previous run always stays as evidence, and so does a run whose processes live.
+    """
+    runs = safe_path(root / "runs", root)
+    if not runs.is_dir():
+        log("info", f"run retention: no runs directory yet: {runs}")
+        return
+    candidates = []
+    for path in runs.iterdir():
+        try:
+            uuid.UUID(path.name)
+        except ValueError:
+            log("warn", f"run retention: skip entry without a run id name: {path}")
+            continue
+        if not path.is_dir() or path.is_symlink() or path.is_junction():
+            log("warn", f"run retention: skip entry that is no plain directory: {path}")
+            continue
+        candidates.append(path)
+    created = lambda path: getattr(path.stat(), "st_birthtime", path.stat().st_mtime)
+    candidates.sort(key=created, reverse=True)
+    previous_id = previous["run_id"] if previous else None
+    kept = sum(1 for path in candidates if path.name == previous_id)
+    deleted = 0
+    for path in candidates:
+        if path.name == previous_id:
+            continue
+        if kept < keep:
+            kept += 1
+            continue
+        reason = live_run_process(path, root, processes)
+        if reason:
+            kept += 1
+            log("warn", f"run retention: keep {path}: {reason}")
+            continue
+        try:
+            shutil.rmtree(path, onexc=clear_readonly)
+        except OSError as error:
+            kept += 1
+            log("error", f"run retention: delete {path} failed: {error}")
+            continue
+        deleted += 1
+        log("info", f"run retention: deleted {path}")
+    log("info", f"run retention: kept={kept} deleted={deleted} keep={keep} runs={runs}")
+
+
 def checked_source(path):
     path = Path(os.path.abspath(path))
     safe_path(path, path)
@@ -701,6 +775,7 @@ def launch(args, processes):
     metagame = load_metagame_fixture(getattr(args, "metagame_fixture", None))
     files = source_files(source, args, metagame) if metagame is not None else source_files(source, args)
     archive_previous(root, previous)
+    prune_runs(root, previous, getattr(args, "keep_runs", 3), processes)
     run_id = str(uuid.uuid4())
     runtimes = [root / "runs" / run_id / ("host" if peer == 1 else f"client-{peer - 1}") for peer in range(1, args.players + 1)]
     for runtime in runtimes:
@@ -832,6 +907,8 @@ def parser():
     result.add_argument("--relay-port", type=int, default=47010)
     result.add_argument("--control-port", type=int, default=47001)
     result.add_argument("--ready-timeout", type=float, default=60)
+    result.add_argument("--keep-runs", type=int, default=3,
+                        help="Run directories kept under <test-root>/runs, counting the previous run, before a launch adds a new one")
     return result
 
 
@@ -843,6 +920,9 @@ def main(argv=None):
         return 2
     if not (0 < args.ready_timeout <= 4294967.295) or not (1 <= args.relay_port <= 65535) or not (1 <= args.control_port <= 65534):
         log("error", "invalid timeout or port range")
+        return 2
+    if args.keep_runs < 1:
+        log("error", f"--keep-runs={args.keep_runs} required=1 or more; the previous run always stays")
         return 2
     if args.relay_port in range(args.control_port, args.control_port + args.players):
         log("error", "relay port overlaps a control port")
