@@ -1,6 +1,6 @@
 {
   "$schema": "./coop-status.schema.json",
-  "mod_version": "0.1.0-beta.39",
+  "mod_version": "0.1.0-beta.40",
   "game_build": "26719430",
   "framework_runtime": "0.6.7",
   "vortex_min_version": "2.8.2",
@@ -1448,9 +1448,14 @@
       "id": "buy-region",
       "group": "regions",
       "name": "Buy a region",
-      "internal_status": "implemented_untested",
-      "note": "Shared, not yet tried in game. You need it before you can paint terrain.",
-      "last_checked": null,
+      "internal_status": "partial",
+      "note": "Buying one region matched in both games. You need it before you can paint terrain.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.39",
+        "game_build": "26719430",
+        "date": "2026-12-24",
+        "evidence": "lab gestures sv_region run 5738c061 (local lab run, not in the repo), pull request build 35d6977, equal digests"
+      },
       "risk": null,
       "risk_family": null,
       "test_priority": 2,
