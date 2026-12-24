@@ -44,6 +44,11 @@ inline void phase(const char* next){
 inline bool fail(const std::string& cause,std::string& error){
     if(state.failure.empty()){
         state.failure=cause.empty()?"Ordered startup failed without a cause":cause;
+        // A lost connection surfaces as a failed native step; its own cause is what the player has to read.
+        if(!net::session_wire::connected()){
+            const auto transport=net::session_wire::failure_reason();
+            if(!transport.empty()&&state.failure.find(transport)==std::string::npos)state.failure+="; "+transport;
+        }
         state.failed_phase=state.phase;
         LOG_ERROR("[OrderedStartup] {} phase={}",state.failure,state.phase);phase("failed");
         typed_action_runtime::mark_ordered_terminal();

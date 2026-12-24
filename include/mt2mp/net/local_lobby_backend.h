@@ -57,6 +57,7 @@ public:
     }
     // The relay's own cause for the last refused admission.
     std::string admission_error() const override { return last_error_; }
+    lobby::Refusal refusal() const override { return last_error_.empty() ? lobby::Refusal::None : lobby::Refusal::Failed; }
 
 private:
     void admit(bool as_host, Done done) {

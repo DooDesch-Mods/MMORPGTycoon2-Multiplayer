@@ -24,9 +24,26 @@ const char* cause_name(Cause cause) {
     case Cause::NotJoinable: return "not_joinable";
     case Cause::BuildMismatch: return "build_mismatch";
     case Cause::MetadataFailed: return "metadata_failed";
+    case Cause::HostLeft: return "host_left";
     case Cause::HostLost: return "host_lost";
     case Cause::LobbyLost: return "lobby_lost";
     case Cause::SessionFailed: return "session_failed";
+    }
+    return "unknown";
+}
+
+const char* refusal_name(Refusal refusal) {
+    switch (refusal) {
+    case Refusal::None: return "none";
+    case Refusal::Failed: return "failed";
+    case Refusal::Unavailable: return "unavailable";
+    case Refusal::Offline: return "offline";
+    case Refusal::Gone: return "gone";
+    case Refusal::Full: return "full";
+    case Refusal::NotAllowed: return "not_allowed";
+    case Refusal::Blocked: return "blocked";
+    case Refusal::Limited: return "limited";
+    case Refusal::RateLimited: return "rate_limited";
     }
     return "unknown";
 }
@@ -84,6 +101,7 @@ bool Lobby::host(bool is_public, const std::string& host_name, Clock::time_point
         return false;
     }
     role_ = Role::Host;
+    target_ = 0;
     state_ = State::Admitting;
     started_ = now;
     host_name_ = host_name;
@@ -106,6 +124,7 @@ bool Lobby::join(uint64_t lobby_id, Clock::time_point now, std::string& error) {
         return false;
     }
     role_ = Role::Client;
+    target_ = lobby_id;
     state_ = State::Admitting;
     started_ = now;
     const auto generation = ++generation_;
@@ -123,6 +142,7 @@ void Lobby::admitted(bool as_host, bool ok, uint64_t id, uint64_t generation) {
     if (!ok) {
         role_ = Role::None;
         const auto reason = backend_.admission_error();
+        refusal_ = backend_.refusal();
         fail(Cause::AdmissionFailed, "lobby admission rejected: " + (reason.empty() ? std::string("no reason given") : reason));
         return;
     }
@@ -259,6 +279,7 @@ void Lobby::finish_leave() {
     state_ = State::Idle;
     role_ = Role::None;
     cause_ = Cause::None;
+    refusal_ = Refusal::None;
     detail_.clear();
     host_id_ = 0;
     progress_ = {};
@@ -279,9 +300,11 @@ void Lobby::update(const Progress& progress, Clock::time_point now) {
         }
         return;
     case State::Leaving:
-        if (!backend_.in_lobby()) finish_leave();
+        // The session still needs its lobby while the game saves; the limit counts from the end of that work.
+        if (progress.leaving) started_ = now;
+        else if (!backend_.in_lobby()) finish_leave();
         else if (now - started_ > leaving_limit) {
-            log(LogLevel::Warn, "[Lobby] Retirement did not finish within 10 seconds; leaving the lobby now");
+            log(LogLevel::Warn, "[Lobby] The game reported no retirement for 10 seconds; leaving the lobby now");
             finish_leave();
         }
         return;
@@ -292,11 +315,17 @@ void Lobby::update(const Progress& progress, Clock::time_point now) {
         fail(Cause::LobbyLost, "The lobby is no longer joined");
         return;
     }
-    if (role_ == Role::Client && backend_.owner() != host_id_) {
-        fail(Cause::HostLost, "Lobby Host changed or left");
-        return;
+    if (role_ == Role::Client) {
+        // Steam can name no owner for a moment; only another owner means that the Host is gone.
+        const auto owner = backend_.owner();
+        if (!host_id_) host_id_ = owner;
+        if (owner && owner != host_id_) {
+            if (backend_.data(key_state) == "leaving") fail(Cause::HostLeft, "The Host closed the lobby");
+            else fail(Cause::HostLost, "The Host left the lobby without closing it");
+            return;
+        }
     }
-    if (progress.failed) fail(Cause::SessionFailed, "Session reported a failure");
+    if (!progress.failure.empty()) fail(Cause::SessionFailed, progress.failure);
     else state_ = progress.playing ? State::Playing : progress.preparing ? State::Preparing : State::Open;
     sync_publication();
 }

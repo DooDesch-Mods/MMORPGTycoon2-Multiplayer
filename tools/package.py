@@ -87,6 +87,10 @@ def collect(root, build, freeze, multiplayer_package=None, release_version=None,
         raise ValueError("built plugin version differs from Multiplayer manifest")
     entries = {"MT2MultiplayerPlugin.dll": binary, "mod.json": manifest_bytes,
                "assets/multiplayer.png": regular_bytes(root / "assets/ui/desktop_multiplayer/multiplayer.png")}
+    sprites = sorted((root / "assets/ui/lobby").glob("*.png"))
+    if not sprites:
+        raise ValueError("lobby sprites are missing: assets/ui/lobby")
+    entries.update({"assets/lobby/" + path.name: regular_bytes(path) for path in sprites})
     notices = {
         "LICENSE.md": root / "LICENSE.md",
         "THIRD_PARTY_NOTICES.md": root / "THIRD_PARTY_NOTICES.md",

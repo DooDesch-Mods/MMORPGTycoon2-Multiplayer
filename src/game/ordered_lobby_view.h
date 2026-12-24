@@ -1,6 +1,5 @@
 #pragma once
 #include <native_steps_draft.h>
-#include "ordered_failure_text.h"
 #include <string>
 #include <string_view>
 namespace mt2mp::game::native_lobby {
@@ -21,19 +20,7 @@ inline bool ordered_service_receipt(const MT2FW_MT2_StepReceipt& r,uint64_t thre
          (r.phase==MT2FW_MT2_STEP_FAILED&&r.workers_held==1));
 }
 inline bool ordered_action_allowed(std::string_view id){
-    return id=="leave"||id=="invite"||id=="chat_send"||id=="report"||id=="report_back"||id=="report_send"||id=="report_auto";
-}
-inline std::string ordered_heading(const OrderedView& view){
-    return !view.failure.empty()?"Session failed":view.leaving?"Leaving session":view.started?"Playing together":"Loading shared world";
-}
-inline std::string ordered_detail(const OrderedView& view){
-    if(!view.failure.empty())return ordered_failure_text(view.failure,view.failed_phase);
-    if(view.leaving)return "Waiting for the game to return to the main menu.";
-    if(view.phase=="preparing_membership")return "Preparing the shared world for joining players.";
-    if(view.started)return "Shared world is running.";
-    if(view.phase=="waiting_for_matching_worlds")return "Checking that both worlds match.";
-    if(view.phase=="receiving_world"||view.phase=="waiting_for_verified_files")return "Receiving the shared world.";
-    return "Preparing the shared world.";
+    return id=="leave"||id=="invite"||id.starts_with("slot_invite")||id=="invite_accept"||id=="invite_dismiss"||id=="chat_send"||id=="report"||id=="report_back"||id=="report_send"||id=="report_auto";
 }
 bool ordered_tick(const OrderedView&,const MT2FW_MT2_StepReceipt&,std::string& error);
 // Same lobby UI between world selection and the Step service binding, where no service receipt exists yet.

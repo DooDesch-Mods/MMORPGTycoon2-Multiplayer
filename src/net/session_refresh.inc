@@ -21,13 +21,14 @@ bool refresh_membership(std::string& error){
         if(!bound||ended||own!=1||!refresh_allowed||!actions_suspended||current_world_epoch())
             return fail("Steam membership refresh requires retired Host world and action handler",error);
         auto& mm=SteamMatchmaking::instance();
-        const auto slots=actual_members();
+        std::string cause;membership::Slots slots,numbers;
+        if(!actual_members(SteamNetworking::instance().local_steam_id(),slots,numbers,cause))return fail(cause,error);
         if(mm.current_lobby_id()!=lobby||slots[1]!=ids[1])return fail("Steam membership refresh original Host/lobby lost",error);
         if(!pending_session){
             pending_session=nonce();
             if(pending_session==current_session)return fail("Steam membership nonce repeated; no publication attempted",error);
-            const auto text=membership::encode({lobby,pending_session,slots},own_build).dump();
-            std::string cause;if(!mm.publish_lobby_data("mt2mp_session",text,cause))return fail(cause,error);
+            const auto text=membership::encode({lobby,pending_session,slots,numbers},own_build).dump();
+            if(!mm.publish_lobby_data("mt2mp_session",text,cause))return fail(cause,error);
         }
         if(!binding(error,false))return false;
         if(pending_session){error="info: awaiting refreshed Host metadata readback";return false;}

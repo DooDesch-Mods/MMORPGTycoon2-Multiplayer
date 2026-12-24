@@ -33,13 +33,13 @@ nlohmann::json framework_new_world_receipt,framework_new_world_observation;
 nlohmann::json framework_last_action;
 std::string framework_report_comment;
 net::avatars::Provider framework_avatars;
-bool framework_avatar_attempted=false,framework_avatar_ready=false,framework_busy_notice=false;
-void* framework_picker_restore_owner=nullptr;
-uint64_t framework_picker_restore_generation=0;
+bool framework_avatar_attempted=false,framework_avatar_ready=false;
 bool framework_picker_rendered=false;
 uint32_t framework_picker_rendered_rows=0;
 std::array<std::string,4> framework_avatar_paths;
-std::string framework_host_name,framework_host_visibility;
+// The image of each member by the same ID the snapshot uses.
+std::map<uint64_t,std::string> framework_member_avatars;
+lobby_snapshot::Visibility framework_visibility=lobby_snapshot::Visibility::Unknown;
 lobby_assets::Provider framework_assets;
 bool framework_assets_attempted=false;
 std::string framework_avatar_error;
@@ -62,9 +62,11 @@ nlohmann::json framework_response,framework_app_response;
 const std::map<std::string,std::string> framework_commands={
     {"report","MT2MPReport"},{"report_send","MT2MPReportSend"},{"report_back","MT2MPReportBack"},{"report_auto","MT2MPReportAutomatic"},
     {"host","MT2MPHost"},{"host_public","MT2MPHostPublic"},{"search","MT2MPSearch"},{"join","MT2MPJoin"},
-    {"invite","MT2MPInvite"},{"pick","MT2MPPickWorld"},{"new_world","MT2MPNewWorld"},{"start","MT2MPStart"},{"leave","MT2MPLeave"},{"chat_send","MT2MPChatSend"},
+    {"invite","MT2MPInvite"},{"slot_invite0","MT2MPInvite"},{"slot_invite1","MT2MPInvite"},{"slot_invite2","MT2MPInvite"},{"slot_invite3","MT2MPInvite"},
+    {"invite_accept","MT2MPAcceptInvite"},{"invite_dismiss","MT2MPDismissInvite"},{"cancel","MT2MPCancel"},{"ready","MT2MPReady"},
+    {"pick","MT2MPPickWorld"},{"new_world","MT2MPNewWorld"},{"start","MT2MPStart"},{"leave","MT2MPLeave"},{"chat_send","MT2MPChatSend"},
     {"list_refresh","MT2MPRefresh"},{"list_previous","MT2MPListPrevious"},{"list_next","MT2MPListNext"},{"list_back","MT2MPListBack"},
-    {"list0","MT2MPList0"},{"list1","MT2MPList1"},{"find0","MT2MPList0"},{"find1","MT2MPList1"}};
+    {"list0","MT2MPList0"},{"list1","MT2MPList1"}};
 bool fail(const std::string&);
 void framework_layout(){
     if(framework_view_initialized)return;
@@ -72,13 +74,10 @@ void framework_layout(){
     framework_view_initialized=true;
 }
 FrameworkWidget* framework_widget(const char* id){
-    framework_layout();auto key=std::string_view(id)=="lobby_id_label"?"lobby_id_hint":id;
-    auto found=framework_widgets.find(key);if(found==framework_widgets.end()){fail("Framework lobby widget is absent: "+std::string(id));return nullptr;}return &found->second;
+    framework_layout();
+    auto found=framework_widgets.find(id);if(found==framework_widgets.end()){fail("Framework lobby widget is absent: "+std::string(id));return nullptr;}return &found->second;
 }
 bool label(const char* id,const std::string& value){auto* widget=framework_widget(id);if(!widget)return false;if(std::string_view(id)=="chat_input"&&value.empty()&&!widget->text.empty())framework_clear_pending=true;widget->text=value;return true;}
-bool button_label(const char* id,const std::string& value){return label(id,value);}
-bool disable(const char* id,bool value){auto* widget=framework_widget(id);if(!widget)return false;widget->disabled=value;return true;}
-bool set_pane_visible(const char* id,bool value){auto* widget=framework_widget(id);if(!widget)return false;widget->visible=value;return true;}
 bool input_text(const char* id,std::string& value,size_t limit){auto* widget=framework_widget(id);if(!widget||widget->type!="input"||widget->text.size()>limit)return false;value=widget->text;return true;}
 // This records intent. Only ui.native's ready/open response confirms visibility.
 DWORD view_show(bool browser,bool visible){
@@ -95,14 +94,23 @@ nlohmann::json framework_request(const char* operation,const nlohmann::json& arg
     if(!result.at("ok").get<bool>())throw std::runtime_error(result.at("error").get<std::string>());
     return result.at("result");
 }
+// The presenter decides what the lobby shows; the report page replaces it as a whole.
 bool framework_effectively_visible(const FrameworkWidget& widget){
-    if(!widget.visible)return false;
-    if(framework_report)return widget.group=="report";
-    if(widget.group=="legacy"||widget.group=="report")return false;
-    if(widget.group=="shell")return true;
-    if(widget.group=="party")return (framework_ordered_selected||admitted())&&(!framework_browser||choosing);
-    if(framework_browser)return widget.group=="browser"||widget.group==(choosing?"picker":"find");
-    return widget.group==((framework_ordered_selected||admitted())?"session":"entry");
+    return widget.visible&&(widget.group=="report")==framework_report;
+}
+lobby_snapshot::Snapshot lobby_view;
+lobby_snapshot::EventFeed lobby_events;
+lobby_ui::Presenter lobby_presenter;
+std::string lobby_sound_error;
+void render_snapshot(){
+    lobby_events.observe(lobby_view);
+    lobby_presenter.apply(lobby_view,framework_widgets,framework_assets.lookup("person").relative_path,std::chrono::steady_clock::now());
+    for(const auto cue:lobby_presenter.take_cues()){
+        std::string error;
+        if(lobby_sound::play(image,cue,error))LOG_INFO("[NativeLobby] Sound played cue={}",int(cue));
+        else if(lobby_sound_error!=error)LOG_WARN("[NativeLobby] {}",error);
+        lobby_sound_error=error;
+    }
 }
 bool framework_reject_unattempted(const std::string& widget,uint64_t sequence,const std::string& detail,std::string& error){
     ++framework_rejected;
@@ -115,7 +123,6 @@ bool framework_apply_response(const nlohmann::json& response,std::string& error)
     framework_response=response;framework_ready=response.at("ready").get<bool>();
     if(!framework_ready){framework_observed_open=false;framework_visibility_known=false;framework_visible=false;framework_suspended=false;error.clear();return true;}
     framework_observed_open=response.at("open").get<bool>();framework_open=framework_observed_open;
-    if(!framework_observed_open)framework_picker_restore_owner=nullptr;
     framework_visibility_known=response.at("visibility_known").get<bool>();
     framework_visible=framework_visibility_known&&response.at("visible").get<bool>();
     framework_suspended=response.at("suspended").get<bool>();
@@ -145,7 +152,6 @@ bool process_panel_toggle(bool available,std::string& error){
     ++toggle_processed;
     if(!available||!ui_owner||GetCurrentThreadId()!=thread){++toggle_failed;error="Framework lobby toggle has no current game-thread UI owner";toggle_error=error;if(toggle_first_error.empty())toggle_first_error=error;return fail(error);}
     ++toggle_attempted;framework_open=!framework_open;framework_browser=false;++toggle_returned;
-    if(!framework_open)framework_picker_restore_owner=nullptr;
     framework_toggle_waiting=true;framework_toggle_target=framework_open;
     // Native confirmation is reported by framework_render, not by this request.
     error.clear();return true;

@@ -41,8 +41,10 @@ uint64_t repeats=0,retiring_packets=0;
 std::vector<std::string> retired_local_snapshots;
 session_binding::Build own_build;
 bool local_build_set=false;
-// Members whose Steam session failed or who went silent; they count as departed until the next lobby.
-std::vector<uint64_t> lost_members;
+// Members whose Steam session failed or who went silent. Steam may list them for a while longer; they count
+// as departed until Steam drops them or they join again.
+struct LostMember {uint64_t id=0,join=0;};
+std::vector<LostMember> lost_members;
 bool local(){return Config::instance().local_test;}
 
 bool fail(const std::string& cause,std::string& error) {
@@ -156,8 +158,10 @@ bool start_wire(std::string& error){
 void follow_session(session::Session& session){
     const auto departed=session.departed();
     for(uint8_t slot=1;slot<=4;++slot){
-        if(!(departed&(1u<<(slot-1)))||!ids[slot]||std::find(lost_members.begin(),lost_members.end(),ids[slot])!=lost_members.end())continue;
-        lost_members.push_back(ids[slot]);
+        if(!(departed&~followed_departed&(1u<<(slot-1)))||!ids[slot])continue;
+        followed_departed|=uint8_t(1u<<(slot-1));
+        lost_members.push_back({ids[slot],joins[slot]});
+        LOG_NET_INFO("[SessionWire] Slot={} left this session epoch; it returns with its next join",slot);
     }
     if(session.restarted_mask())restart_pending=true;
 }
@@ -181,6 +185,7 @@ bool tick(std::string& error) {
         auto& session=*wire->session;
         if(!pump)session.service(Clock::now());
         if(session.state()==session::State::Ended)return fail(failure_text(session.failure()),error);
+        if(session.connected())epoch_connected=true;
         follow_session(session);
         // Messages of a channel nobody claimed yet stay queued.
         for(auto& delivery:session.drain(256,[](uint8_t channel){return handlers.contains(channel);})){
@@ -286,7 +291,7 @@ bool retire_lobby(std::string& error){
     if(SteamMatchmaking::instance().in_lobby()){error="wire retirement requires confirmed lobby absence";return false;}
     const auto closed=stop_wire(true,true);
     if(closed)LOG_NET_INFO("[SessionWire] Steam sessions closed at lobby retirement count={}",closed);
-    lost_members.clear();latched_pending=false;latched_retirement=0;
+    lost_members.clear();joins={};own_join=0;followed_departed=0;epoch_connected=false;latched_pending=false;latched_retirement=0;
     handlers.erase(9);ids={};lobby=own=current_session=pending_session=last_refresh_session=0;mask=0;bound=ended=actions_suspended=false;
     refresh_allowed=restart_pending=false;observed_slots={};
     failure.clear();last_logged.clear();repeats=retiring_packets=0;error.clear();return true;

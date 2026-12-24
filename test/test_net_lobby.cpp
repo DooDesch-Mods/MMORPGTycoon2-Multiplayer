@@ -113,8 +113,7 @@ void admission_timeout_and_cancel() {
     require(host.lobby.state() == State::Failed && host.lobby.cause() == Cause::AdmissionTimeout && host.backend.leaves == 1, "20 s limit cancels the admission");
     directory.stall = false;
     host.tick();
-    require(directory.lobbies.empty() && host.lobby.state() == State::Failed, "late completion leaves again and is discarded");
-    require(host.logged("Cancelled admission callback discarded"), "stale callback logged");
+    require(directory.lobbies.empty() && host.lobby.state() == State::Failed, "the timed-out create opens nothing later");
     host.lobby.leave(host.now);
     host.tick();
     require(host.lobby.state() == State::Idle, "Leave exits the failure");
@@ -124,15 +123,10 @@ void admission_timeout_and_cancel() {
     other.host();
     other.lobby.leave(other.now);
     require(other.lobby.state() == State::Idle && other.backend.leaves == 1, "Leave cancels a pending admission at once");
-    std::string error;
     other.host();
-    require(other.lobby.state() == State::Failed && other.lobby.cause() == Cause::AdmissionFailed, "a new admission waits until the cancelled call returned");
-    other.lobby.left();
+    require(other.lobby.state() == State::Admitting, "the next admission starts at once");
     other.tick(4);
-    require(directory.lobbies.empty() && other.lobby.state() == State::Idle, "cancelled create left the new lobby");
-    other.host();
-    other.tick(4);
-    require(other.lobby.state() == State::Open, "next admission works");
+    require(other.lobby.state() == State::Open && directory.lobbies.size() == 1, "and opens the only lobby");
 }
 
 void join_paths() {
@@ -188,7 +182,7 @@ void join_paths() {
 
     Player missing(directory, 10);
     missing.join(4040);
-    require(missing.lobby.cause() == Cause::AdmissionFailed, "unknown lobby fails admission");
+    require(missing.lobby.cause() == Cause::AdmissionFailed && missing.lobby.refusal() == Refusal::Gone, "unknown lobby fails admission");
     directory.fail_join = true;
     Player blocked(directory, 11);
     blocked.join(id);
@@ -233,7 +227,10 @@ void published_states() {
     require(fourth.lobby.state() == State::Open, "fourth player joined");
     Player fifth(directory, 5);
     fifth.join(host.lobby.lobby_id());
-    require(fifth.lobby.cause() == Cause::AdmissionFailed, "fifth player refused");
+    require(fifth.lobby.cause() == Cause::AdmissionFailed && fifth.lobby.refusal() == Refusal::Full, "fifth player refused");
+    require(fifth.lobby.target() == 0 && fourth.lobby.target() == host.lobby.lobby_id(), "target names the joined lobby");
+    fifth.lobby.left();
+    require(fifth.lobby.refusal() == Refusal::None, "the reason ends with the failure");
 }
 
 void failures_in_play() {
@@ -244,15 +241,15 @@ void failures_in_play() {
     host.progress.playing = true;
     host.progress.session_ready = true;
     host.tick();
-    host.progress.failed = true;
+    host.progress.failure = "host cause";
     host.tick();
-    require(host.lobby.state() == State::Failed && host.lobby.cause() == Cause::SessionFailed, "session failure ends in Failed");
+    require(host.lobby.state() == State::Failed && host.lobby.cause() == Cause::SessionFailed && host.lobby.detail() == "host cause", "session failure ends in Failed");
     auto& entry = directory.lobbies.at(host.lobby.lobby_id());
     require(entry.data.at("lobby_state") == "unavailable" && !entry.joinable, "failed Host lobby is unavailable");
     require(host.lobby.can(Action::Leave) && !host.lobby.can(Action::Start) && !host.lobby.can(Action::Invite), "only Leave stays");
     client.tick();
     require(client.lobby.state() == State::Open || client.lobby.state() == State::Playing, "Client keeps its state until its own session reports");
-    client.progress.failed = true;
+    client.progress.failure = "client cause";
     client.tick();
     require(client.lobby.state() == State::Failed && client.lobby.cause() == Cause::SessionFailed, "Client session failure");
 
@@ -267,6 +264,29 @@ void failures_in_play() {
     require(lost_client.lobby.state() == State::Leaving, "Client leaves after the Host was lost");
     lost_client.lobby.left();
     require(lost_client.lobby.state() == State::Idle && !lost_client.backend.in_lobby(), "and the session retirement ends it");
+
+    MemoryDirectory closed_directory;
+    Player closing_host(closed_directory, 1), closed_client(closed_directory, 2);
+    closing_host.host();
+    closed_client.join(closing_host.lobby.lobby_id());
+    closing_host.lobby.leave(closing_host.now);
+    closed_client.tick();
+    require(closed_client.lobby.state() == State::Open, "a leaving Host is still the owner");
+    closing_host.lobby.left();
+    closed_client.tick();
+    require(closed_client.lobby.cause() == Cause::HostLeft, "a Host that closed the lobby is not a lost Host");
+
+    MemoryDirectory handover_directory;
+    Player handover_host(handover_directory, 1), handover_client(handover_directory, 2);
+    handover_host.host();
+    handover_client.join(handover_host.lobby.lobby_id());
+    auto& handover = handover_directory.lobbies.at(handover_host.lobby.lobby_id());
+    handover.owner = 0;
+    handover_client.tick();
+    require(handover_client.lobby.state() == State::Open, "no owner for a moment is not a lost Host");
+    handover.owner = 1;
+    handover_client.tick();
+    require(handover_client.lobby.state() == State::Open, "the same owner goes on");
 
     MemoryDirectory third_directory;
     Player alone(third_directory, 1);
@@ -312,7 +332,7 @@ void leave_from_every_state() {
         require(subject.lobby.state() == State::Leaving && subject.backend.in_lobby(), "the lobby is kept until the game retired its session");
         subject.tick(1, leaving_limit + std::chrono::seconds(1));
         require(subject.lobby.state() == State::Idle && !subject.backend.in_lobby(), "the limit forces the exit");
-        require(subject.logged("Retirement did not finish"), "forced exit logged");
+        require(subject.logged("no retirement for 10 seconds"), "forced exit logged");
         require(subject.lobby.can(Action::Host) && subject.lobby.cause() == Cause::None, "ready for the next lobby");
     }
     {
@@ -320,6 +340,9 @@ void leave_from_every_state() {
         Player host(directory, 1);
         host.host();
         host.lobby.leave(host.now);
+        host.progress.leaving = true;
+        host.tick(5, leaving_limit);
+        require(host.lobby.state() == State::Leaving && host.backend.in_lobby(), "a long save keeps the lobby until it is done");
         host.lobby.left();
         require(host.lobby.state() == State::Idle && directory.lobbies.empty(), "left() ends Leaving at once");
     }
@@ -343,8 +366,10 @@ void search_rows() {
     require(!row_joinable("preparing", 1, 4) && !row_joinable("leaving", 1, 4) && !row_joinable("unavailable", 1, 4) && !row_joinable("", 1, 4), "other states are closed");
     require(!row_joinable("open", 4, 4) && !row_joinable("open", 0, 4) && !row_joinable("open", 1, 5), "full, empty or oversized rows are closed");
     for (auto state : {State::Idle, State::Admitting, State::Open, State::Preparing, State::Playing, State::Leaving, State::Failed}) require(std::string(state_name(state)) != "unknown", "state named");
-    for (auto cause : {Cause::None, Cause::AdmissionFailed, Cause::AdmissionTimeout, Cause::NotJoinable, Cause::BuildMismatch, Cause::MetadataFailed, Cause::HostLost, Cause::LobbyLost, Cause::SessionFailed})
+    for (auto cause : {Cause::None, Cause::AdmissionFailed, Cause::AdmissionTimeout, Cause::NotJoinable, Cause::BuildMismatch, Cause::MetadataFailed, Cause::HostLeft, Cause::HostLost, Cause::LobbyLost, Cause::SessionFailed})
         require(std::string(cause_name(cause)) != "unknown", "cause named");
+    for (auto refusal : {Refusal::None, Refusal::Failed, Refusal::Unavailable, Refusal::Offline, Refusal::Gone, Refusal::Full, Refusal::NotAllowed, Refusal::Blocked, Refusal::Limited, Refusal::RateLimited})
+        require(std::string(refusal_name(refusal)) != "unknown", "refusal named");
 }
 
 // The local relay lobby: admission completes at once, the launcher decides the role and no metadata crosses processes.
@@ -449,6 +474,7 @@ struct NoIdBackend final : Backend {
     bool publish(const char*, const std::string&, std::string& error) override { error = "no lobby"; return false; }
     bool set_joinable(bool, std::string& error) override { error = "no lobby"; return false; }
     std::string admission_error() const override { return {}; }
+    Refusal refusal() const override { return Refusal::None; }
 };
 
 void admission_ids() {

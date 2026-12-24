@@ -12,6 +12,9 @@ using Slots=std::array<uint64_t,5>;
 struct Binding {
     uint64_t lobby=0,session=0;
     Slots slots{};
+    // One random number per joining of the lobby and slot. A player who left and came back, even with a new
+    // process, shows another number, so an epoch made for the earlier stay is not taken for the new one.
+    Slots joins{};
     bool operator==(const Binding&)const=default;
 };
 inline bool valid(const Slots& slots){
@@ -20,6 +23,20 @@ inline bool valid(const Slots& slots){
     for(size_t i=1;i<slots.size();++i)if(slots[i])members.push_back(slots[i]);
     std::sort(members.begin(),members.end());
     return std::adjacent_find(members.begin(),members.end())==members.end();
+}
+// Every occupied slot names its join, every free slot is 0.
+inline bool joins_complete(const Slots& slots,const Slots& joins){
+    for(size_t i=0;i<slots.size();++i)if(!slots[i]!=!joins[i])return false;
+    return true;
+}
+inline uint64_t parse_join(const std::string& text){
+    if(text.empty()||text.size()>20)return 0;
+    uint64_t value=0;
+    for(const char c:text){
+        if(c<'0'||c>'9'||value>(UINT64_MAX-uint64_t(c-'0'))/10)return 0;
+        value=value*10+uint64_t(c-'0');
+    }
+    return value;
 }
 inline uint8_t mask(const Slots& slots){
     uint8_t result=0;
@@ -86,10 +103,10 @@ inline std::string build_mismatch(const Build& local,const Build& remote,bool re
     const auto difference=build_difference(local,remote,remote_is_host);
     return difference.empty()?difference:std::string(build_mismatch_prefix)+difference;
 }
-inline constexpr int binding_revision=4;
+inline constexpr int binding_revision=5;
 inline nlohmann::json encode(const Binding& binding,const Build& build){
     return {{"revision",binding_revision},{"lobby",binding.lobby},{"session",binding.session},{"host",binding.slots[1]},
-        {"build",encode_build(build)},{"slots",binding.slots}};
+        {"build",encode_build(build)},{"slots",binding.slots},{"joins",binding.joins}};
 }
 inline bool decode(const std::string& text,const Build& local,Binding& out,std::string& error){
     try{
@@ -108,8 +125,8 @@ inline bool decode(const std::string& text,const Build& local,Binding& out,std::
             }
             error="Steam binding protocol differs";return false;
         }
-        if(value.size()!=6){error="Steam binding metadata exact fields required";return false;}
-        for(const char* key:{"revision","lobby","session","host","build","slots"})
+        if(value.size()!=7){error="Steam binding metadata exact fields required";return false;}
+        for(const char* key:{"revision","lobby","session","host","build","slots","joins"})
             if(!value.contains(key)){error=std::string("Steam binding metadata missing ")+key;return false;}
         Build remote;
         if(!decode_build(value.at("build"),remote,error)){error="Steam binding "+error;return false;}
@@ -121,10 +138,15 @@ inline bool decode(const std::string& text,const Build& local,Binding& out,std::
         Binding candidate;uint64_t host=0;
         if(!integer(value.at("lobby"),candidate.lobby)||!candidate.lobby||!integer(value.at("session"),candidate.session)||!candidate.session||
            !integer(value.at("host"),host)||!host){error="Steam binding lobby/session/Host integer invalid";return false;}
-        const auto& slots=value.at("slots");
-        if(!slots.is_array()||slots.size()!=candidate.slots.size()){error="Steam binding exact five physical slots required";return false;}
-        for(size_t i=0;i<candidate.slots.size();++i)if(!integer(slots[i],candidate.slots[i])){error="Steam binding slot integer invalid";return false;}
+        const auto read=[&](const char* key,Slots& target){
+            const auto& entries=value.at(key);
+            if(!entries.is_array()||entries.size()!=target.size()){error=std::string("Steam binding exact five entries required in ")+key;return false;}
+            for(size_t i=0;i<target.size();++i)if(!integer(entries[i],target[i])){error=std::string("Steam binding integer invalid in ")+key;return false;}
+            return true;
+        };
+        if(!read("slots",candidate.slots)||!read("joins",candidate.joins))return false;
         if(!valid(candidate.slots)||host!=candidate.slots[1]){error="Steam binding Host/physical slots invalid";return false;}
+        if(!joins_complete(candidate.slots,candidate.joins)){error="Steam binding joins do not match its slots";return false;}
         out=candidate;error.clear();return true;
     }catch(const std::exception& cause){error=std::string("Steam binding decode: ")+cause.what();return false;}
 }

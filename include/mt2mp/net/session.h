@@ -17,7 +17,8 @@
 // so the failure texts, the timeouts and the membership rules are the same on Steam and on the relay.
 //
 //   Idle --start()--> Handshaking --all members acknowledged--> Connected
-//   Handshaking: 20 s to hear every member, else Ended(HandshakeTimeout).
+//   Handshaking: 20 s to hear every member. Then the Host goes on without the silent Clients, and a Client
+//                ends (HandshakeTimeout).
 //   Connected:   a member silent for 20 s is lost. A lost Client departs from the Host's session; the lost
 //                Host ends a Client's session (HostLost).
 //   leave() ends the session from every state.

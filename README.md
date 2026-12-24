@@ -28,10 +28,12 @@ If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folde
 ## Play
 
 1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
-2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
-3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
-4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
+2. Host: choose **Host for friends** and click **Invite Steam friends**, or give your friend the lobby ID.
+3. Join: accept the Steam invite, choose **Join Game** on your friend in the Steam friends list, or enter the lobby ID and choose **Join**. Steam starts the game first when it is closed. Your friend needs the mod installed too.
+4. The host picks a saved world and chooses **Start together**, or chooses **Create a new world**. Wait until everyone is in the world before you build.
 5. Choose **Leave game** to end the session.
+
+An invite that arrives while you play waits in the Multiplayer window until you answer it.
 
 ## Limits
 
@@ -55,8 +57,8 @@ Multiplayer 0.1.0-beta.38 | game build 26719430 | Framework Runtime 0.6.7 or new
 |---|---:|---|
 | 🟩 Works | 15 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
-| 🟨 Partly works | 11 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 103 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟨 Partly works | 12 | Some parts checked; others limited or unchecked (the note says which). |
+| 🟧 Untested | 102 | The mod shares it, but nobody has seen it work in game yet. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -73,7 +75,7 @@ Checked in game with two players on the current game build.
 - **Receive the Host's world** - Small worlds arrive and load on the friend's PC.
 - **Start together with matching worlds** - Both games check that they have the same world before play starts.
 - **Join a game that is already running** - Works: the host reloads the shared world for the friend who joins.
-- **A friend leaves mid-game** - The host saves and returns to the title. The session ends.
+- **A friend leaves mid-game** - The world reloads and goes on, also for a host who is left alone. The friend can join again.
 - **See other players' cursors** - Each player sees the other player's cursor with their name.
 - **Paint terrain styles** - Painting terrain works. You need to own the region first.
 - **Paint a monster zone** - Painting a monster zone works.
@@ -103,7 +105,8 @@ Some parts checked; others limited or unchecked (the note says which).
 - **Load an older save** - Saves from 2023 versions of the game do not load. Newer saves are unchecked.
 - **Save the shared world** - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
 - **Leave the game or lobby** - Leaving a running game works. Leaving a lobby is unchecked.
-- **Host leaves or crashes** - A failed host session shows its cause to everyone. A normal host leave is unchecked.
+- **Host leaves or crashes** - A host crash or failure shows its cause to everyone. A normal host leave is unchecked.
+- **Connection lost notice** - A lost host is named and leaving works. Leaving while a world loads is not yet tried.
 - **Build the server network** - Picking any Network tool keeps the session running. Placing network parts is unchecked.
 - **Place, move and remove a monster** - Placing an elite monster works. Moving and removing are unchecked.
 - **Set a building's service price** - Changing an Inn price works. Flight and teleporter prices are unchecked.
@@ -117,7 +120,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 - **Host a friends-only lobby** (Partly works) - Hosting works with two games on one PC. Real Steam friends are untried.
 - **Join by Lobby ID** (Partly works) - The Join button works on one PC. Typing a Lobby ID over Steam is untried.
-- **Join through a Steam invite** (Untested) - Not yet tried with two Steam accounts. Refused while you are already in a lobby.
+- **Join through a Steam invite** (Untested) - Not yet tried with two Steam accounts. While you play, the invite waits for your answer.
 - **Invite friends** (Untested) - Needs the Steam overlay. The mod cannot see whether your friend got the invite.
 - **See who is in the lobby** (Partly works) - The list shows both players. Steam names and avatars are unchecked.
 - **Matching mod and game version required** (Untested) - Players with another version should be refused. The message they see is unchecked.
@@ -129,9 +132,9 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 **Next**
 
-- **Host leaves or crashes** (Partly works) - A failed host session shows its cause to everyone. A normal host leave is unchecked.
-- **A friend leaves mid-game** (Works) - The host saves and returns to the title. The session ends.
-- **Connection lost notice** (Untested) - Shows when the connection ends. Leaving while a world loads is not yet tried in game.
+- **Host leaves or crashes** (Partly works) - A host crash or failure shows its cause to everyone. A normal host leave is unchecked.
+- **A friend leaves mid-game** (Works) - The world reloads and goes on, also for a host who is left alone. The friend can join again.
+- **Connection lost notice** (Partly works) - A lost host is named and leaving works. Leaving while a world loads is not yet tried.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
 - **Place a building** (Untested) - Placing an Inn worked in Beta 27. Other building types are unchecked.
 - **Move several objects at once** (Needs retest) - Moving several objects with undo worked in Beta 26.
@@ -186,7 +189,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Host a public lobby | 🟧 Untested | Not yet tried in game. | - |
 | Find a public game | 🟧 Untested | Shows up to 50 games. The search gives up after 20 seconds. | - |
 | Join by Lobby ID | 🟨 Partly works | The Join button works on one PC. Typing a Lobby ID over Steam is untried. | Beta 33, game build 26719430 |
-| Join through a Steam invite | 🟧 Untested | Not yet tried with two Steam accounts. Refused while you are already in a lobby. | - |
+| Join through a Steam invite | 🟧 Untested | Not yet tried with two Steam accounts. While you play, the invite waits for your answer. | - |
 | Invite friends | 🟧 Untested | Needs the Steam overlay. The mod cannot see whether your friend got the invite. | - |
 | See who is in the lobby | 🟨 Partly works | The list shows both players. Steam names and avatars are unchecked. | Beta 33, game build 26719430 |
 | Matching mod and game version required | 🟧 Untested | Players with another version should be refused. The message they see is unchecked. | - |
@@ -199,7 +202,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Start, save and leave
 
-61% proven, 93% built.
+64% proven, 93% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -212,11 +215,11 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Join a game that is already running | 🟩 Works | Works: the host reloads the shared world for the friend who joins. | Beta 33, game build 26719430 |
 | Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Manual saves are unchecked. | Beta 34, game build 26719430 |
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Leaving a lobby is unchecked. | Beta 33, game build 26719430 |
-| Host leaves or crashes | 🟨 Partly works | A failed host session shows its cause to everyone. A normal host leave is unchecked. | Beta 32, game build 26719430 |
-| A friend leaves mid-game | 🟩 Works | The host saves and returns to the title. The session ends. | Beta 33, game build 26719430 |
-| Connection lost notice | 🟧 Untested | Shows when the connection ends. Leaving while a world loads is not yet tried in game. | Beta 32, game build 26719430 |
+| Host leaves or crashes | 🟨 Partly works | A host crash or failure shows its cause to everyone. A normal host leave is unchecked. | Beta 39, game build 26719430 |
+| A friend leaves mid-game | 🟩 Works | The world reloads and goes on, also for a host who is left alone. The friend can join again. | Beta 39, game build 26719430 |
+| Connection lost notice | 🟨 Partly works | A lost host is named and leaving works. Leaving while a world loads is not yet tried. | Beta 39, game build 26719430 |
 | Rejoin after a game crash or restart | 🟦 Needs retest | Rejoining after restarting the game worked in Beta 25. | Beta 25, game build 24993678 |
-| Lobby locked while playing | 🟧 Untested | The lobby should close to new players while you play. Not yet tried. | - |
+| Lobby locked while a world loads | 🟧 Untested | The lobby takes no new players while a world loads. Not yet tried. | - |
 
 ### Time and shared state
 

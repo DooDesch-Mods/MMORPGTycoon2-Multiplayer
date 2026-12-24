@@ -51,7 +51,7 @@ bool participating=false,membership_refresh=false;
 uint64_t local_peer = 0, session_id = 0, observation = 0;
 uint64_t announced_host_generation=0;
 clock::time_point started{};
-std::string status = "Relay wird verbunden";
+std::string status = "Connecting to the relay";
 std::string host_left_snapshot, published_leave_snapshot, publish_leave_error;
 // The process each remote slot showed when it was last announced to, and the departures already applied.
 std::array<uint64_t, 5> announced_instance{};
@@ -80,12 +80,12 @@ void end_session(const std::string& reason) {
 std::string ended_text(const session::Failure& failure) {
     switch (failure.cause) {
     case session::Cause::BuildMismatch: return failure.detail;
-    case session::Cause::HostLost: return "Sitzung beendet: Host nicht erreichbar";
-    case session::Cause::HostLeft: return "Sitzung beendet: Host hat die Sitzung verlassen";
-    case session::Cause::HandshakeTimeout: return "Sitzungsaufbau fehlgeschlagen: keine Bestätigung nach 30 Sekunden";
-    case session::Cause::TransportLost: return "Sitzung beendet: " + failure.detail;
-    case session::Cause::Left: return "Sitzung beendet: Sitzung verlassen";
-    default: return "Sitzung beendet: ungültige Daten (" + failure.detail + ")";
+    case session::Cause::HostLost: return "Session ended: connection to the host lost";
+    case session::Cause::HostLeft: return "Session ended: Host left the session";
+    case session::Cause::HandshakeTimeout: return "Session setup failed: handshake timed out after 30 seconds";
+    case session::Cause::TransportLost: return "Session ended: transport lost: " + failure.detail;
+    case session::Cause::Left: return "Session ended: left the session";
+    default: return "Session ended: invalid data (" + failure.detail + ")";
     }
 }
 bool session_connected() { return active && active->connected(); }
@@ -186,11 +186,11 @@ void maintain() {
     std::lock_guard lock(state_mutex);
     if (ended) return;
     auto& transport = SidecarClient::instance();
-    if (!transport.connected()) { end_session("Sitzung beendet: " + transport.failure_reason()); return; }
+    if (!transport.connected()) { end_session("Session ended: transport lost: " + transport.failure_reason()); return; }
     const auto now = clock::now();
     if (!active) {
         if (!transport.ready()) {
-            if (now - started > connect_limit) end_session("Sitzungsaufbau fehlgeschlagen: keine Bestätigung nach 30 Sekunden");
+            if (now - started > connect_limit) end_session("Session setup failed: handshake timed out after 30 seconds");
             return;
         }
         if (!session_started || !session_id || local_peer < 1 || local_peer > 4 || !membership.instance()) {
@@ -206,14 +206,14 @@ void maintain() {
             else LOG_NET_INFO("[LOCAL] {}", text);
         });
         std::string error;
-        if (!created->start(now, error)) { end_session("Sitzung beendet: " + error); return; }
+        if (!created->start(now, error)) { end_session("Session ended: " + error); return; }
         active = std::move(created);
     }
     active->service(now);
     if (active->state() == session::State::Ended) { end_session(ended_text(active->failure())); return; }
     follow_session();
     if (!connected_logged && active->connected()) {
-        connected_logged = true; status = "Lokale Sitzung verbunden";
+        connected_logged = true; status = "Local session connected";
         LOG_NET_INFO("[LOCAL] SESSION_CONNECTED peer={} host={}", local_peer, is_host ? 1 : 0);
     }
 }
@@ -261,7 +261,7 @@ bool start_local_session() {
         }
         participating=false;membership_refresh=false;
         announced_instance={};applied_departed=0;active.reset();
-        started = clock::now(); status = "Relay wird verbunden";
+        started = clock::now(); status = "Connecting to the relay";
         host_left_snapshot.clear();published_leave_snapshot.clear();publish_leave_error.clear();
     }
     auto& transport = SidecarClient::instance();
@@ -298,7 +298,10 @@ bool publish_local_host_leave(std::string& error) {
     if(snapshot==published_leave_snapshot){error=publish_leave_error;return error.empty();}
     if(!departure_snapshot(snapshot)){error="local Host departure requires a canonical current snapshot";return false;}
     if(!session_connected()||ended||!SidecarClient::instance().connected()||!SidecarClient::instance().ready()){
-        error="local Host departure transport unavailable: "+status+"; original="+SidecarClient::instance().failure_reason();return false;
+        // Nobody can be told any more; the Clients see the Host go silent.
+        published_leave_snapshot=snapshot;
+        LOG_NET_WARN("[LOCAL] Host departure not announced: transport unavailable: {}; original={}",status,SidecarClient::instance().failure_reason());
+        error.clear();return true;
     }
     // Retain this attempt even when the queue rejects it; Leave must not replay it.
     published_leave_snapshot=snapshot;
@@ -387,6 +390,10 @@ bool join_local_lobby(std::string& error){
 bool leave_local_lobby(std::string& error){
     std::lock_guard lock(state_mutex);
     participating=false;membership_refresh=true;
+    if(!session_connected()||ended){
+        LOG_NET_WARN("[LOCAL] Lobby departure not announced: the session already ended: {}",status);
+        error.clear();return true;
+    }
     std::string cause;
     if(!is_host&&!transmit(state_message("state"),1,cause)){error="local lobby departure queue failed: "+cause;return false;}
     error.clear();return true;
