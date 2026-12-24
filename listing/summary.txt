@@ -1,1 +1,1 @@
-Co-op for MMORPG Tycoon 2: build one MMO world together over Steam. Early beta - the status list shows what works, what needs testing and what is not shared yet.
+Build one MMO world together over Steam. Early beta: many features are not tested in co-op yet. Needs MT2 Mod Framework 0.6.7.

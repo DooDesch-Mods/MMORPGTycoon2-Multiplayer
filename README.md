@@ -1,6 +1,6 @@
 # MMORPG Tycoon 2 Multiplayer
 
-![MT2 Multiplayer - build your world together. Early beta.](docs/images/multiplayer-cover.png)
+![MT2 Multiplayer - build your world together. Early beta.](listing/banner.jpg)
 
 Build one MMO world together over Steam. Early beta.
 
