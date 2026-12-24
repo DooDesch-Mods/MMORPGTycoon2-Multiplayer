@@ -76,8 +76,8 @@ void SteamMatchmaking::update_rich_presence(bool enabled, bool playing, bool pre
         using Limit = int(*)(void*, uint64_t);
         const auto get_limit = load_fn<Limit>("SteamAPI_ISteamMatchmaking_GetLobbyMemberLimit");
         if (get_limit && has_member(presence_api.local) && has_member(expected_host) && host_steam_id() == expected_host && get_lobby_data("mt2mp") == "1") {
-            const int limit = get_limit(steam_matchmaking_, lobby_id_);
-            if (limit > 0) values = presence::describe(lobby_id_, static_cast<unsigned>(members.size()), static_cast<unsigned>(limit), playing, preparing);
+            const int limit = get_limit(steam_matchmaking_, current_lobby_id());
+            if (limit > 0) values = presence::describe(current_lobby_id(), static_cast<unsigned>(members.size()), static_cast<unsigned>(limit), playing, preparing);
         }
     }
     // The local Steam readback may already contain localized display text. Keep its native template intact.

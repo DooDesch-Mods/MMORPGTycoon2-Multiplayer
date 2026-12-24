@@ -183,7 +183,7 @@ void Session::lose(uint8_t slot,const std::string& cause){
     if(in_mask(departed_,slot))return;
     departed_|=bit(slot);
     link_.close(slot);
-    write(LogLevel::Warn,"Slot="+std::to_string(unsigned(slot))+" lost ("+cause+"); treated as departed until the next lobby");
+    write(LogLevel::Warn,"Slot="+std::to_string(unsigned(slot))+" lost ("+cause+"); treated as departed until it joins again");
     check_connected();
 }
 
@@ -323,7 +323,12 @@ State Session::service(Clock::time_point now){
             lose(slot,"frame sequence gap open for "+std::to_string(std::chrono::duration_cast<std::chrono::seconds>(link::ReceiveStream::gap_timeout).count())+" s");
             if(state_==State::Ended)return state_;
         }
-    if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit){
+    if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit&&id_.own==1){
+        // One silent Client must not end the session of everyone else; it can join again.
+        const uint8_t silent=uint8_t(id_.members&~id_.optional&~departed_&~acked_);
+        for(uint8_t slot=2;slot<=link::max_slot;++slot)
+            if(in_mask(silent,slot))lose(slot,"no handshake answer for "+std::to_string(id_.handshake_limit.count())+" s");
+    }else if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit){
         end(Cause::HandshakeTimeout,"ACK mask="+std::to_string(unsigned(acked_))+" required="+std::to_string(unsigned(id_.members&~id_.optional&~departed_)));
         return state_;
     }

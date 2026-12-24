@@ -30,12 +30,15 @@ inline constexpr const char* world_unselected = "Welt wird ausgewählt";
 enum class State : uint8_t { Idle, Admitting, Open, Preparing, Playing, Leaving, Failed };
 enum class Role : uint8_t { None, Host, Client };
 enum class Cause : uint8_t {
-    None, AdmissionFailed, AdmissionTimeout, NotJoinable, BuildMismatch, MetadataFailed, HostLost, LobbyLost, SessionFailed
+    None, AdmissionFailed, AdmissionTimeout, NotJoinable, BuildMismatch, MetadataFailed, HostLeft, HostLost, LobbyLost, SessionFailed
 };
+// Why matchmaking refused a create() or join().
+enum class Refusal : uint8_t { None, Failed, Unavailable, Offline, Gone, Full, NotAllowed, Blocked, Limited, RateLimited };
 enum class Action : uint8_t { Host, HostPublic, Search, Join, PickWorld, NewWorld, Start, Leave, Invite };
 
 const char* state_name(State state);
 const char* cause_name(Cause cause);
+const char* refusal_name(Refusal refusal);
 
 enum class LogLevel : uint8_t { Info, Warn, Error };
 using LogSink = std::function<void(LogLevel, const std::string&)>;
@@ -47,8 +50,8 @@ inline bool row_joinable(std::string_view state, int players, int limit) {
 }
 
 // What the lobby needs from matchmaking. Steam, the local relay and the in-memory test lobby implement it.
-// leave() is valid at any time and also cancels an admission that is still in flight; a completion that
-// arrives later must leave the lobby again and report failure.
+// leave() is valid at any time and also gives up on an admission that is still in flight; a completion that
+// arrives later must leave the lobby again. The next create() or join() may follow at once.
 class Backend {
 public:
     using Done = std::function<void(bool ok, uint64_t lobby_id)>;
@@ -66,6 +69,7 @@ public:
     virtual bool set_joinable(bool value, std::string& error) = 0;
     // Why the last create() or join() was refused; empty when the backend names no reason.
     virtual std::string admission_error() const = 0;
+    virtual Refusal refusal() const = 0;
 };
 
 // What the game knows about the session each tick.
@@ -73,8 +77,9 @@ struct Progress {
     bool preparing = false;      // a world was chosen and is being prepared, sent or loaded
     bool playing = false;        // the shared world runs
     bool session_ready = false;  // playing and the session accepts a new player
-    bool failed = false;         // the session reported a failure
+    bool leaving = false;        // the game still saves or retires the shared world after a Leave
     bool world_chosen = false;   // the Host picked a world to start
+    std::string failure;         // the session's own cause; empty while it is healthy
 };
 
 class Lobby {
@@ -88,6 +93,10 @@ public:
     Cause cause() const { return cause_; }
     // Log text of the current failure, or the finished player text for BuildMismatch.
     const std::string& detail() const { return detail_; }
+    // Set with AdmissionFailed.
+    Refusal refusal() const { return refusal_; }
+    // The lobby this player is in or is joining; 0 without one.
+    uint64_t target() const { return in_lobby() ? lobby_id() : state_ == State::Admitting ? target_ : 0; }
     uint64_t lobby_id() const { return backend_.lobby_id(); }
     bool in_lobby() const { return state_ != State::Idle && state_ != State::Admitting && backend_.in_lobby(); }
     // Published lobby_state value of the current state.
@@ -103,7 +112,7 @@ public:
     bool host(bool is_public, const std::string& host_name, Clock::time_point now, std::string& error);
     bool join(uint64_t lobby_id, Clock::time_point now, std::string& error);
     // Valid in every state. Admitting is cancelled at once; a lobby in use goes to Leaving until the game
-    // finished its own retirement (left()) or leaving_limit passed.
+    // finished its own retirement (left()). leaving_limit only runs while the game reports no retirement.
     void leave(Clock::time_point now);
     void left();
     // The Host's chosen world, published to the lobby; false when the lobby refused it.
@@ -128,6 +137,8 @@ private:
     State state_ = State::Idle;
     Role role_ = Role::None;
     Cause cause_ = Cause::None;
+    Refusal refusal_ = Refusal::None;
+    uint64_t target_ = 0;
     std::string detail_, host_name_;
     uint64_t generation_ = 0, host_id_ = 0;
     Progress progress_;

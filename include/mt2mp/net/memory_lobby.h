@@ -6,8 +6,7 @@
 
 // In-process lobby directory for unit tests. Every MemoryBackend is one player's view of the same
 // directory, like one Steam account. Create and join complete after `latency` polls, so the
-// Admitting state and its cancellation can be tested; leave() cancels a pending admission the way
-// SteamMatchmaking does.
+// Admitting state and its cancellation can be tested; Admission's own tests cover late Steam answers.
 namespace mt2mp::net::lobby {
 
 struct MemoryDirectory {
@@ -39,23 +38,21 @@ public:
     MemoryBackend(MemoryDirectory& directory, uint64_t user) : directory_(directory), user_(user) {}
 
     void create(int limit, bool, Done done) override {
-        // Like SteamMatchmaking, one admission at a time: a second request is refused and the first stays pending.
-        if (pending_.kind != Pending::None) { admission_error_ = "a lobby admission is already pending"; if (done) done(false, 0); return; }
-        admission_error_.clear();
+        // Like Admission, a new request follows at once; the one before is given up.
+        abandon();
         pending_ = {Pending::Create, 0, limit, std::move(done), directory_.latency};
         ++creates;
         if (!directory_.latency && !directory_.stall) complete();
     }
     void join(uint64_t id, Done done) override {
-        if (pending_.kind != Pending::None) { admission_error_ = "a lobby admission is already pending"; if (done) done(false, 0); return; }
-        admission_error_.clear();
+        abandon();
         pending_ = {Pending::Join, id, 0, std::move(done), directory_.latency};
         ++joins;
         if (!directory_.latency && !directory_.stall) complete();
     }
     void leave() override {
         ++leaves;
-        if (pending_.kind != Pending::None) cancelled_ = true;
+        abandon();
         if (!lobby_) return;
         auto found = directory_.lobbies.find(lobby_);
         if (found != directory_.lobbies.end()) {
@@ -103,6 +100,7 @@ public:
         return true;
     }
     std::string admission_error() const override { return admission_error_; }
+    Refusal refusal() const override { return refusal_; }
 
     unsigned creates = 0, joins = 0, leaves = 0;
     std::vector<std::string> published;
@@ -119,11 +117,14 @@ private:
     MemoryDirectory::Entry* current() { const auto found = directory_.lobbies.find(lobby_); return found == directory_.lobbies.end() ? nullptr : &found->second; }
     const MemoryDirectory::Entry* current() const { const auto found = directory_.lobbies.find(lobby_); return found == directory_.lobbies.end() ? nullptr : &found->second; }
 
+    void abandon() {
+        pending_ = {};
+        admission_error_.clear();
+        refusal_ = Refusal::None;
+    }
     void complete() {
         auto pending = std::move(pending_);
         pending_ = {};
-        const bool cancelled = cancelled_;
-        cancelled_ = false;
         uint64_t id = 0;
         if (pending.kind == Pending::Create && !directory_.fail_create) {
             id = directory_.next_id++;
@@ -139,13 +140,11 @@ private:
                 id = pending.id;
             }
         }
-        if (!id) admission_error_ = pending.kind == Pending::Create ? "the lobby could not be created" : "the lobby is gone, closed or full";
-        if (id && cancelled) {
-            // A cancelled admission that still completed leaves the lobby again and reports failure.
-            lobby_ = id;
-            leave();
-            id = 0;
-            admission_error_ = "the admission was cancelled";
+        if (!id && pending.kind == Pending::Create) { admission_error_ = "the lobby could not be created"; refusal_ = Refusal::Failed; }
+        else if (!id) {
+            const auto found = directory_.lobbies.find(pending.id);
+            admission_error_ = "the lobby is gone, closed or full";
+            refusal_ = found == directory_.lobbies.end() ? Refusal::Gone : int(found->second.members.size()) >= found->second.limit ? Refusal::Full : Refusal::NotAllowed;
         }
         lobby_ = id;
         if (pending.done) pending.done(id != 0, id);
@@ -155,8 +154,8 @@ private:
     uint64_t user_;
     uint64_t lobby_ = 0;
     Pending pending_;
-    bool cancelled_ = false;
     std::string admission_error_;
+    Refusal refusal_ = Refusal::None;
 };
 
 }  // namespace mt2mp::net::lobby
