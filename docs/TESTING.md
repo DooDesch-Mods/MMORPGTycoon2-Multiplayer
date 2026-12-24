@@ -96,8 +96,10 @@ With that profile, `new_world_finished_tutorial` creates a world together and
 `bootstrap_rng_match` compares the Default RNG step count of both bootstrap
 certificates. Its divergence depends on frame timing; run it under CPU load.
 
-Every chain that ends in a shared world runs `digest_equal` last; the leave
-chains run it before the leave. It passes when the host `agreed_tick` of the
+Every chain that ends in a shared world runs `digest_equal` last. The leave
+chains run it before the leave and again for the players who stay, named in
+`peers`. `members_leave_one_by_one` needs an instance started with
+`--players 3`. The block passes when the host `agreed_tick` of the
 per-tick world digest advances (default 3 ticks within 60 s) and no peer
 reports a `mismatch`, in the status file and in `read_ordered_world`. A
 failure names the differing digest components. It also fails when a peer log

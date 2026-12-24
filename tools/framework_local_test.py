@@ -911,7 +911,7 @@ def parser():
     mode.add_argument("--stop", action="store_true", help="Stop only exact owned process identities in this root")
     mode.add_argument("--restart-client", action="store_true", help="Replace only the exact owned Client game and bridge, retaining Host and profiles")
     result.add_argument("--expected-run-id", help="Exact existing run required for Client restart")
-    result.add_argument("--players", type=int, choices=(2,), default=2)
+    result.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
     result.add_argument("--force-host-window-focus", action="store_true", help="Enable SDL original force-raise only in the owned Host test process; actual focus readback is still required")
     result.add_argument("--source", type=Path, help="Installed MMORPG Tycoon 2 game directory (required to launch)")
     result.add_argument("--test-root", type=Path, default=ROOT / "_MPTest/framework-local")

@@ -1,0 +1,32 @@
+{
+  "name": "members-leave-one-by-one",
+  "description": "Three players in one world (launcher option --players 3). First client-2 leaves through the app, then the process of client-1 is killed. Each time the others play on in the same world; a shared save after the first departure needs the remaining players only. Last the host leaves with its save. Needs a saved world in row 0.",
+  "steps": [
+    {"block": "open_app", "peer": "host"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "open_app", "peer": "client-2"},
+    {"block": "host_lobby"},
+    {"block": "join_lobby"},
+    {"block": "join_lobby", "peer": "client-2", "mask": 7},
+    {"block": "refresh_worlds"},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "phase": "running", "timeout": 300, "since": "chain"},
+    {"block": "session_identity"},
+    {"block": "digest_equal"},
+    {"block": "open_app", "peer": "client-2"},
+    {"block": "leave", "peer": "client-2"},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[Members\\] The session goes on after tick=\\d+ with members=3\\b", "timeout": 90, "since": "chain", "forbid": "loads again|SESSION_ENDED|\\[OrderedStartup\\] phase=(failed|waiting_for_title)"},
+    {"block": "expect_log", "peer": "client-1", "pattern": "\\[Members\\] The session goes on after tick=\\d+ with members=3\\b", "timeout": 30, "since": "chain", "forbid": "loads again|SESSION_ENDED|\\[OrderedStartup\\] phase=(failed|waiting_for_title)"},
+    {"block": "digest_equal", "peers": ["host", "client-1"]},
+    {"block": "expect_screen", "peer": "host", "screen": "playing", "members": 2, "timeout": 30},
+    {"block": "autosave_now", "peer": "client-1"},
+    {"block": "digest_equal", "peers": ["host", "client-1"]},
+    {"block": "kill_peer", "peer": "client-1"},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[Members\\] The session goes on after tick=\\d+ with members=1\\b", "timeout": 90, "since": "chain", "forbid": "loads again|SESSION_ENDED|\\[OrderedStartup\\] phase=(failed|waiting_for_title)"},
+    {"block": "digest_equal", "peers": ["host"]},
+    {"block": "expect_screen", "peer": "host", "screen": "playing", "members": 1, "timeout": 30},
+    {"block": "open_app", "peer": "host"},
+    {"block": "leave", "peer": "host"},
+    {"block": "wait_for_phase", "peer": "host", "phase": "waiting_for_title", "timeout": 120, "forbid": null}
+  ]
+}

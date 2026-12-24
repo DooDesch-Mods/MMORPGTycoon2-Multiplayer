@@ -78,12 +78,13 @@ def main(argv=None):
         parser.error('a chain file is required')
     chain = json.loads(args.chain.read_text(encoding='utf-8'))
     chain['steps'] = load_steps(args.chain)
-    run_id = args.run_id or json.loads((args.test_root / 'run.json').read_text(encoding='utf-8'))['run_id']
+    manifest = json.loads((args.test_root / 'run.json').read_text(encoding='utf-8'))
+    run_id = args.run_id or manifest['run_id']
     started = datetime.now(timezone.utc)
     directory = ROOT / 'artifacts/chains' / f'{args.chain.stem}-{started:%Y%m%dT%H%M%SZ}'
     directory.mkdir(parents=True, exist_ok=False)
     result_path = directory / 'result.json'
-    runner_args = argparse.Namespace(test_root=args.test_root / 'runs' / run_id, expected_run_id=run_id, players=2,
+    runner_args = argparse.Namespace(test_root=args.test_root / 'runs' / run_id, expected_run_id=run_id, players=manifest['players'],
                                      cleanup=False, step_timeout=45, ready_timeout=60,
                                      wait_seconds=args.wait_seconds, candidate_binary=None)
     runner = AcceptanceRunner(runner_args, workspace=ROOT)
