@@ -125,8 +125,9 @@ bool retain(q::Pool value, std::string& error) {
     return true;
 }
 bool seal_world(const opened::CurrentWorld& world, bool, std::string& error) {
-    if (!healthy(error) || !saves.empty() || !loads.empty() || !load_stack.empty() || !bound_context || observed.empty())
+    if (!healthy(error) || !saves.empty() || !loads.empty() || !load_stack.empty() || !bound_context != observed.empty())
         return reject(error, failure.empty() ? "District snapshot lacks complete property returns/context" : failure);
+    const bool unsaved = observed.empty();
     const auto map = reinterpret_cast<uintptr_t>(world.map), root = map + 0x1c0;
     q::Bounds regions;
     if (!q::typed(memory, image, map, 0x1748c00, error) || !q::typed(memory, image, map + 0x230, 0x16f6880, error) ||
@@ -141,6 +142,12 @@ bool seal_world(const opened::CurrentWorld& world, bool, std::string& error) {
         auto read = [&](uintptr_t p, size_t offset, auto& out, std::string& cause) { return q::at(memory, p, offset, out, cause); };
         if (!region_saved_identity::resolve(image, map, root, id, region, selected, read, error) || owner != region)
             return reject(error, error.empty() ? "District saved Region/Manager owner differs" : error);
+        if (unsaved) {
+            q::Pool none;
+            if (!q::observe_unsaved(memory, image, manager, none, error)) return reject(error, error);
+            if (!ready.emplace(id, q::SavedPool{id, std::move(none)}).second) return reject(error, "District saved Region ID repeats");
+            continue;
+        }
         const auto found = observed.find(manager);
         if (found == observed.end()) return reject(error, "saved root Region District property unobserved id=" + std::to_string(id));
         auto links = [&](uintptr_t object, int32_t& link, std::string& cause) {
@@ -168,7 +175,7 @@ bool seal_world(const opened::CurrentWorld& world, bool, std::string& error) {
         identities.emplace(id,std::move(roster));
     }
     origin = world; pools = std::move(ready); admitted=std::move(identities); observed.clear();
-    LOG_INFO("[SavedDistrict] Native snapshot Districts bound uuid={} sha={} regions={}", uuid, sha, pools.size());
+    LOG_INFO("[SavedDistrict] Native snapshot Districts bound uuid={} sha={} regions={} saved_before_districts={}", uuid, sha, pools.size(), unsaved);
     error.clear(); return true;
 }
 bool current(opened::CurrentWorld& actual, std::string& error) {
