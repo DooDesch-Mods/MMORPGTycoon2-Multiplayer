@@ -14,6 +14,21 @@ struct Record {
 };
 struct Pool {uintptr_t manager=0;std::vector<Record> records;bool operator==(const Pool&)const=default;};
 struct SavedPool {int32_t region=-1;Pool pool;};
+// After the load the game moves each Party into the list of the Region it stands in. A move can wait
+// for the next tick, so a Party can be in both lists. Its record stays the one it was loaded from.
+struct Origin {uintptr_t manager=0;Record record;};
+using Origins=std::map<uintptr_t,Origin>;
+inline bool origins(const std::map<uintptr_t,Pool>& loaded,Origins& out,std::string& e){
+    Origins result;std::set<uint64_t> uids;
+    for(const auto& [manager,pool]:loaded)for(const auto& record:pool.records)
+        if(!uids.insert(record.uid).second||!result.emplace(record.pointer,Origin{manager,record}).second)
+            return fail(e,"Party loaded record repeats across managers");
+    out=std::move(result);e.clear();return true;
+}
+inline const Origin* origin(const Origins& all,const Record& current){
+    const auto found=all.find(current.pointer);
+    return found!=all.end()&&found->second.record.uid==current.uid&&found->second.record.link_id==current.link_id?&found->second:nullptr;
+}
 inline std::string key(const std::string& sha,int32_t region,const Record& record){
     return sha+":world:party:"+(record.link_id>0?std::to_string(record.link_id):snapshot_party_key::root_suffix(region,record.child));
 }
