@@ -157,6 +157,19 @@ void check_loading_failure_invite() {
             screen.text("load_status") == "Dana invites you", "An invite cannot be answered");
 }
 
+void check_ended_and_long_names() {
+    Screen screen;
+    auto value = lobby(model::Role::Client);
+    value.members[0].name = "Alexandrina-the-very-long-named";
+    screen.apply(value, "long name");
+    require(screen.text("player0") == "Alexandrina-the-very...\nHost", "A long name is not shortened");
+    value.screen = model::Screen::Failed; value.members.clear(); value.failure = {model::Reason::SessionError, "Stopped."};
+    screen.apply(value, "ended");
+    require(shown(screen.widgets, "a_card0") && screen.text("a_card0") == "assets/lobby/card_failed.png" &&
+            !shown(screen.widgets, "a_card1") && !shown(screen.widgets, "world") && !shown(screen.widgets, "chat_input") &&
+            !shown(screen.widgets, "players_heading"), "An ended session still shows an empty lobby");
+}
+
 void check_lists() {
     Screen screen;
     auto value = lobby(model::Role::Host);
@@ -181,6 +194,7 @@ int main() {
         check_host_lobby();
         check_join_and_client();
         check_loading_failure_invite();
+        check_ended_and_long_names();
         check_lists();
         std::cout << "PASS screen states, button labels, events, progress and no overlapping controls\n";
         return 0;

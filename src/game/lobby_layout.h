@@ -62,8 +62,8 @@ inline std::map<std::string,Widget> make_layout(bool locked=false){
     // Shows the multiplayer icon while idle and a spinner while something runs.
     picture("spinner",24,20,48,48,"spin_00","shell");
     add("load_status","text",84,18,532,34,"Play together","shell",26);
-    add("load_detail","text",84,54,532,22,"","shell").tone="muted";
-    auto& alert=add("alert","text",84,54,532,40,"","shell");alert.tone="error";alert.visible=false;
+    add("load_detail","text",84,54,532,44,"","shell").tone="muted";
+    auto& alert=add("alert","text",84,54,532,44,"","shell");alert.tone="error";alert.visible=false;
     add("invite_accept","button",632,20,128,40,"Join","shell").visible=false;
     auto& dismiss=add("invite_dismiss","button",768,20,128,40,"Not now","shell");dismiss.style="quiet";dismiss.visible=false;
     add("session_id","text",632,68,264,20,"","shell",14).tone="muted";
@@ -73,42 +73,42 @@ inline std::map<std::string,Widget> make_layout(bool locked=false){
     auto& cancel=add("cancel","button",24,504,188,40,"Cancel","shell");cancel.style="quiet";cancel.visible=false;
     // Lies behind the primary button and pulses when everyone is ready.
     picture("glow",624,484,280,68,"glow_0","shell").visible=false;
-    add("build_version","text",228,516,200,20,"","shell",14).tone="muted";
-    add("report","button",436,504,176,40,"Report a problem","shell").style="quiet";
-    add("start","button",632,492,264,52,"Start together","shell",22).visible=false;
-    add("ready","button",632,492,264,52,"I'm ready","shell",22).visible=false;
+    add("build_version","text",228,516,180,20,"","shell",14).tone="muted";
+    add("report","button",416,504,176,40,"Report a problem","shell").style="quiet";
+    add("start","button",632,492,264,52,"Start together","shell",20).visible=false;
+    add("ready","button",632,492,264,52,"I'm ready","shell",20).visible=false;
 
-    panel("entry_host_panel",24,96,428,268,"entry");
-    panel("entry_find_panel",468,96,428,268,"entry");
-    icon("entry_host_icon",48,116,64,64,"host","entry");
-    icon("entry_find_icon",492,116,64,64,"world","entry");
-    add("entry_host_title","text",128,122,308,30,"Host a world","entry",22);
-    add("entry_find_title","text",572,122,308,30,"Join friends","entry",22);
-    add("entry_host_detail","text",128,156,308,48,"Load a save or start fresh.\nUp to 4 players.","entry").tone="muted";
-    add("entry_find_detail","text",572,156,308,48,"Find public games or\nuse a lobby ID.","entry").tone="muted";
-    add("host","button",48,236,380,52,"Host for friends","entry",20);
-    add("host_public","button",48,304,380,36,"Host publicly","entry").style="quiet";
-    add("search","button",492,236,380,52,"Find public games","entry",20);
-    add("lobby_id_hint","text",492,312,72,24,"Lobby ID","entry",14).tone="muted";
-    add("lobby_id","input",568,304,208,36,"","entry").max_length=20;
-    add("join","button",784,304,88,36,"Join","entry").style="quiet";
-    add("entry_hint","text",24,388,872,28,"Got a Steam invite? Accept it in Steam and you join right away.","entry").tone="muted";
+    panel("entry_host_panel",24,108,428,308,"entry");
+    panel("entry_find_panel",468,108,428,308,"entry");
+    icon("entry_host_icon",48,132,64,64,"host","entry");
+    icon("entry_find_icon",492,132,64,64,"world","entry");
+    add("entry_host_title","text",128,138,308,30,"Host a world","entry",22);
+    add("entry_find_title","text",572,138,308,30,"Join friends","entry",22);
+    add("entry_host_detail","text",128,172,308,48,"Load a save or start fresh.\nUp to 4 players.","entry").tone="muted";
+    add("entry_find_detail","text",572,172,308,48,"Find public games or\nuse a lobby ID.","entry").tone="muted";
+    add("host","button",48,280,380,52,"Host for friends","entry",20);
+    add("host_public","button",48,350,380,40,"Host publicly","entry").style="quiet";
+    add("search","button",492,280,380,52,"Find public games","entry",20);
+    add("lobby_id_hint","text",492,358,72,24,"Lobby ID","entry",14).tone="muted";
+    add("lobby_id","input",568,350,208,40,"","entry").max_length=20;
+    add("join","button",784,350,88,40,"Join","entry").style="quiet";
+    add("entry_hint","text",24,442,872,28,"Got a Steam invite? Accept it in Steam and you join right away.","entry").tone="muted";
 
     add("players_heading","text",24,92,432,28,"Party","party",20);
     for(size_t i=0;i<4;++i){
         const int y=124+int(i)*80;const auto n=std::to_string(i);
         picture("a_card"+n,24,y,432,72,"card_empty","party");
         icon("avatar"+n,36,y+8,56,56,"person","party");
-        add("player"+n,"text",108,y+12,268,48,"Open slot","party",18);
+        add("player"+n,"text",108,y+15,268,48,"Open slot","party",18);
         add("slot_invite"+n,"button",296,y+18,144,36,"Invite","party").style="quiet";
     }
     add("invite","button",24,448,432,40,"Invite Steam friends","party");
 
     panel("load_panel",480,92,416,148,"session");
     icon("world_icon",496,108,48,48,"world","session");
-    add("world","text",556,112,324,48,"Your world","session",22);
-    picture("bar",492,166,392,14,"bar_00","session").visible=false;
-    add("pick","button",496,190,200,36,"Choose a world","session");
+    add("world","text",556,110,324,56,"Your world","session",20);
+    picture("bar",492,194,392,14,"bar_00","session").visible=false;
+    add("pick","button",496,188,200,36,"Choose a world","session");
     add("chat_status","text",480,254,416,22,"Chat","session");
     panel("chat_panel",480,280,416,124,"session");
     add("chat_transcript","text",492,286,392,112,"","session",14);
