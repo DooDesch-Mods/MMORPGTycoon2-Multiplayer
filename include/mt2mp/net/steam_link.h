@@ -26,6 +26,12 @@ inline constexpr int steam_result_ok=1;
 inline constexpr int steam_send_reliable_no_nagle=9;
 inline constexpr int steam_session_channel=0;
 inline constexpr size_t steam_receive_batch=16;
+// ESteamNetworkingConfigValue. Steam sends at the configured rate and does not estimate the bandwidth, so
+// the smallest and the largest rate are always set to the same value.
+inline constexpr int steam_config_send_buffer_size=9,steam_config_send_rate_min=10,steam_config_send_rate_max=11,steam_config_receive_buffer_size=47;
+// SteamNetConnectionRealTimeStatus_t starts with the connection state and the ping in ms.
+inline constexpr size_t steam_status_ping_offset=4,steam_status_capacity=256;
+inline constexpr int steam_connection_connected=3;
 
 inline SteamIdentity steam_identity(uint64_t steam_id){
     SteamIdentity identity;identity.type=steam_identity_type_steam_id;identity.size=8;
@@ -60,8 +66,31 @@ struct SteamMessagesApi {
     bool (*accept)(void* self,const SteamIdentity& remote)=nullptr;
     bool (*close_session)(void* self,const SteamIdentity& remote)=nullptr;
     void (*release)(void* message)=nullptr;
+    // Optional: fills a SteamNetConnectionRealTimeStatus_t and returns the connection state.
+    int (*connection_status)(void* self,const SteamIdentity& remote,void* info,void* status)=nullptr;
     bool complete()const{return self&&send&&receive&&accept&&close_session&&release;}
 };
+
+// ISteamNetworkingUtils as far as the send rate and the buffers need it. Optional: without it Steam keeps its
+// defaults.
+struct SteamConfigApi {
+    void* self=nullptr;
+    bool (*set_global_int32)(void* self,int value,int32_t data)=nullptr;
+    bool complete()const{return self&&set_global_int32;}
+};
+inline bool set_steam_send_rate(const SteamConfigApi& api,uint32_t bytes_per_second){
+    const auto rate=int32_t(std::min<uint32_t>(bytes_per_second,uint32_t(INT32_MAX)));
+    const bool smallest=api.set_global_int32(api.self,steam_config_send_rate_min,rate);
+    const bool largest=api.set_global_int32(api.self,steam_config_send_rate_max,rate);
+    return smallest&&largest;
+}
+// Both directions hold a whole transfer window next to the session's other messages. Steam refuses a send
+// past the send buffer and drops packets past the receive buffer.
+inline bool set_steam_buffers(const SteamConfigApi& api,uint32_t bytes){
+    const bool sending=api.set_global_int32(api.self,steam_config_send_buffer_size,int32_t(bytes));
+    const bool receiving=api.set_global_int32(api.self,steam_config_receive_buffer_size,int32_t(bytes));
+    return sending&&receiving;
+}
 
 class SteamLink final : public Link {
 public:
@@ -119,6 +148,14 @@ public:
     void close(uint8_t slot)override{
         if(slot<1||slot>max_slot||slot==own_||!physical_[slot])return;
         if(!api_.close_session(api_.self,steam_identity(physical_[slot])))failed_closes_++;
+    }
+    // Ping of the slot's connection in ms; -1 while it is unknown.
+    int ping_ms(uint8_t slot)const{
+        if(slot<1||slot>max_slot||slot==own_||!physical_[slot]||!api_.connection_status)return -1;
+        alignas(8) uint8_t status[steam_status_capacity]{};
+        if(api_.connection_status(api_.self,steam_identity(physical_[slot]),nullptr,status)!=steam_connection_connected)return -1;
+        int32_t ping=-1;std::memcpy(&ping,status+steam_status_ping_offset,sizeof(ping));
+        return ping;
     }
     uint64_t accepted_sessions()const{return accepted_;}
     uint64_t ignored_requests()const{return ignored_;}

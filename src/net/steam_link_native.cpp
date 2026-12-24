@@ -14,6 +14,7 @@ using Send=int(*)(void*,const SteamIdentity&,const void*,uint32_t,int,int);
 using Receive=int(*)(void*,int,void**,int);
 using Session=bool(*)(void*,const SteamIdentity&);
 using Release=void(*)(void*);
+using SetGlobalInt32=bool(*)(void*,int,int32_t);
 using RegisterCallback=void(*)(void*,int);
 using UnregisterCallback=void(*)(void*);
 
@@ -71,6 +72,20 @@ bool load_steam_messages_api(SteamMessagesApi& api,std::string& error){
        !resolve(dll,"SteamAPI_ISteamNetworkingMessages_CloseSessionWithUser",close_session,error)||
        !resolve(dll,"SteamAPI_SteamNetworkingMessage_t_Release",release,error))return false;
     value.send=send;value.receive=receive;value.accept=accept;value.close_session=close_session;value.release=release;
+    std::string missing;
+    if(!resolve(dll,"SteamAPI_ISteamNetworkingMessages_GetSessionConnectionInfo",value.connection_status,missing))
+        LOG_NET_WARN("[SteamLink] Ping of Steam sessions unavailable: {}",missing);
+    api=value;error.clear();return true;
+}
+
+bool load_steam_config_api(SteamConfigApi& api,std::string& error){
+    const auto dll=mt2mp::net::steam_module();
+    if(!dll){error="Steam module unavailable";return false;}
+    Accessor accessor=nullptr;SetGlobalInt32 set=nullptr;
+    if(!resolve(dll,"SteamAPI_SteamNetworkingUtils_SteamAPI_v004",accessor,error)||
+       !resolve(dll,"SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32",set,error))return false;
+    SteamConfigApi value;value.self=accessor();value.set_global_int32=set;
+    if(!value.self){error="ISteamNetworkingUtils interface unavailable";return false;}
     api=value;error.clear();return true;
 }
 
