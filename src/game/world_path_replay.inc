@@ -89,10 +89,11 @@ uint32_t replay_pass(uintptr_t image,const action::WorldPathIntent& intent,
         return 0;
     }__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
+int32_t owned_path_type(const action::WorldPathIntent& intent){return intent.kind==action::WorldPathKind::Wall?5:intent.type;}
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& error){
     auto* r=runtime(error);
     if(!r||!capture.ready||!action::world_path_valid(request.world_path)||
-       (request.action!=action::Action::PlaceWall&&request.action!=action::Action::PlacePass&&request.action!=action::Action::RemoveWorldPath)){
+       !action::world_path_action(request.action)){
         if(error.empty())error="Wall/Pass original native runtime or intent unavailable";
         return action::Outcome::RejectedNoEffect;}
     if(!execution_admission(binding,request,error))return action::Outcome::RejectedNoEffect;
@@ -129,6 +130,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
         if(!building_history_slice::cash_effect(money,removal_price,removal_money,error))
             return action::Outcome::RejectedNoEffect;
     }
+    const bool bridge_or_route=intent.kind==action::WorldPathKind::Bridge||intent.kind==action::WorldPathKind::Route;
     auto& operation=operations[request.action_uuid];
     operation.ordered=ordered;operation.binding=binding;operation.request=request;operation.before=before;
     operation.evidence.before=money;operation.evidence.world_path_before=before.wire;
@@ -167,6 +169,14 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
                 " purchases="+std::to_string(operation.purchases)+
                 " successful="+std::to_string(operation.successful_purchases);
             return action::Outcome::Unknown;}
+    }else if(bridge_or_route){
+        placed::Receipt receipt;
+        const auto code=replay_placed(r->image,intent,before.mixed.native,owner.keys.keys(),receipt,error);
+        if(code==ERROR_NOT_FOUND||(code==placed::denied&&!receipt.path)){
+            if(code==placed::denied)error="Bridge original Purchase returned false";
+            operation.cause=error;return action::Outcome::RejectedNoEffect;}
+        if(code){error=operation.cause=std::string("Bridge or route original calls failed stage=")+receipt.stage+" code="+std::to_string(code);
+            return action::Outcome::Unknown;}
     }else{
         const auto seh=replay_pass(r->image,intent,before.mixed.native,owner.keys.keys());
         if(seh){error=operation.cause="Pass original private Finish SEH="+std::to_string(seh);
@@ -174,7 +184,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     }
     // Pass Finish queues terrain publication. Its original node/scenery height
     // updates must finish inside this command before the complete proof is sealed.
-    if(intent.kind==action::WorldPathKind::Pass&&operation.ordered&&
+    if((intent.kind==action::WorldPathKind::Pass||bridge_or_route)&&operation.ordered&&
        !terrain_settlement::run(*r,request.action_uuid,true,operation.terrain_settlement,error)){
         operation.cause=error;return action::Outcome::Unknown;}
     uintptr_t map=0;
@@ -189,8 +199,13 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
        !region::ledger(operation.evidence.after,error)){
         operation.cause=error;return action::Outcome::Unknown;}
     if(operation.ordered&&intent.kind==action::WorldPathKind::Wall&&
-       !capture_wall_owners(*r,view.world.root,request.action_uuid,operation.after,operation.wall_owners,error)){
+       !capture_wall_owners(*r,view.world.root,request.action_uuid,owned_path_type(intent),operation.after,operation.wall_owners,error)){
         operation.cause=error;return action::Outcome::Unknown;}
+    // Only Redo needs the shard owner, so a missing one does not undo a bridge or route that already stands.
+    if(operation.ordered&&bridge_or_route&&
+       !capture_wall_owners(*r,view.world.root,request.action_uuid,owned_path_type(intent),operation.after,operation.wall_owners,error)){
+        LOG_WARN("[UIWorldPath] Redo of action={} will not restore the shard owner: {}",request.action_uuid,error);
+        operation.wall_owners={};error.clear();}
     undo::UndoWitness undo_after;undo::GraphWitness graph;
     if(!undo::read_undo(r->memory,r->image,undo_after,error)||undo_after.undo.empty()||
        !undo::read_graph(r->memory,r->image,undo_after.undo.back(),graph,error)||

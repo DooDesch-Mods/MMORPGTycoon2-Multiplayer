@@ -79,6 +79,7 @@ bool cycle_boundary(Runtime& r,const MT2FW_MT2_ReleaseCall& call,uint32_t& dispo
     if(auto* original=cycle_runtime.original){
         const auto status=typed_action_runtime::controller_status();
         if(!status.value("pending",false)||status.value("action_uuid",std::string{})!=original->request.action_uuid||original->boundaries++)return fail(e,"Release private original boundary does not match one pending action; no replay");
+        if(a::tick_commands::authority::active()){e.clear();return true;}
         if(original->request.release_cycle.command==cycle::Command::Finalize){disposition=MT2FW_MT2_RELEASE_FORWARD;e.clear();return true;}
         if(original->request.release_cycle.command!=cycle::Command::Show&&original->request.release_cycle.command!=cycle::Command::Begin&&original->request.release_cycle.command!=cycle::Command::Skip)return fail(e,"Release original unexpected nested LevelUp command");
         cycle_runtime.phase=cycle::Phase::AwaitPublish;disposition=MT2FW_MT2_RELEASE_SUPPRESS;return cycle_queue_finalize(r,c,b,e);
@@ -102,12 +103,15 @@ bool cycle_capture(Runtime& r,size_t index,void* receiver,void* record,const std
     else if(index==2&&command=="DoRelease")pending.intent.command=cycle::Command::Begin;
     else if(index==2&&command=="DoSkip")pending.intent.command=cycle::Command::Skip;else return true;
     handled=true;int32_t count=-1;const auto controller=typed_action_runtime::controller_status();
-    // The ordered executor has no ReleaseCycle scope and the cycle tick is legacy-only; a retained
-    // intent would block Leave, world reload and the natural release Finish.
-    if(controller.value("ordered",false))return fail(e,"Release planner Show/Begin/Skip/Abort is not shared in ordered co-op yet; the original command was not run");
     if(r.unknown||r.pending||cycle_runtime.pending||!cycle_runtime.finalize_id.empty()||controller.value("pending",true)||controller.value("locked",true)||!window(r,uintptr_t(receiver),index,e)||!code(r,e)||!at(r,uintptr_t(record),0x40,count,e)||count||
        !a::selected_session().current(pending.context,e)||!typed_action_runtime::network_binding(pending.context.snapshot_uuid,pending.binding,e))return fail(e,e.empty()?"Release normal cycle capture needs idle exact owned UI/zero-token command":e);
-    pending.id=uuid(e);if(pending.id.empty())return false;pending.intent.cycle=pending.intent.command==cycle::Command::Show?pending.id:cycle_runtime.cycle;
+    pending.id=uuid(e);if(pending.id.empty())return false;
+    if(controller.value("ordered",false)){
+        uintptr_t manager=0,release=0,celebration=0,mode=0;int32_t phase=0;pending.intent.cycle=pending.id;
+        if(!cycle_roots(r,pending.context,pending.binding,manager,release,celebration,mode,phase,e)||!cycle::ordered_before(pending.intent,cycle::Phase(phase),e))return false;
+        cycle_runtime.pending=std::move(pending);++cycle_runtime.captures;accepted=true;return true;
+    }
+    pending.intent.cycle=pending.intent.command==cycle::Command::Show?pending.id:cycle_runtime.cycle;
     auto value=std::make_unique<cycle::Publication>();cycle::Proof before;a::Ledger money;
     if(!cycle_sample(r,pending.context,pending.binding,*value,before,money,e)||!cycle::before(pending.intent,before,e))return false;
     cycle_runtime.pending=std::move(pending);++cycle_runtime.captures;accepted=true;return true;
@@ -139,7 +143,43 @@ bool cycle_adopt(Runtime& r,const a::Context& c,const a::Binding& b,const cycle:
     if(!cycle_roots(r,c,b,manager,release,celebration,mode,phase,e)||phase!=expected)return fail(e,e.empty()?"Release actual original presentation phase differs from Host":e);
     cycle_runtime.local_finished=false;e.clear();return true;
 }
+bool cycle_ordered_proof(Runtime& r,const a::Context& c,const a::Binding& b,cycle::Proof& out,a::Ledger& money,std::string& e){
+    p::Local local;p::State state;if(!sample(r,c,b,local,state,money,e,true))return false;
+    out={};out.version=state.version;out.planned=state.planned;out.type=state.type;out.state=state.state;out.history=state.history;
+    out.demands=state.demands;out.changes=state.changes;out.features=state.features;out.allocated_funds=state.allocated_funds;
+    out.random=out.predicate_random=state.random;out.graph_sha256=hash(p::encode(state).dump());
+    return at(r,local.software,0x37c,out.free_points,e)&&(cycle::valid(out)||fail(e,"Release ordered proof outside its value domain"));
+}
+a::Outcome cycle_perform_ordered(Runtime& r,const a::Binding& b,const a::Request& q,std::string& e){
+    const auto controller=typed_action_runtime::controller_status();a::Context c;
+    if(cycle_runtime.operations.contains(q.action_uuid))return fail(e,"Release command already attempted; no replay"),a::Outcome::Unknown;
+    if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||!code(r,e))
+        return fail(e,e.empty()?"Release ordered command requires its exact pending Controller":e),a::Outcome::RejectedNoEffect;
+    uintptr_t manager=0,release=0,celebration=0,mode=0;int32_t phase=0;cycle::Proof before;a::Ledger money;
+    if(!cycle_roots(r,c,b,manager,release,celebration,mode,phase,e)||!cycle::ordered_before(q.release_cycle,cycle::Phase(phase),e)||
+       !cycle_ordered_proof(r,c,b,before,money,e))return a::Outcome::RejectedNoEffect;
+    std::erase_if(cycle_runtime.operations,[](const auto& row){return row.second.retired;});
+    auto& op=cycle_runtime.operations.try_emplace(q.action_uuid).first->second;op.context=c;op.binding=b;op.request=q;op.evidence.before=money;op.evidence.release_cycle_before=before;
+    const auto unknown=[&](const std::string& cause){e=op.cause=cause.empty()?"Release ordered command result unknown":cause;rejected(r,e);return a::Outcome::Unknown;};
+    const auto command=q.release_cycle.command;op.attempted=true;
+    {
+        struct Scope {~Scope(){cycle_runtime.original=nullptr;}} scope;cycle_runtime.original=&op;
+        if(command==cycle::Command::Show){
+            op.native_exception=cn::predicate(r.image,release,op.allowed);
+            if(!op.native_exception&&op.allowed)op.native_exception=before.type==4?cn::script(r.image,op.script):cn::show(r.image,manager);
+        }else op.native_exception=cn::phase(r.image,celebration,command);
+    }
+    if(op.native_exception)return unknown("Release original command SEH="+std::to_string(op.native_exception));
+    op.returned=true;cycle::Proof after;
+    if(!cycle_ordered_proof(r,c,b,after,op.evidence.after,e))return unknown(e);
+    after.allowed=op.allowed;
+    if(!cycle::ordered_effect(before,after,e))return unknown(e);
+    op.evidence.release_cycle_after=after;op.confirmed=true;
+    LOG_INFO("[Release] Ordered command={} allowed={} published={} action={}",uint32_t(command),op.allowed,after.history!=before.history,q.action_uuid);
+    e.clear();return a::Outcome::Confirmed;
+}
 a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,std::string& e){
+    if(a::tick_commands::authority::active())return cycle_perform_ordered(r,b,q,e);
     if(r.unknown||!cycle::valid(q.release_cycle)||cycle_runtime.operations.contains(q.action_uuid))return fail(e,"Release cycle unavailable or token already attempted; no replay"),a::Outcome::RejectedNoEffect;
     const auto controller=typed_action_runtime::controller_status();a::Context c;const bool ordered=a::tick_commands::authority::active();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=q.action_uuid||!a::selected_session().current(c,e)||c.snapshot_uuid!=q.snapshot_uuid||(!ordered&&c.role==a::Role::Client)||!code(r,e))return fail(e,e.empty()?"Release exact pending cycle Controller/context/role differs":e),a::Outcome::RejectedNoEffect;
@@ -173,12 +213,24 @@ a::Outcome cycle_perform(Runtime& r,const a::Binding& b,const a::Request& q,std:
 }
 bool cycle_observe(Runtime& r,const a::Binding& b,const a::Request& q,a::Evidence& out,std::string& e){
     const auto found=cycle_runtime.operations.find(q.action_uuid);if(found==cycle_runtime.operations.end()||found->second.binding!=b||found->second.request!=q||!found->second.confirmed)return fail(e,"Release confirmed original cycle receipt absent");const auto& op=found->second;
+    if(a::tick_commands::authority::active()){
+        cycle::Proof current;a::Ledger ledger;if(!cycle_ordered_proof(r,op.context,b,current,ledger,e))return false;
+        current.allowed=op.allowed;
+        if(ledger!=op.evidence.after||current!=*op.evidence.release_cycle_after)return fail(e,"Release state changed before the ordered command retired");
+        out=op.evidence;out.retirement_confirmed=op.retired;e.clear();return true;
+    }
     auto value=std::make_unique<cycle::Publication>();cycle::Proof proof;a::Ledger money;
     if(!cycle_sample(r,op.context,b,*value,proof,money,e)||money!=op.evidence.after)return fail(e,e.empty()?"Release current exact full Ledger differs before retirement":e);
     // Local celebration timers may advance; authored values and the retained
     // original operation stay exact until the Controller retires this action.
     if(value->graph!=op.evidence.release_cycle_value->graph||value->prepared!=op.evidence.release_cycle_value->prepared)return fail(e,"Release current whole authored graph changed before Controller retirement");
     out=op.evidence;out.retirement_confirmed=op.retired;e.clear();return true;
+}
+void cycle_ordered_tick(Runtime& r){
+    if(!cycle_runtime.pending)return;const auto pending=std::move(*cycle_runtime.pending);cycle_runtime.pending.reset();a::Context current;a::Binding binding;std::string e;
+    if(!a::selected_session().current(current,e)||current!=pending.context||!typed_action_runtime::network_binding(current.snapshot_uuid,binding,e)||binding!=pending.binding||
+       !typed_action_runtime::submit_release_cycle(pending.id,pending.intent,e)){rejected(r,e.empty()?"Release command source world changed before ordering":e);return;}
+    ++cycle_runtime.submitted;
 }
 void cycle_tick(Runtime& r){
     if(r.unknown)return;const auto controller=typed_action_runtime::controller_status();if(controller.value("pending",true)||controller.value("locked",true))return;

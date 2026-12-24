@@ -77,9 +77,7 @@ bool move_selected(Memory& m,const Pin& p,uintptr_t object,std::string& e){
     const auto& rows=witness.lists[1];return std::find(rows.begin(),rows.end(),object)!=rows.end()||fail(e,"Monster Move selection lacks current target");
 }
 bool move_reset(std::string& e){
-    if(move_fault)return fail(e,"Monster Move retains unresolved visibility mutation");
-    for(const auto& [id,op]:moves)if(!op.retired)return fail(e,"Monster Move previous action unretired="+id);
-    moves.clear();move_preflight=json::object();return true;
+    move_fault=false;moves.clear();move_preflight=json::object();e.clear();return true;
 }
 json move_status(){
     const auto value=[](const a::MonsterState& v){const auto& r=v.roster;const auto& p=v.actor;

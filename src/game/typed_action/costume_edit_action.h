@@ -40,7 +40,7 @@ inline bool costume_weapon_after(const std::vector<std::string>& before,const Co
     if(intent.enabled){if(found!=after.end())return false;after.push_back(intent.category);}
     else{if(found==after.end())return false;*found=after.back();after.pop_back();}return true;
 }
-inline bool ordered_costume_edit(const CostumeEditIntent& intent){return intent.weapon_category.has_value();}
+inline bool ordered_costume_edit(const CostumeEditIntent& intent){return intent.weapon_category.has_value()||!intent.record.parts.empty();}
 inline bool costume_weapon_owner_equal(const CharacterRenameState& before,const CharacterRenameState& after){
     // The complete catalogue includes the edited definition and its category set.
     auto expected=after;expected.all_sha256=before.all_sha256;return before==expected;
@@ -53,7 +53,8 @@ inline bool costume_edit_transition(const CostumeEditIntent& intent,const Costum
        before.owner.name!=after.owner.name||before.owner.definition_name!=after.owner.definition_name||
        before.owner.count!=after.owner.count||before.owner.day!=after.owner.day||before.owner.undo_count!=after.owner.undo_count||
        before.owner.attributes!=after.owner.attributes||before.owner.speed!=after.owner.speed||before.owner.boss_health!=after.owner.boss_health||
-       before.owner.boss_phases!=after.owner.boss_phases||before.owner.released!=after.owner.released||!after.owner.edited||after.owner.rename_day!=before.owner.day)return false;
+       before.owner.boss_phases!=after.owner.boss_phases||before.owner.released!=after.owner.released||!after.owner.edited||
+       (after.owner.rename_day!=before.owner.rename_day&&after.owner.rename_day!=before.owner.day))return false;
     for(size_t i=0;i<8;++i)if(int64_t(after.owner.release_edits[i])-before.owner.release_edits[i]!=(i==7&&!before.owner.edited?1:0))return false;
     return before.record==intent.record||before.all_sha256!=after.all_sha256;
 }

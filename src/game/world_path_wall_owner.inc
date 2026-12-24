@@ -29,22 +29,22 @@ struct WallShardNative {
         return native_error(call(runtime.image,path,shard),"Wall Redo SetShard",error);
     }
 };
-bool source_wall_paths(const std::string& source,const mixed_path_native::Census& census,
+bool source_wall_paths(const std::string& source,int32_t type,const mixed_path_native::Census& census,
                        std::map<std::string,uintptr_t>& out,std::string& error){
     for(const auto& path:census.paths){
         const auto found=owner.keys.keys().find(path.member.uid);
         if(found==owner.keys.keys().end())return wall_history_owner::reject(error,"native Path lacks restored canonical key");
-        if(path.member.ref.type==5&&found->second.starts_with("action:"+source+":path:"))
+        if(path.member.ref.type==type&&found->second.starts_with("action:"+source+":path:"))
             if(!out.emplace(found->second,path.member.object).second)return wall_history_owner::reject(error,"source Wall key repeated");
     }
     return true;
 }
-bool capture_wall_owners(region::Runtime& runtime,uintptr_t root,const std::string& source,const Sample& sample,
+bool capture_wall_owners(region::Runtime& runtime,uintptr_t root,const std::string& source,int32_t type,const Sample& sample,
                           wall_history_owner::Receipt& receipt,std::string& error){
     std::map<std::string,uintptr_t> paths;WallShardNative native{runtime};
-    return source_wall_paths(source,sample.mixed.native,paths,error)&&wall_history_owner::capture(native,root,paths,receipt,error);
+    return source_wall_paths(source,type,sample.mixed.native,paths,error)&&wall_history_owner::capture(native,root,paths,receipt,error);
 }
-bool restore_wall_owners(region::Runtime& runtime,uintptr_t root,const std::string& source,const Sample& expected,
+bool restore_wall_owners(region::Runtime& runtime,uintptr_t root,const std::string& source,int32_t type,const Sample& expected,
                           const mixed_path_native::Census& census,const wall_history_owner::Receipt& receipt,std::string& error){
     mixed_path_graph::Snapshot graph;json actual,original;
     if(!mixed_path_graph::build(census,owner.keys.keys(),graph,error)||
@@ -52,6 +52,6 @@ bool restore_wall_owners(region::Runtime& runtime,uintptr_t root,const std::stri
        !mixed_path_graph::rebase(expected.mixed.graph,expected.mixed.graph,original,error))return false;
     if(actual!=original)return wall_history_owner::reject(error,"complete restored topology differs before SetShard");
     std::map<std::string,uintptr_t> paths;WallShardNative native{runtime};
-    return source_wall_paths(source,census,paths,error)&&wall_history_owner::restore(native,root,paths,receipt,error);
+    return source_wall_paths(source,type,census,paths,error)&&wall_history_owner::restore(native,root,paths,receipt,error);
 }
 }

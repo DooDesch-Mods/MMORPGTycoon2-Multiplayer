@@ -43,6 +43,24 @@ int main()try{
     p.node_type=0;p.name="Wall";p.quoted_length=std::bit_cast<uint32_t>(10.f);
     p.segments.push_back({});p.preview_valid=false;
     need(roundtrip(wall,wire,error),"Wall HostResult roundtrip: "+error);
+    auto bridge=original;bridge.request.action=a::Action::PlaceBridge;
+    {auto& b=bridge.request.world_path;b.kind=a::WorldPathKind::Bridge;b.type=6;b.node_type=3;b.name="Stone";
+     b.quoted_length=std::bit_cast<uint32_t>(10.f);b.preview_valid=false;
+     b.start_split=b.end_split="snapshot:"+snapshot+":path:17:6:0";}
+    need(roundtrip(bridge,wire,error),"Bridge HostResult roundtrip: "+error);
+    auto route=original;route.request.action=a::Action::PlaceRoute;
+    {auto& b=route.request.world_path;b.kind=a::WorldPathKind::Route;b.type=9;b.name="zeppelin";
+     b.start_node="action:"+uuid+":node:2:0";b.end_node="action:"+snapshot+":node:2:0";}
+    need(roundtrip(route,wire,error),"Route HostResult roundtrip: "+error);
+    auto inner=route;inner.request.world_path.end_region=17;inner.request.world_path.name.clear();
+    need(roundtrip(inner,wire,error),"Route inside one Region roundtrip: "+error);
+    auto refused=[&](a::Message value,auto change,const char* why){change(value);error.clear();
+        need(!a::encode(value,wire,error)&&!error.empty(),why);};
+    refused(bridge,[](auto& value){value.request.world_path.quoted_length=0;},"Bridge without a price length accepted");
+    refused(bridge,[](auto& value){value.request.world_path.start_split="preview";},"Bridge split of its own preview accepted");
+    refused(bridge,[](auto& value){value.request.action=a::Action::PlaceRoute;},"Bridge accepted as Route");
+    refused(route,[](auto& value){value.request.world_path.end_node.clear();},"Route without an end building accepted");
+    refused(route,[](auto& value){value.request.world_path.end_node=value.request.world_path.start_node;},"Route to its own start accepted");
     auto request=original;request.kind=a::Kind::Request;request.revision=0;
     request.required_mask=0;request.outcome=a::Outcome::Pending;
     request.request.host_revision=0;request.evidence={};

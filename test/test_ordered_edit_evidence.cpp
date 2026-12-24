@@ -21,7 +21,7 @@ int main(){try{
         if(action!=Action::EditNpcQuest&&edit!=QuestListEdit::Title)continue;
         auto request=input(action,group);if(action==Action::EditNpcQuest){auto& intent=std::get<Request>(request.command).npc_quest_list;
             intent.edit=edit;intent.remove_slot=1;if(edit==QuestListEdit::Kills)intent.kills=17;if(edit==QuestListEdit::Rewards){intent.xp=400;intent.gold=31;}}
-        if(action==Action::SetNpcQuestDestination){auto& intent=std::get<Request>(request.command).npc_quest;intent.region=intent.destination_region=67;intent.family=QuestDestinationFamily::Building;}
+        if(action==Action::SetNpcQuestDestination){auto& intent=std::get<Request>(request.command).npc_quest;intent.region=67;intent.destination_region=group?71:67;intent.destination_key="action:destination";intent.family=group?QuestDestinationFamily::NPC:QuestDestinationFamily::Building;}
         if(portal){auto& intent=std::get<Request>(request.command);intent.building.type="DungeonPortal";
             if(portal==2)intent.action=Action::MoveBuilding;
             if(portal==3){intent.action=Action::RemoveSnapshotBuilding;intent.building={};}

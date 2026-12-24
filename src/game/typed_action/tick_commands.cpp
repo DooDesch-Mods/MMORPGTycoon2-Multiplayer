@@ -16,6 +16,23 @@ std::string evidence_difference(const std::vector<CommandEvidence>& expected,con
         " order_required="+std::to_string(expected[i].order)+" sha256_actual="+actual[i].sha256+" sha256_required="+expected[i].sha256;
     return {};
 }
+const CommandFault* fault_of(const Receipt& receipt,uint64_t order){
+    for(const auto& value:receipt.faults)if(value.order==order)return &value;
+    return nullptr;
+}
+const char* fault_name(const CommandFault* value){return !value?"confirmed":value->outcome==Outcome::Unknown?"unknown":"refused";}
+// Commands that peers did not finish alike. An unknown effect never matches, not even another one.
+std::string fault_mismatch(uint64_t sender,const Batch& batch,const Receipt& local,const Receipt& remote){
+    for(const auto& item:batch.commands){
+        const auto* mine=fault_of(local,item.order);const auto* theirs=fault_of(remote,item.order);
+        const bool unknown=(mine&&mine->outcome==Outcome::Unknown)||(theirs&&theirs->outcome==Outcome::Unknown);
+        if(!unknown&&bool(mine)==bool(theirs))continue;
+        const auto* request=std::get_if<Request>(&item.input.command);
+        return "Command outcome differs tick="+std::to_string(local.tick)+" peer="+std::to_string(sender)+" order="+std::to_string(item.order)+
+            " action="+std::to_string(request?unsigned(request->action):0u)+" local="+fault_name(mine)+" remote="+fault_name(theirs);
+    }
+    return {};
+}
 std::string state_mismatch(uint64_t sender,const Receipt& local,const Receipt& remote,uint16_t selected){
     const auto parts=state_digest::difference(local.digest,remote.digest,selected);
     if(parts.empty())return {};
@@ -137,8 +154,10 @@ void Queue::retire(){
         // Keep command completion independently of empty simulation ticks and later UI input.
         // Host retirement requires every peer ACK; Clients retain their authenticated batch completion.
         for(const auto& command:first.batch.commands)if(const auto* request=std::get_if<Request>(&command.input.command)){
+            const auto* fault=fault_of(*first.receipt,command.order);
             completed_actions_.push_back({request->action_uuid,first.batch.snapshot_uuid,first.batch.session,
-                command.order,first.batch.tick,request->peer,request->sequence,first.batch.peer_mask,first.acknowledgements});
+                command.order,first.batch.tick,request->peer,request->sequence,first.batch.peer_mask,first.acknowledgements,
+                fault?fault->outcome:Outcome::Confirmed});
             while(completed_actions_.size()>history_limit)completed_actions_.pop_front();
         }
         completed_.push_back(std::move(in_flight_.front()));in_flight_.pop_front();
@@ -217,14 +236,20 @@ bool Queue::consume(uint64_t tick,const Current& current,const Execute& execute,
                 outcome=execute(item,error);
             }
             if(outcome!=Outcome::Confirmed||state_.locked)return failed(outcome,phase,state_.locked?state_.cause:error);
-            if(requires_evidence(item.input)&&(receipt.command_evidence.empty()||receipt.command_evidence.back().order!=item.order))
+            if(requires_evidence(item.input)&&!fault_of(receipt,item.order)&&(receipt.command_evidence.empty()||receipt.command_evidence.back().order!=item.order))
                 return failed(Outcome::Unknown,phase,"Required canonical command evidence was not bound");
             ++receipt.completed_commands;
         }
         // A diverged world executes commands differently; the resync replaces it.
-        if(!state_.divergence)for(size_t peer=1;peer<slot->peer_receipts.size();++peer)if(slot->peer_receipts[peer]&&
-            slot->peer_receipts[peer]->command_evidence!=receipt.command_evidence)
-            return failed(Outcome::Unknown,"peer canonical command evidence","peer="+std::to_string(peer)+" tick="+std::to_string(tick)+" differs before local simulation advance"+evidence_difference(receipt.command_evidence,slot->peer_receipts[peer]->command_evidence));
+        for(size_t peer=1;peer<slot->peer_receipts.size()&&!state_.divergence;++peer)if(slot->peer_receipts[peer]){
+            const auto& remote=*slot->peer_receipts[peer];
+            const auto mismatch=fault_mismatch(peer,slot->batch,receipt,remote);
+            if(!mismatch.empty()){if(!diverge(peer,receipt,remote,mismatch))return failed(Outcome::Unknown,"peer command outcome",unrepaired(mismatch));}
+            else if(remote.command_evidence!=receipt.command_evidence){
+                const auto difference="peer="+std::to_string(peer)+" tick="+std::to_string(tick)+" differs before local simulation advance"+evidence_difference(receipt.command_evidence,remote.command_evidence);
+                if(!diverge(peer,receipt,remote,"peer canonical command evidence: "+difference))return failed(Outcome::Unknown,"peer canonical command evidence",unrepaired(difference));
+            }
+        }
         phase="simulation boundary admission";error.clear();
         if(!current(error)||state_.locked)return failed(Outcome::RejectedNoEffect,phase,state_.locked?state_.cause:error);
         phase="original simulation tick";error.clear();receipt.tick_attempted=true;
@@ -257,7 +282,10 @@ bool Queue::acknowledge(uint64_t sender,const Receipt& receipt,std::string& caus
     }
     if(receipt.outcome!=Outcome::Confirmed||!receipt.tick_attempted||!receipt.tick_completed||receipt.completed_commands!=slot->batch.commands.size()||!receipt.cause.empty())return reject(detail("Peer "+std::to_string(sender)+" did not complete tick "+std::to_string(receipt.tick),receipt.cause),cause,true);
     size_t evidence_index=0;
-    for(const auto& command:slot->batch.commands)if(requires_evidence(command.input)){
+    for(const auto& fault:receipt.faults)if(std::none_of(slot->batch.commands.begin(),slot->batch.commands.end(),[&](const Assigned& command){
+        return command.order==fault.order&&std::holds_alternative<Request>(command.input.command);}))
+        return reject("Peer reports a fault for an unrelated order="+std::to_string(fault.order),cause,true);
+    for(const auto& command:slot->batch.commands)if(requires_evidence(command.input)&&!fault_of(receipt,command.order)){
         if(evidence_index>=receipt.command_evidence.size()||receipt.command_evidence[evidence_index].order!=command.order||
            !evidence_digest(receipt.command_evidence[evidence_index].sha256))
             return reject("Peer canonical command evidence missing or differs from required order="+std::to_string(command.order),cause,true);
@@ -267,11 +295,16 @@ bool Queue::acknowledge(uint64_t sender,const Receipt& receipt,std::string& caus
     // Receipts of one peer arrive in tick order, so the first mismatch is the first divergent tick.
     // It comes before the command evidence because it names the part of the world that differs.
     if(slot->receipt&&slot->receipt->tick_completed){
+        // A differing command outcome explains the state difference of its tick, so it is named first.
+        const auto outcome=state_.divergence?std::string{}:fault_mismatch(sender,slot->batch,*slot->receipt,receipt);
+        if(!outcome.empty()&&!diverge(sender,*slot->receipt,receipt,outcome))return reject(unrepaired(outcome),cause,true);
         const auto mismatch=compare_state(state_,sender,*slot->receipt,receipt);
         if(!mismatch.empty()&&!diverge(sender,*slot->receipt,receipt,mismatch))return reject(unrepaired(mismatch),cause,true);
     }
-    if(!state_.divergence&&slot->receipt&&slot->receipt->tick_completed&&slot->receipt->command_evidence!=receipt.command_evidence)
-        return reject("Peer canonical command evidence differs peer="+std::to_string(sender)+" tick="+std::to_string(receipt.tick)+evidence_difference(slot->receipt->command_evidence,receipt.command_evidence),cause,true);
+    if(!state_.divergence&&slot->receipt&&slot->receipt->tick_completed&&slot->receipt->command_evidence!=receipt.command_evidence){
+        const auto mismatch="Peer canonical command evidence differs peer="+std::to_string(sender)+" tick="+std::to_string(receipt.tick)+evidence_difference(slot->receipt->command_evidence,receipt.command_evidence);
+        if(!diverge(sender,*slot->receipt,receipt,mismatch))return reject(unrepaired(mismatch),cause,true);
+    }
     slot->peer_receipts[sender]=receipt;slot->acknowledgements|=bit(sender);retire();cause.clear();return true;
 }
 
@@ -284,6 +317,24 @@ bool Queue::bind_evidence(const Assigned& command,const std::string& sha256,std:
     active_receipt_->command_evidence.push_back({command.order,sha256});cause.clear();return true;
 }
 
+bool Queue::bind_fault(const Assigned& command,Outcome outcome,const std::string& fault,std::string& cause){
+    Context context;uint64_t tick=0;
+    if(!current_execution(command,context,tick,cause)||!active_receipt_)return false;
+    const auto* request=std::get_if<Request>(&command.input.command);
+    if(!request||(outcome!=Outcome::RejectedNoEffect&&outcome!=Outcome::Unknown)||fault_of(*active_receipt_,command.order))
+        return reject("Command fault requires one gameplay command and its failed outcome",cause,true);
+    const bool unknown=outcome==Outcome::Unknown;
+    if(unknown&&!config_.resync_divergence){cause=unrepaired(fault);return false;}
+    auto& evidence=active_receipt_->command_evidence;
+    if(!evidence.empty()&&evidence.back().order==command.order)evidence.pop_back();
+    active_receipt_->faults.push_back({command.order,outcome});
+    state_.fault=FaultReport{tick,command.order,request->peer,request->action,outcome,fault};
+    ++(unknown?state_.unknown_commands:state_.refused_commands);
+    // The Host's resync replaces this world, so the peer keeps its place in the tick order until then.
+    if(unknown)diverge(context.local_peer,*active_receipt_,*active_receipt_,"Command effect unknown tick="+std::to_string(tick)+
+        " peer="+std::to_string(context.local_peer)+" order="+std::to_string(command.order)+" action="+std::to_string(unsigned(request->action))+": "+fault);
+    cause.clear();return true;
+}
 bool Queue::current_execution(const Assigned& command,Context& context,uint64_t& tick,std::string& cause)const {
     if(std::this_thread::get_id()!=thread_||!busy_||!state_.consuming||state_.locked||
        !active_execution_||*active_execution_!=command||active_tick_!=state_.next_tick){

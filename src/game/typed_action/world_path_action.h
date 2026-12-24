@@ -8,7 +8,9 @@
 #include <vector>
 
 namespace mt2mp::action_session {
-enum class WorldPathKind:uint8_t {Wall=1,Pass=2,Remove=3};
+// Bridge: node_type is the turret type, name the theme. Route: a flight, teleporter or vehicle route between two
+// building nodes; name is the vehicle, empty when the route has none.
+enum class WorldPathKind:uint8_t {Wall=1,Pass=2,Remove=3,Bridge=4,Route=5};
 using WorldPathBits=std::array<uint32_t,3>;
 using WorldPathSpline=std::array<uint32_t,12>;
 struct WorldPathIntent {
@@ -66,6 +68,14 @@ inline bool world_path_valid(const WorldPathIntent& value){
         return value.start_region!=value.end_region&&value.type==2&&value.node_type==-1&&value.preview_valid&&
             value.preview.size()==2&&
             !value.quoted_length&&value.segments.empty()&&value.start_split.empty()&&value.end_split.empty();
+    if(value.kind==WorldPathKind::Bridge)
+        return value.node_type>=0&&value.node_type<6&&value.start_split!="preview"&&value.end_split!="preview"&&
+            (value.start_node.empty()||value.start_split.empty())&&(value.end_node.empty()||value.end_split.empty())&&
+            std::isfinite(std::bit_cast<float>(value.quoted_length))&&
+            std::bit_cast<float>(value.quoted_length)>0&&value.segments.empty();
+    if(value.kind==WorldPathKind::Route)
+        return value.node_type==-1&&!value.start_node.empty()&&!value.end_node.empty()&&value.start_node!=value.end_node&&
+            value.start_split.empty()&&value.end_split.empty()&&!value.quoted_length&&value.segments.empty();
     return false;
 }
 inline bool world_path_state_valid(const WorldPathState& value){

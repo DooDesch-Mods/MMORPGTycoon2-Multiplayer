@@ -23,8 +23,8 @@ bool intervention_queue(Runtime& r,uintptr_t receiver,intervention::Command comm
     const auto controller=typed_action_runtime::controller_status();a::Context context;a::Binding binding;
     if(!r.ready||r.replay||GetCurrentThreadId()!=r.thread||r.pending||policy_pending()||rules_pending()||intervention_pending()||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||!a::selected_session().current(context,error)||!typed_action_runtime::network_binding(context.snapshot_uuid,binding,error)||!intervention_routes(r,error))return fail(error,error.empty()?"Intervention normal Command requires idle bound Mainthread Controller":error);
     intervention::Census census;if(!intervention::census(context,binding,census,error))return false;const auto actor=std::find_if(census.actors.begin(),census.actors.end(),[&](const auto& value){return value.object==receiver;});
-    if(actor==census.actors.end())return fail(error,"Intervention original Command receiver absent from actual current Actor census");InterventionSample before;
-    if(!intervention_sample(r,context,binding,actor->target,before,error))return false;a::InterventionIntent intent{actor->target,command,before.proof.actor.sha};
+    if(actor==census.actors.end())return fail(error,"Intervention original Command receiver absent from actual current Actor census");
+    const a::InterventionIntent intent{actor->target,command,{}};
     if(!intervention::valid(intent))return fail(error,"Intervention original Command is unavailable for its actual concrete family");
     auto id=uuid(error);if(id.empty())return false;interventions_runtime.pending=InterventionPending{context,binding,intent,id};++r.captures;return true;
 }
@@ -60,7 +60,7 @@ a::Outcome intervention_perform(const a::Binding& binding,const a::Request& requ
     const auto controller=typed_action_runtime::controller_status();a::Context context;const bool ordered=a::tick_commands::authority::active();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||!a::selected_session().current(context,error)||context.snapshot_uuid!=request.snapshot_uuid||(!ordered&&context.role==a::Role::Client)||!intervention_routes(*r,error)){if(error.empty())error="Intervention original requires exact pending Controller/Context/role";return a::Outcome::RejectedNoEffect;}
     InterventionSample before;if(!intervention_sample(*r,context,binding,request.intervention.target,before,error))return a::Outcome::RejectedNoEffect;
-    if(before.proof.actor.sha!=request.intervention.before_sha){error="Intervention current complete before Actor record differs from captured intent";return a::Outcome::RejectedNoEffect;}
+    if(!before.proof.present){error="Intervention actor left the world before the command was ordered";return a::Outcome::RejectedNoEffect;}
     live::NativePort port(context,binding,nullptr);if(!port.current_owners(before.local.pin,error))return a::Outcome::RejectedNoEffect;
     auto& receipt=interventions_runtime.operations.emplace(request.action_uuid,Receipt{binding,request}).first->second;receipt.evidence.before=before.money;receipt.evidence.intervention_before=before.proof;
     r->replay=true;interventions_runtime.original_active=true;const auto native=intervention::native::execute(interventions_runtime.routes[request.intervention.target.family==intervention::Family::Toon?1:0].original,before.selected.object,request.intervention.command);interventions_runtime.original_active=false;r->replay=false;receipt.attempted=native.attempted;receipt.returned=native.returned;
@@ -68,13 +68,13 @@ a::Outcome intervention_perform(const a::Binding& binding,const a::Request& requ
     if(native.exception||!native.attempted||!native.returned||!native.result)return unknown("Intervention original Command failed or returned false SEH="+std::to_string(native.exception)+"; no replay");
     InterventionSample after;if(!intervention_sample(*r,context,binding,request.intervention.target,after,error))return unknown(error);
     receipt.evidence.after=after.money;receipt.evidence.intervention_after=after.proof;
-    if(before.selected!=after.selected||!intervention::effect(request.intervention,before.proof,after.proof))return unknown("Intervention original complete Actor/Subscriber/cascade/full Ledger readback differs from Host");
+    if(!intervention::effect(request.intervention,before.proof,after.proof))return unknown("Intervention actor readback does not match the command");
     receipt.confirmed=true;error.clear();return a::Outcome::Confirmed;
 }
 bool intervention_observe(const a::Binding& binding,const a::Request& request,a::Evidence& out,std::string& error){auto* r=published.load(std::memory_order_acquire);if(!r)return fail(error,"Intervention receipt owner absent");const auto found=interventions_runtime.operations.find(request.action_uuid);
     if(found==interventions_runtime.operations.end()||found->second.binding!=binding||found->second.request!=request||!found->second.confirmed)return fail(error,"Intervention exact confirmed original receipt absent");a::Context context;if(!a::selected_session().current(context,error))return false;
     if(context.snapshot_uuid!=request.snapshot_uuid)return fail(error,"Intervention receipt current snapshot differs");InterventionSample actual;if(!intervention_sample(*r,context,binding,request.intervention.target,actual,error))return false;
-    if(actual.proof!=*found->second.evidence.intervention_after||actual.money!=found->second.evidence.after)return fail(error,"Intervention complete actual native record/cascade/full Ledger differs before retirement");out=found->second.evidence;out.retirement_confirmed=found->second.retired;error.clear();return true;
+    if(actual.proof!=*found->second.evidence.intervention_after||actual.money!=found->second.evidence.after)return fail(error,"Intervention actor state or ledger changed before the command retired");out=found->second.evidence;out.retirement_confirmed=found->second.retired;error.clear();return true;
 }
 bool intervention_retire(const a::Binding& binding,const a::Request& request,std::string& error){a::Evidence actual;if(!intervention_observe(binding,request,actual,error))return false;interventions_runtime.operations.at(request.action_uuid).retired=true;error.clear();return true;}
 nlohmann::json intervention_status(){nlohmann::json rows=nlohmann::json::object();

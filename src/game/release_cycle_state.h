@@ -66,6 +66,22 @@ inline bool effect(const Intent& intent,const Proof& a,const Proof& b,std::strin
     }
     e.clear();return true;
 }
+// Every peer runs the original command inside the same ordered command. A publication happens inside the original call
+// (immediate types, Skip) or in a later original tick, so nothing is retained between commands and no cycle identity exists.
+inline bool ordered_before(const Intent& intent,Phase native,std::string& e){
+    if(!valid(intent)||intent.command==Command::Finalize){e="Ordered release command invalid";return false;}
+    const bool allowed=intent.command==Command::Show?native==Phase::Idle:intent.command==Command::Begin?native==Phase::Announcement:
+        native==Phase::Announcement||native==Phase::Playing;
+    if(!allowed){e="Release announcement is not in the phase this command needs";return false;}
+    e.clear();return true;
+}
+inline bool ordered_effect(const Proof& a,const Proof& b,std::string& e){
+    if(!valid(a)||!valid(b)){e="Ordered release proof invalid";return false;}
+    if(b.history==a.history){
+        if(b.version!=a.version||b.free_points!=a.free_points){e="Release version or statistic points changed without a publication";return false;}
+    }else if(b.history!=a.history+1||b.version!=a.planned||b.free_points<a.free_points){e="Release publication result differs";return false;}
+    e.clear();return true;
+}
 inline nlohmann::json encode(const Intent& value){return {{"command",uint8_t(value.command)},{"cycle",value.cycle}};}
 inline nlohmann::json encode(const Proof& value){return {{"cycle",value.cycle},{"phase",uint8_t(value.phase)},{"graph_sha256",value.graph_sha256},{"version",value.version},{"planned",value.planned},{"type",value.type},{"state",value.state},{"history",value.history},{"demands",value.demands},{"changes",value.changes},{"features",value.features},{"allocated_funds",value.allocated_funds},{"free_points",value.free_points},{"random",value.random},{"predicate_random",value.predicate_random},{"allowed",value.allowed}};}
 namespace codec {

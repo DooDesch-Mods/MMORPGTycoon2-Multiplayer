@@ -147,7 +147,7 @@ bool inverse_values(Memory& memory,const Source& source,const Graph& value,const
     return true;
 }
 }
-bool reset(std::string& error){for(const auto& [id,op]:operations)if(!op.retired)return fail(error,"NPC history retains an unretired operation="+id);
+bool reset(std::string& error){
     operations.clear();sources.clear();error.clear();return true;}
 bool remember(const action::Binding& binding,const action::Request& request,std::string& error){
     if(request.action!=action::Action::PlaceNPC&&request.action!=action::Action::RemoveNPC&&request.action!=action::Action::MoveNPC)return true;

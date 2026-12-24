@@ -475,11 +475,15 @@ action::Outcome property_perform(const action::Binding& binding,const action::Re
         return unknown("region native Building UID readback diagnostic failed: "+e);
     std::vector<uint64_t> removed;
     if(clear_members){
-        if(after.building_count||after.content.scenery_count||after.path_count||after.path_node_count||
-           after.network_node_count||after.network_pipe_count)
-            return unknown("region native ClearContents retained supported manager members");
-        for(const auto* group:{&view.building_uids,&view.scenery_uids,&view.path_uids,&view.path_node_uids,&view.network_uids})
-            removed.insert(removed.end(),group->begin(),group->end());
+        // ClearContents may keep members, such as paths that another region shares. Only the missing ones retire.
+        const std::pair<const std::vector<uint64_t>*,const std::vector<uint64_t>*> groups[]{
+            {&view.building_uids,&after_view.building_uids},{&view.scenery_uids,&after_view.scenery_uids},
+            {&view.path_uids,&after_view.path_uids},{&view.path_node_uids,&after_view.path_node_uids},
+            {&view.network_uids,&after_view.network_uids}};
+        for(const auto& [old_uids,new_uids]:groups){
+            const std::set<uint64_t> kept(new_uids->begin(),new_uids->end());
+            std::copy_if(old_uids->begin(),old_uids->end(),std::back_inserter(removed),[&](uint64_t uid){return !kept.contains(uid);});
+        }
         std::sort(removed.begin(),removed.end());
     }else {
         std::set_difference(view.scenery_uids.begin(),view.scenery_uids.end(),after_view.scenery_uids.begin(),after_view.scenery_uids.end(),std::back_inserter(removed));

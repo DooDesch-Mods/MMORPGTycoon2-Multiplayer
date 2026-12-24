@@ -476,7 +476,16 @@ public:
             if(error.empty())error=std::string("Ordered ")+(family?std::string(family->name):std::string("unknown"))+" family does not admit this request";
             return action::Outcome::RejectedNoEffect;
         }
-        return execute_action_native(binding,request,error);
+        std::string identity;
+        if(!ui_path_runtime::seed_path_identity(request.snapshot_uuid,identity))
+            LOG_ERROR("[Ordered] Path identity could not be seeded action={} cause={}",request.action_uuid,identity);
+        const auto outcome=execute_action_native(binding,request,error);
+        // Travel buildings bring their own path nodes, and Undo, Redo and copies create or restore them.
+        const bool places=request.action==action::Action::PlaceBuilding||request.action==action::Action::DuplicateSelection||
+            request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding;
+        if(places&&outcome==action::Outcome::Confirmed&&!ui_path_runtime::adopt_path_identity(request.action_uuid,identity))
+            LOG_ERROR("[Ordered] New path nodes have no shared identity action={} cause={}",request.action_uuid,identity);
+        return outcome;
     }
     bool observe_action(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& error)override {
         return observe_action_base(binding,request,out,error);
@@ -1305,7 +1314,7 @@ json controller_status() {
     // Frame guards need Controller receipts, not a diagnostic rescan of the whole economy.
     return {{"initialized",true},{"ordered",runtime->controller.ordered_mode()},{"ack_timeout_ms",runtime->controller.ack_timeout_ms()},{"lobby_retiring",runtime->lobby_retiring},{"started",s.started},{"locked",s.locked},
         {"pending",s.pending||runtime->lobby_retiring},{"host_revision",s.host_revision},{"action_uuid",s.action_uuid},
-        {"outcome",int(s.outcome)},{"cause",s.cause},{"live_error",runtime->live_error}};
+        {"outcome",int(s.outcome)},{"failed",s.failed},{"cause",s.cause},{"live_error",runtime->live_error}};
 }
 json ordered_completed_actions() {
     json result=json::object();const auto* r=published_runtime.load(std::memory_order_acquire);
@@ -1313,7 +1322,7 @@ json ordered_completed_actions() {
     for(const auto& c:r->controller.ordered_completed_actions())result[c.action_uuid]={
         {"action_uuid",c.action_uuid},{"snapshot_uuid",c.snapshot_uuid},{"session",c.session},
         {"order",c.order},{"tick",c.tick},{"peer",c.peer},{"sequence",c.sequence},
-        {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",1},{"confirmed",true}};
+        {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",int(c.outcome)},{"confirmed",c.outcome==action::Outcome::Confirmed}};
     return result;
 }
 json status() {

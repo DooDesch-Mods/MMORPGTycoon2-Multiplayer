@@ -49,13 +49,13 @@ bool rules_capture_binding(const std::string& snapshot,a::Binding& binding,bool&
 }
 bool rules_scope(const a::Context& context,const a::Binding& binding,const a::Request& request,std::string& error){
     if(request.action!=a::Action::GameRules||!a::ordered_game_rules(request.game_rules)||
-       Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Design scope requires actual role and Respawn/XP rules");
+       Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Design scope requires the actual role and a valid rule change");
     return a::tick_commands::authority::matches(context,binding,request,error);
 }
 bool rules_queue(Runtime& r,const rules::Intent& intent,std::string& error){
     if(!rules::valid(intent))return fail(error,"Design requested native rule change invalid");const auto controller=typed_action_runtime::controller_status();a::Context context;a::Binding binding;bool ordered=false;
     if(!r.ready||r.replay||GetCurrentThreadId()!=r.thread||r.pending||policy_pending()||design_rules.pending||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||!a::selected_session().current(context,error)||!rules_capture_binding(context.snapshot_uuid,binding,ordered,error)||!rules_routes(r,error))return fail(error,error.empty()?"Design normal UI requires idle bound Controller":error);
-    if(ordered&&(!a::ordered_game_rules(intent)||Config::instance().is_host!=(context.role==a::Role::Host)))return fail(error,"Ordered Design capture requires actual role and Respawn/XP rules");
+    if(ordered&&(!a::ordered_game_rules(intent)||Config::instance().is_host!=(context.role==a::Role::Host)))return fail(error,"Ordered Design capture requires the actual role and a valid rule change");
     Local local;rules::Pin pin;a::GameRulesProof before;a::Ledger money;if(!rules_proof(r,context,binding,local,pin,before,money,error))return false;if(before.state!=intent.before)return fail(error,"Design captured complete before state differs");
     auto id=uuid(error);if(id.empty())return false;design_rules.pending=RulesPending{context,binding,intent,id,ordered};++r.captures;return true;
 }
@@ -92,8 +92,15 @@ bool rules_features_entry(void* receiver,void* record){auto* r=published.load(st
     for(size_t i=0;i<2;++i){uintptr_t checkbox=0;uint8_t checked=0;if(!at(*r,uintptr_t(receiver),0x318+i*8,checkbox,error)||!ap(*r,checkbox,0x16dfc60,error)||!at(*r,checkbox,0x346,checked,error)||checked>1){reject(*r,error.empty()?"Design original complete Features controls absent or invalid":error);return true;}if(intent.before.available[i])intent.after.features[i]=checked;}
     if(!rules_queue(*r,intent,error))reject(*r,error);return true;
 }
-bool rules_checkbox(Runtime& r,uintptr_t receiver,bool desired,bool& handled,std::string& error){handled=false;uintptr_t value=0,owner=0,design=0;
-    if(!at(r,receiver,0x3c8,value,error))return false;if(!value)return true;if(!at(r,value,8,owner,error)||!at(r,r.image,0x13eb9e0,design,error))return false;if(!design||owner!=design+0x1c0)return true;handled=true;
+bool rules_checkbox(Runtime& r,uintptr_t receiver,bool desired,bool& handled,std::string& error){handled=false;uintptr_t value=0,owner=0,design=0,lounge=0;
+    if(!at(r,receiver,0x3c8,value,error))return false;if(!value)return true;if(!at(r,value,8,owner,error)||!at(r,r.image,0x13eb9e0,design,error)||!at(r,r.image,0x13eb290,lounge,error))return false;
+    if(lounge&&owner==lounge+0x38){handled=true;
+        std::string name;uintptr_t scalar=0;if(!ap(r,receiver,0x16dfc60,error)||!text(r,value+0x18,name,32,error)||!at(r,value,0x38,scalar,error))return false;
+        const auto found=std::find(rules::bug_policy_names.begin(),rules::bug_policy_names.end(),name);const auto slot=size_t(found-rules::bug_policy_names.begin());
+        if(found==rules::bug_policy_names.end()||scalar!=lounge+0x50+slot)return fail(error,"Design native bug policy binding differs: "+name);
+        rules::Intent intent;rules::Pin pin;if(!rules_values(r,intent.before,pin,error))return false;if(bool(intent.before.bug_policy[slot])==desired){handled=false;return true;}
+        intent.after=intent.before;intent.after.bug_policy[slot]=uint8_t(desired);intent.command=rules::Command::BugPolicy;return rules_queue(r,intent,error);}
+    if(!design||owner!=design+0x1c0)return true;handled=true;
     std::string name;uintptr_t scalar=0;if(!ap(r,receiver,0x16dfc60,error)||!ap(r,value,0x174f9b0,error)||!text(r,value+0x18,name,32,error)||name!="delayForToons"||!at(r,value,0x38,scalar,error)||scalar!=owner+0x1c)return fail(error,error.empty()?"Design native Respawn Boolean binding differs":error);
     rules::Intent intent;rules::Pin pin;if(!rules_values(r,intent.before,pin,error))return false;if(intent.before.respawn_delay==desired){handled=false;return true;}intent.after=intent.before;intent.after.respawn_delay=desired;intent.command=rules::Command::RespawnDelay;return rules_queue(r,intent,error);
 }
@@ -147,6 +154,7 @@ bool rules_adopt(Runtime& r,const rules::State& desired,live::ManagementReceipt&
     for(size_t i=0;i<14;++i){if(!store(pin.design+0x188+i*4,4,before.xp[i],desired.xp[i]))return false;before.xp[i]=desired.xp[i];}
     if(!store(pin.design+0x1d8,4,uint32_t(before.respawn_seconds),uint32_t(desired.respawn_seconds)))return false;before.respawn_seconds=desired.respawn_seconds;
     if(!store(pin.design+0x1dc,1,uint32_t(before.respawn_delay),uint32_t(desired.respawn_delay)))return false;before.respawn_delay=desired.respawn_delay;
-    for(size_t i=0;i<2;++i){if(!store(pin.features+0x18+i,1,before.features[i],desired.features[i]))return false;before.features[i]=desired.features[i];}return true;
+    for(size_t i=0;i<2;++i){if(!store(pin.features+0x18+i,1,before.features[i],desired.features[i]))return false;before.features[i]=desired.features[i];}
+    for(size_t i=0;i<6;++i){if(!store(pin.lounge+0x50+i,1,before.bug_policy[i],desired.bug_policy[i]))return false;before.bug_policy[i]=desired.bug_policy[i];}return true;
 }
 }

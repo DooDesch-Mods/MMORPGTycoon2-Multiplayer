@@ -18,8 +18,7 @@ bool ready_controller(const nlohmann::json& status,std::string& e){
     if(!status.value("initialized",false)||!status.value("started",false)||status.value("locked",true)||
        status.value("pending",true)||status.value("lobby_retiring",true)||!original.empty())
         return fail(e,"Bug-C policy UI requires idle unlocked initialized Controller; original="+original);
-    // The policy UI needs the live authority of the removed state-copy session, which never runs.
-    return fail(e,"Bug-C policy UI requires active live authority");
+    e.clear();return true;
 }
 bool parse(const nlohmann::json& args,Request& r,std::string& e){
     r={};e.clear();

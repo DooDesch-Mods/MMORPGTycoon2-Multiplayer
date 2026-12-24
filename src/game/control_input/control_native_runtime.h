@@ -1,6 +1,7 @@
 #pragma once
 #include "control_host_step.h"
 #include "control_native_calls.h"
+#include "../intervention_census.h"
 #include "../typed_action/action_session.h"
 #include "native_memory/process_memory.h"
 
@@ -11,6 +12,9 @@ class NativePort {
     uintptr_t image_{};
     bool replica_{};
     ::native_memory::ProcessMemory memory_;
+    // One port serves one operation of one tick, so a single census names every actor it touches.
+    std::optional<game::interventions::Census> census_;
+    bool census(std::string&);
     bool resolve(const Target&,LocalBinding&,uint64_t&,std::string&);
     bool code(std::string&);
     bool checked(uint32_t,const char*,std::string&);

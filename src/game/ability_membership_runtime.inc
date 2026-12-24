@@ -200,9 +200,9 @@ bool retire_lobby(std::string& error){
     pending.reset();operations.clear();fault=false;cause.clear();last_action.clear();error.clear();return true;
 }
 void tick(){if(!pending)return;const auto captured=*pending;pending.reset();a::Binding actual;std::string error;
-    if(fault||captured.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(captured.snapshot,actual,error)||actual!=captured.binding){fault=true;reject(error.empty()?"Ability membership captured World changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()){fault=true;reject(error);return;}
-    if(!typed_action_runtime::submit_ability_membership(id,captured.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+    if(fault||captured.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(captured.snapshot,actual,error)||actual!=captured.binding){reject(error.empty()?"Ability membership captured World changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()){reject(error);return;}
+    if(!typed_action_runtime::submit_ability_membership(id,captured.intent,error)){reject(error);return;}++submitted;last_action=id;
 }
 namespace {
 uint32_t construct_native(NativeObjects& objects,Command command,uintptr_t owner,uintptr_t prototype,int32_t level,int32_t display_slot,const char* text)noexcept{

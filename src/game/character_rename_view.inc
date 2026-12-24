@@ -2,6 +2,7 @@ struct OrderedView {
     uintptr_t view=0,editor=0,outer=0,selected=0,button=0,pages=0;
     uint8_t disabled=0,clickable=0,editing=0,selectable=0;uintptr_t focus=0;
     std::array<uint32_t,2> numeric_cache{};std::array<uint32_t,8> selection{};
+    uintptr_t slider=0;int32_t slider_value=0;
     std::string text,input_cache,commit_baseline;bool origin=false,armed=false,restore_attempted=false,restored=false;
     json evidence=json::object();
 };
@@ -23,6 +24,10 @@ uint32_t restore_view_selection(uintptr_t editor,const std::array<uint32_t,8>& v
     __try{std::memcpy(reinterpret_cast<void*>(editor+0x544),value.data(),sizeof value);
         reinterpret_cast<void(*)(void*)>(state.image+0x7f8eb0)(reinterpret_cast<void*>(editor));
         reinterpret_cast<void(*)(void*)>(state.image+0x7f6a60)(reinterpret_cast<void*>(editor));return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
+uint32_t write_slider(uintptr_t slider,int32_t value)noexcept{
+    __try{reinterpret_cast<void(*)(void*,int32_t,bool)>(state.image+0x7c4070)(reinterpret_cast<void*>(slider),value,false);return 0;}
     __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
 }
 uint32_t drop_view_focus(uintptr_t editor)noexcept{
@@ -125,7 +130,10 @@ bool prepare_ordered_view(Memory& memory,uintptr_t view,uintptr_t target,const a
     // The consumed request owns the target and name; each peer's current local UI is saved independently.
     saved.armed=true;const auto seh=write_view_target(view,target);
     if(seh)return fail(error,"Character rename scoped UI target preparation SEH="+std::to_string(seh));
-    if(!prepare_view_text(saved,request.character_rename.name,error))return false;
+    if(const auto property=request.character_rename.property){
+        if(!field(memory,view,0x3e8+size_t(property-1)*8,saved.slider,error)||!saved.slider||!field(memory,saved.slider,0x4d0,saved.slider_value,error))
+            return fail(error,error.empty()?"Character stat Slider is absent":error);
+    }else if(!prepare_view_text(saved,request.character_rename.name,error))return false;
     OrderedView current;const bool readback=read_ordered_view(memory,view,current,error);
     saved.evidence["prepared_readback_valid"]=readback;saved.evidence["prepared"]=ordered_view_state(current);
     return (readback&&same_editor_input(saved,current))||
@@ -138,7 +146,8 @@ bool restore_ordered_view(Memory& memory,OrderedView& saved,std::string& error){
     if(!window(memory,0,actual,editor,outer,error)||actual!=saved.view||editor!=saved.editor||outer!=saved.outer)
         return fail(error,error.empty()?"Character rename UI owner changed before restoration":error);
     auto seh=write_view_target(saved.view,saved.selected);if(seh)return fail(error,"Character rename scoped UI target restoration SEH="+std::to_string(seh));
-    if(!prepare_view_text(saved,saved.text,error))return false;
+    if(saved.slider){seh=write_slider(saved.slider,saved.slider_value);if(seh)return fail(error,"Character stat Slider restoration SEH="+std::to_string(seh));}
+    else if(!prepare_view_text(saved,saved.text,error))return false;
     seh=restore_view_selection(saved.editor,saved.selection);if(seh)return fail(error,"Character rename native UI selection restoration SEH="+std::to_string(seh));
     seh=write_view_numeric(saved.editor,saved.numeric_cache);if(seh)return fail(error,"Character rename UI numeric cache restoration SEH="+std::to_string(seh));
     if(saved.button){seh=set_view_disabled(saved.button,saved.disabled!=0);

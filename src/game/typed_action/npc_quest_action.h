@@ -23,7 +23,8 @@ struct NpcQuestState {
     bool operator==(const NpcQuestState&) const=default;
 };
 inline bool ordered_quest_destination(const NpcQuestIntent& intent){
-    return intent.family==QuestDestinationFamily::Building&&intent.region>=0&&intent.destination_region==intent.region;
+    return intent.family>=QuestDestinationFamily::Building&&intent.family<=QuestDestinationFamily::NPC&&
+        intent.region>=0&&intent.destination_region>=0&&!intent.destination_key.empty();
 }
 inline bool npc_quest_record_transition(const NpcQuestIntent& intent,const npc_quest_records::Record& after){
     auto expected=intent.before;

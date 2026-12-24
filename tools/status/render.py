@@ -247,15 +247,14 @@ def readme_summary(doc, s):
         f"{more_untested} more features are shared but untested, and {c['unknown']} are not known yet. "
         "The [full list](#all-features) has them all.",
         "",
-        "## Not in co-op yet",
-        "",
-        "> [!WARNING]",
-        f"> **{RISK_TEXT}** These features are listed only here.",
-        ">",
     ]
-    for group, names in risk_groups(doc):
-        lines.append(f"> - **{group}:** {'; '.join(names)}")
-    lines.append("")
+    risky = risk_groups(doc)
+    if risky or c["bug"] or c["not_yet"]:
+        lines += ["## Not in co-op yet", ""]
+    if risky:
+        lines += ["> [!WARNING]", f"> **{RISK_TEXT}** These features are listed only here.", ">"]
+        lines += [f"> - **{group}:** {'; '.join(names)}" for group, names in risky]
+        lines.append("")
     for key in ("bug", "not_yet"):
         rows = ordered(doc, {key}, lambda f: not f["risk"])
         if rows:
@@ -345,9 +344,9 @@ def bb_status(doc, s):
         f"[*]{head('partly')} {c['partly']}, {head('untested')} {c['untested']}, "
         f"{head('not_yet')} {c['not_yet'] + c['bug']}.",
         "[/list]",
-        f"[color=#C0392B][b]Avoid in co-op for now:[/b][/color] {bb_escape(', '.join(risk_families(doc)))}. "
-        "They can block leaving the session (found in code, not seen in game). "
-        f"[url={REPO_URL}#what-works-in-co-op]Full list on GitHub[/url]",
+        (f"[color=#C0392B][b]Avoid in co-op for now:[/b][/color] {bb_escape(', '.join(risk_families(doc)))}. "
+         "They can block leaving the session (found in code, not seen in game). " if risk_families(doc) else "")
+        + f"[url={REPO_URL}#what-works-in-co-op]Full list on GitHub[/url]",
         "",
         "[size=4][b]Help us test[/b][/size]",
         f"Try one with a friend: {bb_escape(', '.join(f['name'] for f in tests(doc)[:5]))}. "

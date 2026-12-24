@@ -10,7 +10,7 @@ namespace {
 unsigned checks=0;const char* snapshot="10000000-0000-0000-0000-000000000001";const char* fixture_action_id="20000000-0000-0000-0000-000000000002";
 void need(bool value,const std::string& error){++checks;if(!value)throw std::runtime_error(error);}
 gr::State state(){gr::State out;out.xp[0]=0xaabbccdd;out.xp[1]=10;out.respawn_seconds=60;out.available={1,1};return out;}
-GameRulesIntent intent(gr::Command command){GameRulesIntent out{command,state(),state()};switch(command){case gr::Command::ApplyXP:out.after.xp[2]=3;break;case gr::Command::RespawnSeconds:out.after.respawn_seconds=90;break;case gr::Command::RespawnDelay:out.after.respawn_delay=true;break;case gr::Command::Features:out.after.features[0]=1;break;}return out;}
+GameRulesIntent intent(gr::Command command){GameRulesIntent out{command,state(),state()};switch(command){case gr::Command::ApplyXP:out.after.xp[2]=3;break;case gr::Command::RespawnSeconds:out.after.respawn_seconds=90;break;case gr::Command::RespawnDelay:out.after.respawn_delay=true;break;case gr::Command::Features:out.after.features[0]=1;break;case gr::Command::BugPolicy:out.after.bug_policy[4]=1;break;}return out;}
 GameRulesProof proof(){return {state(),std::string(64,'a')};}
 struct S:Session {Context c;S(uint64_t peer):c{77,peer,1,3,peer==1?Role::Host:Role::Client,snapshot}{}bool current(Context& out,std::string&)override{out=c;return true;}};
 struct E:Engine {
@@ -22,7 +22,7 @@ struct E:Engine {
 };
 struct Packet{uint64_t from,to;std::vector<uint8_t> bytes;};
 struct W:Transport {uint64_t peer;std::deque<Packet>& packets;W(uint64_t p,std::deque<Packet>& q):peer(p),packets(q){}bool claim(Handler,std::string&)override{return true;}bool send(uint64_t to,const std::vector<uint8_t>& bytes,std::string&)override{packets.push_back({peer,to,bytes});return true;}};
-void codec(){for(auto command:{gr::Command::ApplyXP,gr::Command::RespawnSeconds,gr::Command::RespawnDelay,gr::Command::Features}){Message value;value.session=77;value.request.action=Action::GameRules;value.request.peer=2;value.request.sequence=1;value.request.action_uuid=fixture_action_id;value.request.snapshot_uuid=snapshot;value.request.canonical_record_key="management:game-rules";value.request.game_rules=intent(command);
+void codec(){for(auto command:{gr::Command::ApplyXP,gr::Command::RespawnSeconds,gr::Command::RespawnDelay,gr::Command::Features,gr::Command::BugPolicy}){Message value;value.session=77;value.request.action=Action::GameRules;value.request.peer=2;value.request.sequence=1;value.request.action_uuid=fixture_action_id;value.request.snapshot_uuid=snapshot;value.request.canonical_record_key="management:game-rules";value.request.game_rules=intent(command);
     std::vector<uint8_t> bytes;std::string error;Message decoded;need(encode(value,bytes,error)&&decode(bytes.data(),bytes.size(),decoded,error)&&value==decoded,error);auto wire=nlohmann::json::parse(bytes);need(wire.at("schema")==35,"Design action requires coherent35");
     auto reject=[&](nlohmann::json bad){const auto text=bad.dump();need(!decode(reinterpret_cast<const uint8_t*>(text.data()),text.size(),decoded,error),"malformed Design wire accepted");};
     auto bad=wire;bad["request"]["game_rules"]["command"]=0;reject(bad);bad=wire;bad["request"]["game_rules"]["after"]["xp"][0]=0;reject(bad);bad=wire;bad["request"]["game_rules"]["extra"]=0;reject(bad);bad=wire;bad["request"]["canonical_record_key"]="management:business";reject(bad);bad=wire;bad["schema"]=34;reject(bad);

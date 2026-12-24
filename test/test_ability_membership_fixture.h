@@ -19,7 +19,7 @@ inline AbilityMembershipIntent intent(AbilityMembershipCommand command=AbilityMe
 inline AbilityMembershipState before(){AbilityMembershipState value;auto& complete=value.complete;
     complete.counts={0,1,0,0,0};complete.selected={1,0,-1,false,"Wolf",{}};
     complete.manager_sha=std::string(64,'a');complete.family_sha=complete.others_sha=complete.users_sha=complete.quests_sha=
-        complete.economy_sha=complete.monsters_sha=complete.bosses_sha=std::string(64,'b');
+        complete.bosses_sha=std::string(64,'b');
     complete.global_random={1,2,3,4};complete.undo_count=2;value.slots={{record(1),0},{record(2),1}};return value;
 }
 inline AbilityMembershipState after(const AbilityMembershipIntent& command,AbilityMembershipState value){

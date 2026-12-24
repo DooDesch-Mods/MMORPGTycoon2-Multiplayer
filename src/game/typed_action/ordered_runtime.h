@@ -103,14 +103,21 @@ public:
             if(!executor_||!borrowed_) {cause="Ordered executor lacks its borrowed Framework boundary";return Outcome::RejectedNoEffect;}
             return authority::run(queue,session_,engine_,controller_.bound_binding(),command,[&](std::string& detail){
                 snapshot_command_order_=command.order;last_evidence_sha256_.clear();
-                const auto outcome=executor_->execute(command,last_execution_,detail);
+                auto outcome=executor_->execute(command,last_execution_,detail);
                 snapshot_command_order_=0;
                 snapshot_time_executed(command,outcome);
                  if(last_execution_.command==command){last_execution_tick_=borrowed_->tick;last_execution_committed_tick_=0;}
                  if(outcome==Outcome::Confirmed&&requires_evidence(command.input)){
                      std::string digest;
-                     if(!canonical_evidence(context_,command,last_execution_,digest,detail)||!queue.bind_evidence(command,digest,detail))return Outcome::Unknown;
-                     last_evidence_sha256_=std::move(digest);
+                     if(!canonical_evidence(context_,command,last_execution_,digest,detail)||!queue.bind_evidence(command,digest,detail)){
+                         outcome=last_execution_.outcome=Outcome::Unknown;last_execution_.contained=true;last_execution_.cause=detail;
+                     }else last_evidence_sha256_=std::move(digest);
+                 }
+                 // A refused or failed gameplay command stays one command: peers compare it with their receipts.
+                 std::string uncontained;
+                 if(outcome!=Outcome::Confirmed&&last_execution_.contained&&last_execution_.command==command){
+                     if(queue.bind_fault(command,outcome,detail,uncontained))return Outcome::Confirmed;
+                     detail=uncontained;
                  }
                  return outcome;
             },cause);

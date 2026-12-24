@@ -1,10 +1,11 @@
 #include "family.h"
 #include "runtime.h"
 #include "../runtime.h"
+#include "../../control_input/control_runtime.h"
 
 namespace mt2mp::game::families::management {
 namespace {
-void (*const pumps[])(){tick_pending, tick_rules_pending, tick_policy_pending};
+void (*const pumps[])(){tick_pending, tick_rules_pending, tick_policy_pending, tick_intervention_pending, control_input::runtime::tick};
 a::Outcome run(World&, const a::Binding& binding, const a::Request& request, std::string& error) {
     return perform(binding, request, error);
 }

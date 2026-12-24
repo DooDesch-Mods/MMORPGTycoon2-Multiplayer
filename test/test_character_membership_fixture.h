@@ -9,7 +9,7 @@ inline Ledger money(){Ledger value;value.cash=value.record_cash=10000;value.flat
 inline CharacterMembershipIntent intent(CharacterMembershipCommand command=CharacterMembershipCommand::CreateVariant){return {command,1,0,command==CharacterMembershipCommand::CreateVariant?"Wolf 3":"",std::string(64,'a'),command==CharacterMembershipCommand::Import?"789c010203":""};}
 inline CharacterMembershipState before(bool vacant=false){CharacterMembershipState value;value.counts={0,4,0,0,0};if(vacant)value.first_deleted[1]=1;
     value.selected={1,0,-1,false,"Wolf",{2,3}};value.manager_sha=std::string(64,'a');
-    value.family_sha=value.others_sha=value.users_sha=value.quests_sha=value.economy_sha=value.monsters_sha=value.bosses_sha=std::string(64,'b');
+    value.family_sha=value.others_sha=value.users_sha=value.quests_sha=value.bosses_sha=std::string(64,'b');
     value.global_random={1,2,3,4};value.undo_count=2;return value;}
 inline CharacterMembershipState after(const CharacterMembershipIntent& command,CharacterMembershipState value){
     value.manager_sha=std::string(64,'c');value.family_sha=std::string(64,'d');

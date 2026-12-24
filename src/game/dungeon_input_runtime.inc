@@ -95,12 +95,12 @@ bool enable(std::string& error){
 void tick(){
     if(!pending)return;const auto saved=*pending;pending.reset();a::Binding binding;std::string error;
     if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){
-        fault=true;reject(error.empty()?"Dungeon input captured NativeOpen/session binding changed":error);return;}
+        reject(error.empty()?"Dungeon input captured NativeOpen/session binding changed":error);return;}
     if(saved.control_cursor){Memory memory;dungeon_cells::MonsterMemory adapter{memory};
-        if(!dungeon_gizmo_move_read::cleaned(adapter,state.image,*saved.control_cursor,error)){fault=true;reject(error);return;}}
+        if(!dungeon_gizmo_move_read::cleaned(adapter,state.image,*saved.control_cursor,error)){reject(error);return;}}
     const auto id=action_runtime::uuid(error);if(!id.empty()&&saved.intent.controls)control_local_sources.insert(id);
     if(id.empty()||!typed_action_runtime::submit_dungeon_input(id,saved.intent,error)){
-        fault=true;reject(error);return;}
+        reject(error);return;}
     ++submitted;last_action=id;
 }
 bool retire_lobby(std::string& error){

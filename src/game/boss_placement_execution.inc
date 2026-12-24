@@ -35,7 +35,7 @@ struct Execution {
 bool context(const action::Binding& binding,const action::Request& request,action::Context& out,std::string& error){
     auto* r=published.load(std::memory_order_acquire);uint64_t revision=0;
     if(!r||!r->ready||r->thread!=GetCurrentThreadId()||request.action!=action::Action::PlaceBoss||request.snapshot_uuid!=net::current_snapshot_id()||
-       !Config::instance().is_host||!action::valid_boss_placement(request.boss_placement)||
+       !action::tick_commands::authority::active()||!action::valid_boss_placement(request.boss_placement)||
        !contract::pending(typed_action_runtime::controller_status(),request,revision,error)||!action::selected_session().current(out,error)||
        out.snapshot_uuid!=request.snapshot_uuid||!binding.native_epoch||!binding.native_generation)
         return q::fail(error,error.empty()?"Boss current pending Controller, role or bound action differs":error);

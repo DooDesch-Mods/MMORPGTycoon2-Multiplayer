@@ -130,8 +130,8 @@ bool enable(std::string& error){
 }
 void tick(){tick_ui();if(fault||!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
     std::optional<a::Context> context;
-    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding||!capture_context(saved.snapshot,binding,context,error)||context!=saved.context){fault=true;reject(error.empty()?"Dungeon config captured Session/Binding changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_config(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding||!capture_context(saved.snapshot,binding,context,error)||context!=saved.context){reject(error.empty()?"Dungeon config captured Session/Binding changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_config(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
     if(!saved.token.empty()){auto& job=ui_jobs.at(saved.token);job["submitted"]=true;job["action_uuid"]=id;}
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{

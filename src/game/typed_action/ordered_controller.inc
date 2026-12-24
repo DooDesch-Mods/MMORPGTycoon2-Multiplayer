@@ -8,6 +8,7 @@ struct Controller::Ordered {
     uint64_t capture_deadline=0;
     std::deque<tc::Input> waiting;
     std::optional<tc::Input> local;
+    Outcome local_outcome=Outcome::Confirmed;std::string local_cause;
     uint64_t local_tick=0,time_sequence=0,snapshot_sequence=0,local_deadline=0,waiting_deadline=0;
     bool snapshot_hold=false;uint64_t snapshot_hold_started=0;OrderedSnapshotReceive snapshot_receive;OrderedPeriodicReceive periodic_receive;
     struct Boundary {uint64_t deadline=0;uint8_t mask=0;};
@@ -47,7 +48,10 @@ void Controller::ordered_status(){
         const auto it=o.boundaries.find(o.local_tick);
         status_.ack_mask=it==o.boundaries.end()?context_.peer_mask:it->second.mask;
         if(context_.role==Role::Client||it==o.boundaries.end()){
-            o.local.reset();o.local_tick=0;o.local_deadline=0;status_.outcome=Outcome::Confirmed;++status_.confirmed;
+            o.local.reset();o.local_tick=0;o.local_deadline=0;status_.outcome=o.local_outcome;
+            if(o.local_outcome==Outcome::Confirmed)++status_.confirmed;
+            else {status_.cause=o.local_cause;++status_.failed;}
+            o.local_outcome=Outcome::Confirmed;o.local_cause.clear();
         }
     }
     status_.pending=o.local.has_value()||o.captured.has_value();
@@ -236,7 +240,17 @@ bool Controller::ordered_consume(uint64_t tick,tc::Receipt& receipt,uint64_t now
         }
         const auto outcome=place_trace::run(command_placement,"controller_execute",cause,[&]{return o.execute(o.queue,assigned,cause);},tick,assigned.order);
         if(status_.locked){cause=status_.cause;return Outcome::Unknown;}
-        if(outcome==Outcome::Confirmed&&o.local&&*o.local==assigned.input)o.local_tick=tick;
+        const auto state=o.queue.state();
+        const bool faulted=outcome==Outcome::Confirmed&&state.fault&&state.fault->order==assigned.order&&state.fault->tick==tick;
+        const bool local=o.local&&*o.local==assigned.input;
+        if(faulted&&logger_)logger_(state.fault->outcome==Outcome::Unknown?"error":"warn","OrderedCommand",
+            std::string(state.fault->outcome==Outcome::Unknown?"effect unknown":"refused without effect")+" tick="+std::to_string(tick)+
+            " order="+std::to_string(assigned.order)+" action="+std::to_string(unsigned(state.fault->action))+
+            " origin_peer="+std::to_string(state.fault->peer)+" local="+std::to_string(local)+": "+state.fault->cause);
+        if(outcome==Outcome::Confirmed&&local){
+            o.local_tick=tick;
+            if(faulted){o.local_outcome=state.fault->outcome;o.local_cause=state.fault->cause;}
+        }
         return outcome;
     },[&](uint64_t current,std::string& cause){
         return place_trace::run(placement_action,"original_go_and_task_drain",cause,[&]{return o.advance(current,cause);},current,placement_order);

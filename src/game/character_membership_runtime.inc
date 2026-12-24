@@ -181,10 +181,10 @@ bool retire_lobby(std::string& error){
     pending.reset();operations.clear();local_views.clear();fault=false;cause.clear();last_action.clear();error.clear();return true;
 }
 void tick(){if(!pending)return;const auto captured=*pending;pending.reset();a::Binding actual;std::string error;
-    if(fault||captured.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(captured.snapshot,actual,error)||actual!=captured.binding){fault=true;reject(error.empty()?"Character membership captured World changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()){fault=true;reject(error);return;}
+    if(fault||captured.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(captured.snapshot,actual,error)||actual!=captured.binding){reject(error.empty()?"Character membership captured World changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()){reject(error);return;}
     local_views.emplace(id,captured.view);
-    if(!typed_action_runtime::submit_character_membership(id,captured.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+    if(!typed_action_runtime::submit_character_membership(id,captured.intent,error)){reject(error);return;}++submitted;last_action=id;
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterMembership){error="Character membership runtime unavailable";return a::Outcome::RejectedNoEffect;}
@@ -192,7 +192,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     const auto controller=typed_action_runtime::controller_status();
     if(!controller.value("pending",false)||controller.value("locked",true)||controller.value("action_uuid",std::string{})!=request.action_uuid){error="Character membership requires its exact pending Controller";return a::Outcome::RejectedNoEffect;}
     const auto& intent=request.character_membership;Memory memory;Sample before;
-    if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error,nullptr,&request))return a::Outcome::RejectedNoEffect;
+    if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,intent,before,error))return a::Outcome::RejectedNoEffect;
     if(before.value.selected.deleted||before.value.manager_sha!=intent.before_sha){error="Character membership selected lifetime or complete captured manager revision changed";return a::Outcome::RejectedNoEffect;}
     if(!a::character_membership_wire_fits(request,before.value,before.money,error))return a::Outcome::RejectedNoEffect;
     if(intent.command==a::CharacterMembershipCommand::CreateVariant){std::string expected;
@@ -202,7 +202,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     const auto unknown=[&](const std::string& why){executing=false;error=op.cause=why.empty()?"Character membership original failed without cause":why;return a::Outcome::Unknown;};
     op.seed_attempted=true;const auto desired=before.value.global_random;
     const auto seed=action_runtime::seed(state.image,desired);if(seed)return unknown("Character membership Host RNG adoption SEH="+std::to_string(seed));
-    if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error,nullptr,&request)||op.before.value.global_random!=desired||op.before.value.manager_sha!=intent.before_sha)return unknown(error.empty()?"Character membership prepared current state differs":error);
+    if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.global_random!=desired||op.before.value.manager_sha!=intent.before_sha)return unknown(error.empty()?"Character membership prepared current state differs":error);
     op.evidence.before=op.before.money;op.evidence.character_membership_before=op.before.value;
     const auto selected=std::find_if(op.before.definitions.definitions.begin(),op.before.definitions.definitions.end(),[&](const auto& value){return value.object==op.before.selected;});
     if(selected==op.before.definitions.definitions.end())return unknown("Character membership original selected definition witness absent");
@@ -214,14 +214,16 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     executing=false;if(seh)return unknown("Character original membership transaction SEH="+std::to_string(seh));op.returned=true;
     if(intent.command==a::CharacterMembershipCommand::Destroy&&(!complete_npcs(memory,op.before,op.npc_completion,error)||!retire_native_users(memory,binding,request,op.before,error)||
        !world_targets::confirm_character_boss_retirement(binding,request,op.bosses,error)))return unknown(error);
-    if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error,&op.before,&request)||!a::character_membership_transition(intent,op.before.value,op.after.value))
+    if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error,&op.before)||!a::character_membership_transition(intent,op.before.value,op.after.value))
         return unknown(error.empty()?"Character original CreateVariant/Destroy complete readback differs":error);
     if(intent.command==a::CharacterMembershipCommand::CreateVariant){
         if(op.ordinal!=int32_t(op.before.value.selected.variants.size())||!op.after.value.created||!same_create(op.before,op.after,op.after.value.created->id,error))return unknown(error.empty()?"Character original variant ordinal or preserved users differs":error);
         const auto view=local_views.find(request.action_uuid);
-        if(view!=local_views.end()){uintptr_t ap=0,base=0;
-            if(!field(memory,view->second,0,ap,error)||ap!=state.image+0x173cb10||!field(memory,view->second,0x458,base,error)||base!=op.before.selected)
-                return unknown(error.empty()?"Character initiating native View lifetime changed before selecting its new variant":error);
+        uintptr_t ap=0,base=0;std::string ui_error;
+        const bool shown=view!=local_views.end()&&field(memory,view->second,0,ap,ui_error)&&ap==state.image+0x173cb10&&
+            field(memory,view->second,0x458,base,ui_error)&&base==op.before.selected;
+        if(view!=local_views.end()&&!shown)LOG_INFO("[CharacterMembership] New variant is not selected because its editor shows another type {}",ui_error);
+        if(shown){
             const auto created=std::find_if(op.after.definitions.definitions.begin(),op.after.definitions.definitions.end(),[&](const auto& value){return value.kind==intent.kind&&value.id==op.after.value.created->id;});
             if(created==op.after.definitions.definitions.end())return unknown("Character original new global slot absent before native UI selection");
             const auto ui_seh=show_created(view->second,created->object);if(ui_seh)return unknown("Character native initiating variant selection/Rename SEH="+std::to_string(ui_seh));}}
@@ -234,7 +236,7 @@ bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& re
     if(found==operations.end()||found->second.binding!=binding||found->second.request!=request||!found->second.confirmed||!found->second.returned||found->second.calls!=1)
         return fail(error,"Character membership observation lacks its exact confirmed original-once receipt");
     const auto& op=found->second;Memory memory;Sample current;
-    if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,request.character_membership,current,error,&op.before,&request)||
+    if(!code(memory,error)||!sample(memory,binding,request.snapshot_uuid,request.character_membership,current,error,&op.before)||
        !same_world(op.after.world,current.world)||op.after.value!=current.value||op.after.money!=current.money)
         return fail(error,error.empty()?"Character membership current complete result changed before ACK":error);
     result=op.evidence;result.retirement_confirmed=op.retired;return true;

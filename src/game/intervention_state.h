@@ -28,12 +28,11 @@ struct ControlProof {
     bool controlled=false,moving=false;std::optional<Target> selected;
     bool operator==(const ControlProof&)const=default;
 };
-struct Intent {Target target;Command command=Command::Heal;std::string before_sha;std::optional<Control> control;bool operator==(const Intent&)const=default;};
+struct Intent {Target target;Command command=Command::Heal;std::optional<Control> control;bool operator==(const Intent&)const=default;};
+// Presence and life of the actor around a command. A banned subscriber can leave the world at once.
 struct Proof {
     Target target;
-    duplicate_records::Witness actor;
-    std::optional<duplicate_records::Witness> subscriber;
-    std::string actors_sha,zones_sha,economy_sha,gm_sha,marketing_sha,tutorial_sha;
+    bool present=false,dead=false,on_map=false;
     std::optional<ControlProof> control;
     bool operator==(const Proof&)const=default;
 };
@@ -61,8 +60,8 @@ inline bool valid(const ControlProof& value){return value.peer<=4&&(!value.selec
     (value.controlled?(value.peer>0&&monster_target_key::uuid(value.lease)):(!value.peer&&value.lease.empty()&&!value.sequence&&!value.jump));}
 inline bool valid(const Intent& value){
     if(!valid(value.target))return false;
-    if(!control_command(value.command))return !value.control&&digest(value.before_sha)&&original_command(value.command)&&(value.command==Command::Heal||value.command==Command::Kill||value.target.family==Family::Toon);
-    if(!value.control||!value.before_sha.empty())return false;const auto& c=*value.control;
+    if(!control_command(value.command))return !value.control&&original_command(value.command)&&(value.command==Command::Heal||value.command==Command::Kill||value.target.family==Family::Toon);
+    if(!value.control)return false;const auto& c=*value.control;
     if(!monster_target_key::uuid(c.lease)||!control_input::valid(c.input)||c.input.jump_pressed||(c.selected&&!valid(*c.selected)))return false;
     const bool ability=value.command==Command::ControlActivate||value.command==Command::ControlDeactivate;
     if(ability){if(c.ability<0||c.ability>=4096||c.prototype.empty()||c.prototype.size()>128||c.prototype.find('\0')!=std::string::npos)return false;}
@@ -70,13 +69,12 @@ inline bool valid(const Intent& value){
     if(value.command==Command::ControlInput)return c.sequence>0;
     return !c.sequence&&!c.jump&&c.input==control_input::BasisInput{}&&!c.selected;
 }
-inline bool valid(const duplicate_records::Witness& value){return digest(value.sha)&&value.records&&value.records<=65536&&value.tokens<=262144&&value.links<=65536;}
-inline bool valid(const Proof& value){if(value.control)return valid(value.target)&&valid(*value.control)&&value.actor==duplicate_records::Witness{}&&!value.subscriber&&value.actors_sha.empty()&&value.zones_sha.empty()&&value.economy_sha.empty()&&value.gm_sha.empty()&&value.marketing_sha.empty()&&value.tutorial_sha.empty();return valid(value.target)&&valid(value.actor)&&value.subscriber.has_value()==(value.target.family==Family::Toon)&&(!value.subscriber||valid(*value.subscriber))&&digest(value.actors_sha)&&digest(value.zones_sha)&&digest(value.economy_sha)&&digest(value.gm_sha)&&digest(value.marketing_sha)&&digest(value.tutorial_sha);}
+inline bool valid(const Proof& value){return valid(value.target)&&(!value.control||valid(*value.control))&&(value.control?!value.present&&!value.dead&&!value.on_map:value.present||(!value.dead&&!value.on_map));}
 // The original command may be a valid no-op, such as Heal at full health or
-// Respawn for a living Toon. Its complete native records still need readback.
+// Respawn for a living Toon.
 inline bool effect(const Intent& intent,const Proof& before,const Proof& after){
     if(!valid(intent)||!valid(before)||!valid(after)||intent.target!=before.target||before.target!=after.target)return false;
-    if(!control_command(intent.command))return !before.control&&!after.control&&intent.before_sha==before.actor.sha;
+    if(!control_command(intent.command))return !before.control&&!after.control&&before.present;
     if(!before.control||!after.control)return false;const auto& a=*before.control;const auto& b=*after.control;const auto& c=*intent.control;
     if(intent.command==Command::ControlAcquire)return !a.controlled&&b.controlled&&b.lease==c.lease&&!b.sequence&&!b.jump;
     if(!a.controlled||a.lease!=c.lease)return false;
@@ -88,9 +86,8 @@ inline bool effect(const Intent& intent,const Proof& before,const Proof& after){
 inline nlohmann::json encode(const Target& value){return {{"family",uint8_t(value.family)},{"key",value.key}};}
 inline nlohmann::json encode(const Control& v){return {{"lease",v.lease},{"sequence",v.sequence},{"jump",v.jump},{"basis",{v.input.right.x,v.input.right.z,v.input.forward.x,v.input.forward.z,v.input.axis1,v.input.negative_axis0}},{"selected",v.selected?encode(*v.selected):nlohmann::json(nullptr)},{"ability",v.ability},{"prototype",v.prototype}};}
 inline nlohmann::json encode(const ControlProof& v){return {{"peer",v.peer},{"lease",v.lease},{"sequence",v.sequence},{"jump",v.jump},{"controlled",v.controlled},{"moving",v.moving},{"selected",v.selected?encode(*v.selected):nlohmann::json(nullptr)}};}
-inline nlohmann::json encode(const Intent& value){if(value.control)return {{"target",encode(value.target)},{"command",uint8_t(value.command)},{"control",encode(*value.control)}};return {{"target",encode(value.target)},{"command",uint8_t(value.command)},{"before_sha",value.before_sha}};}
-inline nlohmann::json encode(const duplicate_records::Witness& value){return {{"sha",value.sha},{"records",value.records},{"tokens",value.tokens},{"links",value.links}};}
-inline nlohmann::json encode(const Proof& value){if(value.control)return {{"target",encode(value.target)},{"control",encode(*value.control)}};return {{"target",encode(value.target)},{"actor",encode(value.actor)},{"subscriber",value.subscriber?encode(*value.subscriber):nlohmann::json(nullptr)},{"actors_sha",value.actors_sha},{"zones_sha",value.zones_sha},{"economy_sha",value.economy_sha},{"gm_sha",value.gm_sha},{"marketing_sha",value.marketing_sha},{"tutorial_sha",value.tutorial_sha}};}
+inline nlohmann::json encode(const Intent& value){if(value.control)return {{"target",encode(value.target)},{"command",uint8_t(value.command)},{"control",encode(*value.control)}};return {{"target",encode(value.target)},{"command",uint8_t(value.command)}};}
+inline nlohmann::json encode(const Proof& value){if(value.control)return {{"target",encode(value.target)},{"control",encode(*value.control)}};return {{"target",encode(value.target)},{"present",value.present},{"dead",value.dead},{"on_map",value.on_map}};}
 namespace codec {
 using Json=nlohmann::json;
 inline void exact(const Json& value,std::initializer_list<const char*> keys){if(!value.is_object()||value.size()!=keys.size())throw std::runtime_error("Intervention exact object fields differ");for(const auto* key:keys)if(!value.contains(key))throw std::runtime_error(std::string("Intervention field absent: ")+key);}
@@ -100,8 +97,11 @@ inline Target target(const Json& value){exact(value,{"family","key"});Target out
 inline uint64_t sequence(const Json& value){if(!value.is_number_integer()||(!value.is_number_unsigned()&&value.get<int64_t>()<0))throw std::runtime_error("Control sequence outside unsigned domain");return value.get<uint64_t>();}
 inline Control control(const Json& value){exact(value,{"lease","sequence","jump","basis","selected","ability","prototype"});Control out;out.lease=text(value.at("lease"),36);out.sequence=sequence(value.at("sequence"));out.jump=sequence(value.at("jump"));const auto& axes=value.at("basis");if(!axes.is_array()||axes.size()!=6)throw std::runtime_error("Control exact six basis/axis values required");std::array<float,6> n{};for(size_t i=0;i<6;++i){if(!axes[i].is_number())throw std::runtime_error("Control finite numeric input required");n[i]=axes[i].get<float>();}out.input={{n[0],0,n[1]},{n[2],0,n[3]},n[4],n[5],false};if(!value.at("selected").is_null())out.selected=target(value.at("selected"));const auto& ability=value.at("ability");if(!ability.is_number_integer()||ability.get<int64_t>()< -1||ability.get<int64_t>()>4095)throw std::runtime_error("Control ability slot outside domain");out.ability=ability.get<int32_t>();out.prototype=text(value.at("prototype"),128);return out;}
 inline ControlProof control_proof(const Json& value){exact(value,{"peer","lease","sequence","jump","controlled","moving","selected"});ControlProof out;out.peer=number(value.at("peer"),4);out.lease=text(value.at("lease"),36);out.sequence=sequence(value.at("sequence"));out.jump=sequence(value.at("jump"));if(!value.at("controlled").is_boolean()||!value.at("moving").is_boolean())throw std::runtime_error("Control native flags must be Boolean");out.controlled=value.at("controlled").get<bool>();out.moving=value.at("moving").get<bool>();if(!value.at("selected").is_null())out.selected=target(value.at("selected"));if(!valid(out))throw std::runtime_error("Control proof ownership invalid");return out;}
-inline Intent intent(const Json& value){Intent out;out.target=target(value.at("target"));out.command=Command(number(value.at("command"),12));if(control_command(out.command)){exact(value,{"target","command","control"});out.control=control(value.at("control"));}else{exact(value,{"target","command","before_sha"});out.before_sha=text(value.at("before_sha"),64);}if(!valid(out))throw std::runtime_error("Intervention command/family/before-record invalid");return out;}
-inline duplicate_records::Witness witness(const Json& value){exact(value,{"sha","records","tokens","links"});duplicate_records::Witness out{text(value.at("sha"),64),number(value.at("records"),65536),number(value.at("tokens"),262144),number(value.at("links"),65536)};if(!valid(out))throw std::runtime_error("Intervention complete original record witness invalid");return out;}
-inline Proof proof(const Json& value){if(value.contains("control")){exact(value,{"target","control"});Proof out;out.target=target(value.at("target"));out.control=control_proof(value.at("control"));if(!valid(out))throw std::runtime_error("Control native proof invalid");return out;}exact(value,{"target","actor","subscriber","actors_sha","zones_sha","economy_sha","gm_sha","marketing_sha","tutorial_sha"});Proof out;out.target=target(value.at("target"));out.actor=witness(value.at("actor"));if(!value.at("subscriber").is_null())out.subscriber=witness(value.at("subscriber"));out.actors_sha=text(value.at("actors_sha"),64);out.zones_sha=text(value.at("zones_sha"),64);out.economy_sha=text(value.at("economy_sha"),64);out.gm_sha=text(value.at("gm_sha"),64);out.marketing_sha=text(value.at("marketing_sha"),64);out.tutorial_sha=text(value.at("tutorial_sha"),64);if(!valid(out))throw std::runtime_error("Intervention complete original owner proof invalid");return out;}
+inline Intent intent(const Json& value){Intent out;out.target=target(value.at("target"));out.command=Command(number(value.at("command"),12));if(control_command(out.command)){exact(value,{"target","command","control"});out.control=control(value.at("control"));}else exact(value,{"target","command"});if(!valid(out))throw std::runtime_error("Intervention command/family/before-record invalid");return out;}
+inline Proof proof(const Json& value){Proof out;out.target=target(value.at("target"));
+    if(value.contains("control")){exact(value,{"target","control"});out.control=control_proof(value.at("control"));}
+    else{exact(value,{"target","present","dead","on_map"});for(const char* name:{"present","dead","on_map"})if(!value.at(name).is_boolean())throw std::runtime_error("Intervention actor state requires booleans");
+        out.present=value.at("present").get<bool>();out.dead=value.at("dead").get<bool>();out.on_map=value.at("on_map").get<bool>();}
+    if(!valid(out))throw std::runtime_error("Intervention actor state invalid");return out;}
 }
 }

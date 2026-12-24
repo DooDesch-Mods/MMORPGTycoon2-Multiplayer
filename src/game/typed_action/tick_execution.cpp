@@ -60,11 +60,13 @@ Outcome Executor::execute(const Assigned& command,ExecutionReceipt& out,std::str
     struct Clear {bool& value;~Clear(){value=false;}} clear{busy_};
     last_.emplace();last_->command=command;
     auto& receipt=*last_;
+    bool gameplay_started=false;
     cause.clear();
     try {
         if(!admit_){cause="tick execution deterministic native admission missing";receipt.outcome=Outcome::RejectedNoEffect;}
         else if(!current(cause)||!admit_(context_,binding_,command,cause)||!current(cause))receipt.outcome=Outcome::RejectedNoEffect;
         else {
+            gameplay_started=std::holds_alternative<Request>(command.input.command);
             receipt.outcome=std::holds_alternative<Request>(command.input.command)
                 ?gameplay(std::get<Request>(command.input.command),receipt,cause)
                 :std::holds_alternative<TimeRequest>(command.input.command)?time(std::get<TimeRequest>(command.input.command),receipt,cause)
@@ -74,7 +76,16 @@ Outcome Executor::execute(const Assigned& command,ExecutionReceipt& out,std::str
         }
     } catch(const std::exception& e){cause=std::string("tick execution exception: ")+e.what();receipt.outcome=receipt.native_attempted?Outcome::Unknown:Outcome::RejectedNoEffect;}
     catch(...){cause="tick execution nonstandard exception";receipt.outcome=receipt.native_attempted?Outcome::Unknown:Outcome::RejectedNoEffect;}
-    if(receipt.outcome!=Outcome::Confirmed){
+    if(receipt.outcome!=Outcome::Confirmed&&gameplay_started){
+        std::string held;
+        try{receipt.contained=current(held);}
+        catch(const std::exception& e){held=std::string("session check exception: ")+e.what();}
+        if(!receipt.contained)cause+=(cause.empty()?"":"; ")+std::string("session or world binding lost: ")+held;
+    }
+    if(receipt.contained){
+        if(cause.empty())cause="tick execution failed without original cause";
+        ++completed_;
+    } else if(receipt.outcome!=Outcome::Confirmed){
         if(cause.empty())cause="tick execution failed without original cause";
         locked_=true;failure_=cause;
     } else ++completed_;

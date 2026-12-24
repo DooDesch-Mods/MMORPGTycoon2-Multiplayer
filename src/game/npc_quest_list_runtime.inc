@@ -402,7 +402,7 @@ void tick(){
         job["terminal"]=true;job["outcome"]=controller.value("outcome",0);job["confirmed"]=controller.value("outcome",0)==int(a::Outcome::Confirmed);
         job["unknown"]=controller.value("outcome",0)==int(a::Outcome::Unknown);job["cause"]=controller.value("cause",std::string{});}}
     if(!pending)return;auto saved=*pending;pending.reset();std::string e;a::Binding binding;
-    const auto failed=[&](){fault=true;reject(e);if(!saved.token.empty()){auto& job=jobs.at(saved.token);job["terminal"]=true;job["unknown"]=true;job["cause"]=e;}};
+    const auto failed=[&](){reject(e);if(!saved.token.empty()){auto& job=jobs.at(saved.token);job["terminal"]=true;job["unknown"]=true;job["cause"]=e;}};
     if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,e)||binding!=saved.binding||!current_capture(saved,e)){if(e.empty())e="Quest list captured World or Mainthread changed";failed();return;}
     const auto id=action_runtime::uuid(e);if(id.empty()||!typed_action_runtime::submit_npc_quest_list(id,saved.owner,saved.intent,e)){failed();return;}
     ++submitted;last_action=id;if(!saved.token.empty()){jobs.at(saved.token)["submitted"]=true;jobs.at(saved.token)["action_uuid"]=id;}

@@ -10,7 +10,6 @@
 #include "../session_provider.h"
 #include "../time_integration.h"
 #include "../live_host_state/native_port.h"
-#include "../live_host_state/economic_fence.h"
 #include "mt2mp/game/native_engine.h"
 #include "mt2mp/core/hash.h"
 #include "mt2mp/core/logger.h"
@@ -34,13 +33,13 @@ struct Runtime {
     DWORD thread=GetCurrentThreadId();uintptr_t image{};bool install_attempted{},ready{},bound{},suspended{},locked{},presenting{},replay{};
     a::Context context;a::Binding binding;uint64_t epoch{},frame{},local_sequence{},local_jump{},last_input_sent{};
     uintptr_t presented_actor{};Leases leases;ReplicaState last_frame;
-    ::native_memory::ProcessMemory memory;std::deque<Queued> queue;std::optional<Queued> after_release;std::optional<intervention::Control> sample;
+    ::native_memory::ProcessMemory memory;std::deque<Queued> queue;std::optional<Queued> after_release;std::optional<intervention::Control> sample,sent;
     std::map<std::string,OperationReceipt> receipts;std::string cause;
     std::array<Route,9> routes;
 };
 std::atomic<Runtime*> published{nullptr};
 bool fail(std::string& error,const std::string& cause){error=cause;return false;}
-void lock_runtime(Runtime& r,const std::string& cause){if(r.locked)return;r.locked=true;r.cause=cause;LOG_ERROR("[Control] {}",cause);game::live_host_state::economic_fence().journal_failed("Control Unknown: "+cause);}
+void lock_runtime(Runtime& r,const std::string& cause){if(r.locked)return;r.locked=true;r.cause=cause;LOG_ERROR("[Control] {}",cause);}
 template<class T>bool at(Runtime& r,uintptr_t pointer,size_t offset,T& value,std::string& error){if(!pointer||pointer>UINTPTR_MAX-offset)return fail(error,"Control native address extent invalid");return r.memory.copy(pointer+offset,&value,sizeof value,error);}
 bool ap(Runtime& r,uintptr_t pointer,uintptr_t expected,std::string& error){uintptr_t value{};return at(r,pointer,0,value,error)&&(value==r.image+expected||fail(error,"Control actual native class differs"));}
 bool active(Runtime& r){return r.bound&&!r.suspended&&net::session_wire::connected();}
@@ -108,7 +107,29 @@ bool enqueue(Runtime& r,a::InterventionIntent intent,std::string& error){
     if(!intervention::valid(intent))return fail(error,"Control captured intent is invalid");
     r.queue.push_back({id,std::move(intent)});error.clear();return true;
 }
+bool queue_release(Runtime& r,std::string& error){const auto* lease=r.leases.find(r.context.local_peer);if(!lease)return fail(error,"Control local release lease absent");
+    for(const auto& row:r.queue)if(row.intent.command==intervention::Command::ControlRelease)return true;
+    a::InterventionIntent intent;intent.target=lease->actor;intent.command=intervention::Command::ControlRelease;intent.control=intervention::Control{};intent.control->lease=lease->id;
+    return enqueue(r,std::move(intent),error);
+}
 void rejected(Runtime& r,const std::string& error){if(r.cause!=error){r.cause=error;LOG_WARN("[Control] {}",error);}}
+}
+namespace {
+// The ordered world replaces its binding on load and resync; leases of the old world ended with its actors.
+bool bind_ordered(Runtime& r,std::string& error){
+    a::Context context;a::Binding binding;
+    if(!r.ready)return fail(error,"Control hooks are not installed: "+r.cause);
+    if(!a::selected_session().current(context,error)||!game::typed_action_runtime::read_binding(context.snapshot_uuid,binding,error))return false;
+    if(r.bound&&!r.suspended&&r.context==context&&r.binding==binding)return true;
+    r.leases={};r.queue.clear();r.after_release.reset();r.sample.reset();r.sent.reset();r.receipts.clear();r.last_frame.clear();
+    r.frame=r.local_sequence=r.local_jump=r.last_input_sent=0;r.locked=false;r.cause.clear();
+    r.context=context;r.binding=binding;r.epoch=binding.native_epoch;r.bound=true;r.suspended=false;error.clear();return true;
+}
+// Camera turns alone move nothing, so an idle character sends no input.
+bool same_input(const intervention::Control& a,const intervention::Control& b){
+    const auto idle=[](const intervention::Control& value){return value.input.axis1==0&&value.input.negative_axis0==0;};
+    return a.lease==b.lease&&a.jump==b.jump&&a.selected==b.selected&&(a.input==b.input||(idle(a)&&idle(b)));
+}
 }
 bool verify_item_activate(uintptr_t image,size_t bytes,const std::string& sha,bool& owned,std::string& error){
     owned=false;auto* r=published.load(std::memory_order_acquire);
@@ -144,28 +165,34 @@ bool capture_acquire(uintptr_t receiver,std::string& error){auto* r=published.lo
 }
 bool pending(){const auto* r=published.load(std::memory_order_acquire);return r&&(!r->queue.empty()||r->after_release.has_value()||r->presenting||r->replay);}
 bool replaying(){const auto* r=published.load(std::memory_order_acquire);return r&&GetCurrentThreadId()==r->thread&&r->replay;}
-void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!active(*r)||r->locked)return;std::string error;
-    const auto controller=game::typed_action_runtime::controller_status();if(controller.value("locked",true)){rejected(*r,"Control waits for unlocked ordered Controller");return;}if(controller.value("pending",true))return;
+void tick(){auto* r=published.load(std::memory_order_acquire);if(!r)return;std::string error;
+    const auto controller=game::typed_action_runtime::controller_status();
+    if(controller.value("ordered",false)&&controller.value("started",false)&&!bind_ordered(*r,error)){rejected(*r,error);return;}
+    if(!active(*r)||r->locked)return;if(controller.value("locked",true)){rejected(*r,"Control waits for unlocked ordered Controller");return;}if(controller.value("pending",true))return;
     if(r->after_release&&!r->leases.find(r->context.local_peer)&&r->queue.empty()){r->queue.push_back(std::move(*r->after_release));r->after_release.reset();}
     const auto now=GetTickCount64();
-    if(r->queue.empty()&&r->sample&&r->leases.find(r->context.local_peer)&&now-r->last_input_sent>=50){
+    if(r->queue.empty()&&r->sample&&r->leases.find(r->context.local_peer)&&now-r->last_input_sent>=50&&(!r->sent||!same_input(*r->sent,*r->sample))){
         a::InterventionIntent intent;const auto* lease=r->leases.find(r->context.local_peer);intent.target=lease->actor;intent.command=intervention::Command::ControlInput;intent.control=*r->sample;
         if(r->local_sequence==UINT64_MAX){lock_runtime(*r,"Control local input sequence exhausted");return;}intent.control->sequence=++r->local_sequence;intent.control->jump=std::min(intent.control->jump,lease->jump_sequence+(lease->jump_sequence!=UINT64_MAX));
-        if(!enqueue(*r,std::move(intent),error)){rejected(*r,error);return;}r->last_input_sent=now;
+        auto sent=*intent.control;
+        if(!enqueue(*r,std::move(intent),error)){rejected(*r,error);return;}r->last_input_sent=now;r->sent=std::move(sent);
     }
     if(r->queue.empty())return;const auto next=r->queue.front();
     if(!current(*r,r->context,r->binding,error)||!game::typed_action_runtime::submit_intervention(next.id,next.intent,error)){rejected(*r,error);r->queue.pop_front();return;}
     r->queue.pop_front();r->cause.clear();
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error){
-    auto* r=published.load(std::memory_order_acquire);if(!r||!current(*r,r->context,binding,error)||request.action!=a::Action::Intervention||!intervention::valid(request.intervention)||!intervention::control_command(request.intervention.command))return a::Outcome::RejectedNoEffect;
+    auto* r=published.load(std::memory_order_acquire);
+    if(r&&a::tick_commands::authority::active()&&!bind_ordered(*r,error))return a::Outcome::RejectedNoEffect;
+    if(!r||!current(*r,r->context,binding,error)||request.action!=a::Action::Intervention||!intervention::valid(request.intervention)||!intervention::control_command(request.intervention.command))return a::Outcome::RejectedNoEffect;
     const auto controller=game::typed_action_runtime::controller_status();const bool ordered=a::tick_commands::authority::active();
     if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid||request.snapshot_uuid!=r->context.snapshot_uuid||(!ordered&&r->context.role==a::Role::Client)||r->receipts.contains(request.action_uuid)){error="Control requires exact pending ordered Controller/role/token";return a::Outcome::RejectedNoEffect;}
     const auto intent=lease_intent(request.intervention);
     if(!r->leases.preflight(request.peer,request.action_uuid,intent,error))return a::Outcome::RejectedNoEffect;
     a::Evidence evidence;intervention::Proof before;
     if(!action_proof(*r,request.intervention,before,error)||!ledger(*r,evidence.before,error))return a::Outcome::RejectedNoEffect;evidence.intervention_before=before;
-    if(request.peer==r->context.local_peer&&(intent.operation==Operation::Acquire||intent.operation==Operation::Release)){
+    // Only one player owns this view, so in lockstep a view problem never refuses the shared command.
+    if(!ordered&&request.peer==r->context.local_peer&&(intent.operation==Operation::Acquire||intent.operation==Operation::Release)){
         NativePort native(r->context,binding,true);ActorState actor;PresentationBinding local;
         if(!native.read(intent.actor,actor,error)||!presentation(*r,actor.pointer,local,error))return a::Outcome::RejectedNoEffect;
     }
@@ -179,10 +206,17 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     else okay=native.ability(intent.actor,intent.ability,intent.prototype,intent.operation==Operation::Activate,receipt,error);
     r->replay=false;
     if(!okay){if(receipt.attempted)return unknown();r->receipts.erase(request.action_uuid);return a::Outcome::RejectedNoEffect;}
-    if(intent.operation==Operation::Acquire&&r->context.role==a::Role::Host){const auto report=game::time_integration::instance().submit(game::time_session::Intent::Normal);if(!report.okay()){error="Control original normal-time request failed: "+report.cause;return unknown();}} // role-origin: the time session carries the Host speed request to every peer, so one origin keeps it single
+    if(!ordered&&intent.operation==Operation::Acquire&&r->context.role==a::Role::Host){const auto report=game::time_integration::instance().submit(game::time_session::Intent::Normal);if(!report.okay()){error="Control original normal-time request failed: "+report.cause;return unknown();}} // role-origin: the time session carries the Host speed request to every peer, so one origin keeps it single
     if(!r->leases.commit(request.peer,request.action_uuid,intent,GetTickCount64(),error))return unknown();
     if(request.peer==r->context.local_peer&&(intent.operation==Operation::Acquire||intent.operation==Operation::Release)){
-        if(!present(*r,intent.actor,intent.operation==Operation::Acquire,error))return unknown();r->sample.reset();r->local_sequence=0;r->local_jump=0;
+        const bool acquire=intent.operation==Operation::Acquire;
+        if(!present(*r,intent.actor,acquire,error)){
+            if(!ordered)return unknown();
+            LOG_ERROR("[Control] Local view of the controlled character failed acquire={} cause={}",acquire,error);
+            std::string cause;if(acquire&&!queue_release(*r,cause))LOG_ERROR("[Control] Release after the failed view was not queued cause={}",cause);
+            error.clear();
+        }
+        r->sample.reset();r->sent.reset();r->local_sequence=0;r->local_jump=0;
     }
     intervention::Proof after;if(!action_proof(*r,request.intervention,after,error)||!ledger(*r,operation.evidence.after,error))return unknown();operation.evidence.intervention_after=after;
     if(!intervention::effect(request.intervention,before,after)){error="Control original replica native proof/full Ledger differs from Host";return unknown();}

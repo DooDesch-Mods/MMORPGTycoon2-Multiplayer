@@ -64,6 +64,21 @@ public:
         if(created.empty())return reject(error,"original Wall/Pass produced no native Path or Intersection birth");
         keys_=std::move(next);used_=std::move(used);out=std::move(created);return true;
     }
+    // Buildings bring their own nodes. Name every member that no Path action has named, in census order.
+    bool adopt(const std::string& action,const Census& census,std::string& error){
+        if(snapshot_.empty()||!uuid(action))return reject(error,"adoption lacks seeded World or UUID");
+        std::map<uint64_t,std::string> next=keys_;std::set<std::string> used=used_;
+        std::map<std::pair<bool,int32_t>,size_t> ordinals;
+        auto add=[&](const Member& member,bool path){
+            if(!member.uid)return false;
+            if(next.contains(member.uid))return true;
+            std::string key;
+            do key=born(action,path,member.ref.type,ordinals[{path,member.ref.type}]++);while(!used.insert(key).second);
+            return next.emplace(member.uid,std::move(key)).second;};
+        for(const auto& row:census.paths)if(!add(row.member,true))return reject(error,"adopted Path has no full UID");
+        for(const auto& row:census.nodes)if(!add(row.member,false))return reject(error,"adopted Intersection has no full UID");
+        keys_=std::move(next);used_=std::move(used);return true;
+    }
     // Original MakePath and MakeIntersection restore their retained full UID.
     // Array insertion order may change. Compare key, full UID, family and owner;
     // the caller then compares complete topology and original Record contents.

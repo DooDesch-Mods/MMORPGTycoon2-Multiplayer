@@ -75,11 +75,23 @@ bool send_chat(){
     chat_draft_clear_failed=false;chat_error.clear();return true;
 }
 
+// True for 15 seconds after an action of this player was refused, so the player sees why nothing changed.
+bool refused_action_notice(){
+    const auto controller=typed_action_runtime::controller_status();
+    if(!controller.value("started",false)){refused_actions=0;refused_notice_until=0;return false;}
+    const auto refused=controller.value("failed",uint64_t{0});
+    if(refused>refused_actions){
+        refused_notice_until=GetTickCount64()+15000;
+        LOG_WARN("[NativeLobby] Local action refused count={} cause={}",refused,controller.value("cause",std::string{}));
+    }
+    refused_actions=refused;return GetTickCount64()<refused_notice_until;
+}
+
 bool render_chat(std::string& error){
     const auto snapshot=net::chat::Runtime::instance().snapshot();
     const auto transcript=chat_transcript(snapshot);
     const std::string state=snapshot.retired?"Chat ended":chat_draft_clear_failed?"Chat - message queued, draft not cleared":!chat_error.empty()?"Chat - message not sent":
-        snapshot.connected?"Chat":admitted()?"Chat connecting":"Chat - join a lobby first";
+        refused_action_notice()?"Your last action was not applied":snapshot.connected?"Chat":admitted()?"Chat connecting":"Chat - join a lobby first";
     if(last_chat_transcript!=transcript){
         if(!label("chat_transcript",transcript)){error=cause;return false;}
         last_chat_transcript=transcript;

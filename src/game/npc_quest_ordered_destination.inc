@@ -1,6 +1,6 @@
 bool ordered_scope(const a::Binding& binding,const a::Request& request,std::string& e){
     if(request.action!=a::Action::SetNpcQuestDestination||!a::ordered_quest_destination(request.npc_quest))
-        return fail(e,"Ordered Quest destination requires a same-Region Building target");
+        return fail(e,"Ordered Quest destination requires a complete destination intent");
     a::Context context;if(!a::selected_session().current(context,e))return false;
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(e,"Ordered Quest destination actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,e);

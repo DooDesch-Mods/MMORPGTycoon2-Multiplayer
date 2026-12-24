@@ -1,6 +1,6 @@
 # Production queue/controller sources.
 set(ordered_test_root "${CMAKE_CURRENT_LIST_DIR}/../test/ordered")
-foreach(name queue wire controller snapshot_barrier state_digest preview_id_space save_owner periodic_requests)
+foreach(name queue wire controller command_faults snapshot_barrier state_digest preview_id_space save_owner periodic_requests)
     add_executable(test_ordered_${name} "${ordered_test_root}/test_${name}.cpp")
     target_link_libraries(test_ordered_${name} PRIVATE source_check_codecs_windows)
     target_include_directories(test_ordered_${name} PRIVATE
@@ -27,6 +27,7 @@ foreach(name tutorial_camera)
     set_tests_properties(ordered_${name} PROPERTIES TIMEOUT 60 LABELS ordered)
 endforeach()
 target_sources(test_ordered_queue PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/placement_ui_diagnostics/admission.cpp")
+target_sources(test_ordered_command_faults PRIVATE "${MT2MP_SOURCE_ROOT}/src/game/typed_action/tick_execution.cpp")
 if(WIN32)
     foreach(header include/mt2fw/plugin.h adapters/mt2/sdk/native_steps_draft.h)
         if(NOT EXISTS "${MT2_FRAMEWORK_SDK}/${header}")

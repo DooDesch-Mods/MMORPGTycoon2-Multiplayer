@@ -250,8 +250,7 @@ bool direct_destination(uintptr_t pointer,std::string& key,std::string& e){
 #include "npc_quest_rating_runtime.inc"
 bool enable(std::string& e){
     if(!state.ready||GetCurrentThreadId()!=state.thread)return fail(e,"Quest authoring requires bound Monster/NPC runtime Mainthread");
-    Memory m;if(ready){if(pending||fault||!ui_token.empty())return fail(e,"Quest authoring retains unresolved capture");
-        for(const auto& [id,op]:operations)if(!op.retired)return fail(e,"Quest authoring unretired action="+id);
+    Memory m;if(ready){pending.reset();fault=false;ui_token.clear();
         if(!codes(m,true,e)||!rating_enable(e))return false;operations.clear();jobs.clear();cause.clear();return true;}
     if(installed)return fail(e,"Quest capture earlier installation failed: "+cause);installed=true;
     if(!codes(m,false,e))return false;
@@ -271,7 +270,7 @@ void tick(){
         job["terminal"]=true;job["outcome"]=controller.value("outcome",0);job["confirmed"]=controller.value("outcome",0)==int(a::Outcome::Confirmed);
         job["unknown"]=controller.value("outcome",0)==int(a::Outcome::Unknown);job["cause"]=controller.value("cause",std::string{});}}
     if(!pending)return;auto saved=*pending;pending.reset();std::string e;a::Binding binding;
-    const auto failed=[&](){fault=true;reject(e);if(!saved.token.empty()){auto& job=jobs.at(saved.token);job["terminal"]=true;job["unknown"]=true;job["cause"]=e;}};
+    const auto failed=[&](){reject(e);if(!saved.token.empty()){auto& job=jobs.at(saved.token);job["terminal"]=true;job["unknown"]=true;job["cause"]=e;}};
     if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,e)||binding!=saved.binding||!current_capture(saved,e)){if(e.empty())e="Quest capture world or Mainthread changed";failed();return;}
     const auto id=action_runtime::uuid(e);
     if(id.empty()||!typed_action_runtime::submit_npc_quest(id,saved.owner,saved.intent,e)){failed();return;}
