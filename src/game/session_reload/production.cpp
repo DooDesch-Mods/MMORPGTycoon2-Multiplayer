@@ -379,9 +379,9 @@ bool initialize(std::string& error){
 }
 bool busy(){return phase!=Phase::Idle;}
 void admit_refreshed_ordered_client(){
-    if(ordered_reload&&!was_host&&phase==Phase::Handshake&&GetCurrentThreadId()==thread&&
+    if(!was_host&&reconnected(was_host,had_world,ordered_reload)==Reconnected::Idle&&phase==Phase::Handshake&&GetCurrentThreadId()==thread&&
        !ordered_startup::selected()&&net::session_wire::connected()&&net::session_wire::session_id()!=old_session){
-        ++ordered_handoffs;clear();
+        ++(ordered_reload?ordered_handoffs:completed_count);clear();
     }
 }
 bool release_for_leave(std::string& error){
@@ -572,7 +572,8 @@ void tick()try{
     if(phase==Phase::Handshake){
         if(!net::session_wire::connected())return;
         if(net::session_wire::session_id()==old_session)return;
-        if(was_host&&had_world){
+        const auto next=reconnected(was_host,had_world,ordered_reload);
+        if(next==Reconnected::LoadWorld){
             if(!lobby_prepare::prepare_snapshot(saved_snapshot,error,saved_world_name)||!lobby_prepare::start(error)){fail(error);return;}
             if(ordered_startup::selected()){
                 if(!ordered_startup::retain_resume_scale(resume_scale,error)){fail(error);return;}
@@ -585,10 +586,11 @@ void tick()try{
                 ++completed_count;clear();return;
             }
             enter(Phase::Prepare);
-        }else if(was_host){++completed_count;clear();return;}
-        else if(ordered_reload){
+        }else if(next==Reconnected::Idle){
             // The incoming current-epoch manifest uses the existing idle selector.
-            ++ordered_handoffs;clear();return;
+            ++(ordered_reload?ordered_handoffs:completed_count);
+            LOG_INFO("[WorldReload] Connected again without a world to load session={}",net::session_wire::session_id());
+            clear();return;
         }else enter(Phase::Playing);
     }
     if(phase==Phase::Prepare){

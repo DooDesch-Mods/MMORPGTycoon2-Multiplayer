@@ -37,5 +37,10 @@ int main()try{
     need(!decode(reinterpret_cast<const uint8_t*>(raw.data()),uint32_t(raw.size()),decoded,error),"Host absent quorum admitted");
     value=encode(begin);value["sender"]=2;raw=value.dump();
     need(!decode(reinterpret_cast<const uint8_t*>(raw.data()),uint32_t(raw.size()),decoded,error),"payload sender override admitted");
+    need(reconnected(true,true,true)==Reconnected::LoadWorld&&reconnected(true,true,false)==Reconnected::LoadWorld,"Host dropped its shared world after the reconnect");
+    need(reconnected(true,false,false)==Reconnected::Idle,"Host without a world waits for one");
+    need(reconnected(false,false,false)==Reconnected::Idle,"Client in the lobby waits for a world nobody started and refuses the one that comes");
+    need(reconnected(false,true,true)==Reconnected::Idle,"Client of an ordered world cannot admit its next world");
+    need(reconnected(false,true,false)==Reconnected::AwaitWorld,"Client with a world gave up its reload");
     std::cout<<checks<<" shared reload codec/native-retirement barrier cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}
