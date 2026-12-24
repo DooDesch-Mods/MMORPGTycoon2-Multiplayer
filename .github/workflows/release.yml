@@ -124,3 +124,13 @@ jobs:
           update_mod_version: true
           primary_mod_manager_download: true
           allow_mod_manager_download: true
+
+  announce:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' && github.event_name == 'push' }}
+    permissions:
+      contents: write # Mark the release as announced.
+    uses: DooDesch-Mods/.github/.github/workflows/mt2-announce.yml@main
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
