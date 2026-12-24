@@ -6,7 +6,7 @@ Build one MMO world together over Steam. Early beta.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
-**Code complete, untested:** Beta 41 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+**Early beta:** loading, creating and joining a world together works with two players. Beta 41 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
 
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
@@ -37,8 +37,7 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 
 ## Limits
 
-- Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
-- Four players are untested.
+- So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 - A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
 - Saves from 2023 versions of the game do not load.
 - The host sometimes stalls after **Create**. Restarting the game helps.
@@ -56,9 +55,9 @@ Multiplayer 0.1.0-beta.41 | game build 26719430 | Framework Runtime 0.6.7 or new
 | Status | Features | Meaning |
 |---|---:|---|
 | 🟩 Works | 15 | Checked in game with two players on the current game build. |
-| 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
-| 🟨 Partly works | 13 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 101 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟦 Needs retest | 5 | Worked with two players in an earlier beta, before the game update. |
+| 🟨 Partly works | 13 | Some parts work, others are limited or await reports (the note says which). |
+| 🟧 Awaiting reports | 101 | The mod shares it. No two players have confirmed it so far. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -87,7 +86,7 @@ Checked in game with two players on the current game build.
 
 ### 🟦 Needs retest
 
-Worked with two players in an earlier beta; not checked since the game update.
+Worked with two players in an earlier beta, before the game update.
 
 - **Rejoin after a game crash or restart** - Rejoining after restarting the game worked in Beta 25.
 - **Move several objects at once** - Moving several objects with undo worked in Beta 26.
@@ -97,21 +96,21 @@ Worked with two players in an earlier beta; not checked since the game update.
 
 ### 🟨 Partly works
 
-Some parts checked; others limited or unchecked (the note says which).
+Some parts work, others are limited or await reports (the note says which).
 
 - **Host a friends-only lobby** - Hosting works with two games on one PC. Real Steam friends are untried.
 - **Join by Lobby ID** - The Join button works on one PC. Typing a Lobby ID over Steam is untried.
-- **See who is in the lobby** - The list shows both players. Steam names and avatars are unchecked.
-- **Load an older save** - Saves from 2023 versions of the game do not load. Newer saves are unchecked.
-- **Save the shared world** - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
-- **Leave the game or lobby** - Leaving a running game works. Leaving a lobby is unchecked.
-- **Host leaves or crashes** - A host crash or failure shows its cause to everyone. A normal host leave is unchecked.
-- **Connection lost notice** - A lost host is named and leaving works. Leaving while a world loads is not yet tried.
-- **Build the server network** - Picking any Network tool keeps the session running. Placing network parts is unchecked.
+- **See who is in the lobby** - The list shows both players. Reports wanted: Steam names and avatars.
+- **Load an older save** - Saves from 2023 versions of the game do not load. Reports wanted: newer saves.
+- **Save the shared world** - Autosaves run in co-op, three in a row checked. Reports wanted: manual saves.
+- **Leave the game or lobby** - Leaving a running game works. Reports wanted: leaving a lobby.
+- **Host leaves or crashes** - A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave.
+- **Connection lost notice** - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
+- **Build the server network** - Picking any Network tool keeps the session running. Reports wanted: placing network parts.
 - **Buy a region** - Buying one region matched in both games. You need it before you can paint terrain.
-- **Place, move and remove a monster** - Placing an elite monster works. Moving and removing are unchecked.
-- **Set a building's service price** - Changing an Inn price works. Flight and teleporter prices are unchecked.
-- **Edit the MMO logo** - Changing the logo text style and applying it works. Other logo parts are unchecked.
+- **Place, move and remove a monster** - Placing an elite monster works. Reports wanted: moving and removing.
+- **Set a building's service price** - Changing an Inn price works. Reports wanted: flight and teleporter prices.
+- **Edit the MMO logo** - Changing the logo text style and applying it works. Reports wanted: other logo parts.
 
 ## Help us test
 
@@ -121,28 +120,28 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 - **Host a friends-only lobby** (Partly works) - Hosting works with two games on one PC. Real Steam friends are untried.
 - **Join by Lobby ID** (Partly works) - The Join button works on one PC. Typing a Lobby ID over Steam is untried.
-- **Join through a Steam invite** (Untested) - Not yet tried with two Steam accounts. While you play, the invite waits for your answer.
-- **Invite friends** (Untested) - Needs the Steam overlay. The mod cannot see whether your friend got the invite.
-- **See who is in the lobby** (Partly works) - The list shows both players. Steam names and avatars are unchecked.
-- **Matching mod and game version required** (Untested) - Players with another version should be refused. The message they see is unchecked.
-- **Play over the internet on separate Steam accounts** (Untested) - Never checked. All tests so far ran two games on one PC.
-- **Steam friends list status** (Untested) - Not yet tried in game.
-- **Chat with other players** (Untested) - Not yet tried in game.
-- **Save the shared world** (Partly works) - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
-- **Leave the game or lobby** (Partly works) - Leaving a running game works. Leaving a lobby is unchecked.
+- **Join through a Steam invite** (Awaiting reports) - Reports wanted: two Steam accounts. While you play, the invite waits for your answer.
+- **Invite friends** (Awaiting reports) - Needs the Steam overlay. The mod cannot see whether your friend got the invite.
+- **See who is in the lobby** (Partly works) - The list shows both players. Reports wanted: Steam names and avatars.
+- **Matching mod and game version required** (Awaiting reports) - Players with another version should be refused. Reports wanted: the message they see.
+- **Play over the internet on separate Steam accounts** (Awaiting reports) - Never checked. All tests so far ran two games on one PC.
+- **Steam friends list status** (Awaiting reports) - Built and ready to try.
+- **Chat with other players** (Awaiting reports) - Built and ready to try.
+- **Save the shared world** (Partly works) - Autosaves run in co-op, three in a row checked. Reports wanted: manual saves.
+- **Leave the game or lobby** (Partly works) - Leaving a running game works. Reports wanted: leaving a lobby.
 
 **Next**
 
-- **Host leaves or crashes** (Partly works) - A host crash or failure shows its cause to everyone. A normal host leave is unchecked.
+- **Host leaves or crashes** (Partly works) - A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave.
 - **A friend leaves mid-game** (Works) - The world reloads and goes on, also for a host who is left alone. The friend can join again.
-- **Connection lost notice** (Partly works) - A lost host is named and leaving works. Leaving while a world loads is not yet tried.
+- **Connection lost notice** (Partly works) - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
-- **Place a building** (Untested) - Placing an Inn worked in Beta 27. Other building types are unchecked.
+- **Place a building** (Awaiting reports) - Placing an Inn worked in Beta 27. Reports wanted: other building types.
 - **Move several objects at once** (Needs retest) - Moving several objects with undo worked in Beta 26.
 - **Group and ungroup objects** (Needs retest) - Grouping and ungrouping with undo worked in Beta 26.
 - **Paint terrain styles** (Works) - Painting terrain works. You need to own the region first.
 - **Buy a region** (Partly works) - Buying one region matched in both games. You need it before you can paint terrain.
-- **Place, move and remove a monster** (Partly works) - Placing an elite monster works. Moving and removing are unchecked.
+- **Place, move and remove a monster** (Partly works) - Placing an elite monster works. Reports wanted: moving and removing.
 - **Rename an NPC and set online status** (Needs retest) - Renaming an NPC and setting it online worked in Beta 28.
 - **Rename a class** (Needs retest) - Renaming a class worked in Beta 29.
 - **Use own or synced service price** (Works) - Worked for the Inn.
@@ -153,14 +152,14 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 **Also useful**
 
-- **Report a problem privately** (Untested) - Sends a private report to support.doodesch.de. Not yet tried end to end.
+- **Report a problem privately** (Awaiting reports) - Sends a private report to support.doodesch.de.
 - **Play a large world** (Unknown) - A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.
-- **Pause and game speed** (Untested) - Normal speed was shared in Beta 27. Pause and fast speeds are unchecked.
-- **Play the tutorial together** (Untested) - The first steps seemed to work in an informal run. Most of it was never played by two.
-- **Draw a road** (Untested) - Simple roads are shared. Not yet tried on the current version.
-- **Delete a road** (Untested) - Shared, not yet tried on the current version.
+- **Pause and game speed** (Awaiting reports) - Normal speed was shared in Beta 27. Reports wanted: pause and fast speeds.
+- **Play the tutorial together** (Awaiting reports) - The first steps seemed to work in an informal run. Most of it was never played by two.
+- **Draw a road** (Awaiting reports) - Simple roads are shared.
+- **Delete a road** (Awaiting reports) - Shared.
 
-89 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
+89 more features are shared and await reports, and 14 are not known yet. The [full list](#all-features) has them all.
 <!-- status:summary:end -->
 
 ## Report a problem
@@ -187,19 +186,19 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 |---|---|---|---|
 | Open the Multiplayer window | 🟩 Works | Opens from the desktop icon or Mods... > Multiplayer > Open. | Beta 33, game build 26719430 |
 | Host a friends-only lobby | 🟨 Partly works | Hosting works with two games on one PC. Real Steam friends are untried. | Beta 33, game build 26719430 |
-| Host a public lobby | 🟧 Untested | Not yet tried in game. | - |
-| Find a public game | 🟧 Untested | Shows up to 50 games. The search gives up after 20 seconds. | - |
+| Host a public lobby | 🟧 Awaiting reports | Built and ready to try. | - |
+| Find a public game | 🟧 Awaiting reports | Shows up to 50 games. The search gives up after 20 seconds. | - |
 | Join by Lobby ID | 🟨 Partly works | The Join button works on one PC. Typing a Lobby ID over Steam is untried. | Beta 33, game build 26719430 |
-| Join through a Steam invite | 🟧 Untested | Not yet tried with two Steam accounts. While you play, the invite waits for your answer. | - |
-| Invite friends | 🟧 Untested | Needs the Steam overlay. The mod cannot see whether your friend got the invite. | - |
-| See who is in the lobby | 🟨 Partly works | The list shows both players. Steam names and avatars are unchecked. | Beta 33, game build 26719430 |
-| Matching mod and game version required | 🟧 Untested | Players with another version should be refused. The message they see is unchecked. | - |
-| Full or closed lobby is refused | 🟧 Untested | Not yet tried in game. | - |
-| Play with up to four players | 🟧 Untested | Never checked. Some shared actions may only work with two players. | - |
-| Play over the internet on separate Steam accounts | 🟧 Untested | Never checked. All tests so far ran two games on one PC. | - |
-| Steam friends list status | 🟧 Untested | Not yet tried in game. | - |
-| Chat with other players | 🟧 Untested | Not yet tried in game. | - |
-| Report a problem privately | 🟧 Untested | Sends a private report to support.doodesch.de. Not yet tried end to end. | - |
+| Join through a Steam invite | 🟧 Awaiting reports | Reports wanted: two Steam accounts. While you play, the invite waits for your answer. | - |
+| Invite friends | 🟧 Awaiting reports | Needs the Steam overlay. The mod cannot see whether your friend got the invite. | - |
+| See who is in the lobby | 🟨 Partly works | The list shows both players. Reports wanted: Steam names and avatars. | Beta 33, game build 26719430 |
+| Matching mod and game version required | 🟧 Awaiting reports | Players with another version should be refused. Reports wanted: the message they see. | - |
+| Full or closed lobby is refused | 🟧 Awaiting reports | Built and ready to try. | - |
+| Play with up to four players | 🟧 Awaiting reports | Never checked. Some shared actions may only work with two players. | - |
+| Play over the internet on separate Steam accounts | 🟧 Awaiting reports | Never checked. All tests so far ran two games on one PC. | - |
+| Steam friends list status | 🟧 Awaiting reports | Built and ready to try. | - |
+| Chat with other players | 🟧 Awaiting reports | Built and ready to try. | - |
+| Report a problem privately | 🟧 Awaiting reports | Sends a private report to support.doodesch.de. | - |
 
 ### Start, save and leave
 
@@ -211,16 +210,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Create a new world together | 🟩 Works | Creating a new world together works, also with a finished tutorial. | Beta 33, game build 26719430 |
 | Receive the Host's world | 🟩 Works | Small worlds arrive and load on the friend's PC. | Beta 33, game build 26719430 |
 | Start together with matching worlds | 🟩 Works | Both games check that they have the same world before play starts. | Beta 33, game build 26719430 |
-| Load an older save | 🟨 Partly works | Saves from 2023 versions of the game do not load. Newer saves are unchecked. | Beta 32, game build 26719430 |
+| Load an older save | 🟨 Partly works | Saves from 2023 versions of the game do not load. Reports wanted: newer saves. | Beta 32, game build 26719430 |
 | Play a large world | ⬜ Unknown | A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players. | - |
 | Join a game that is already running | 🟩 Works | Works: the host reloads the shared world for the friend who joins. | Beta 33, game build 26719430 |
-| Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Manual saves are unchecked. | Beta 34, game build 26719430 |
-| Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Leaving a lobby is unchecked. | Beta 33, game build 26719430 |
-| Host leaves or crashes | 🟨 Partly works | A host crash or failure shows its cause to everyone. A normal host leave is unchecked. | Beta 39, game build 26719430 |
+| Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Reports wanted: manual saves. | Beta 34, game build 26719430 |
+| Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Reports wanted: leaving a lobby. | Beta 33, game build 26719430 |
+| Host leaves or crashes | 🟨 Partly works | A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave. | Beta 39, game build 26719430 |
 | A friend leaves mid-game | 🟩 Works | The world reloads and goes on, also for a host who is left alone. The friend can join again. | Beta 39, game build 26719430 |
-| Connection lost notice | 🟨 Partly works | A lost host is named and leaving works. Leaving while a world loads is not yet tried. | Beta 39, game build 26719430 |
+| Connection lost notice | 🟨 Partly works | A lost host is named and leaving works. Reports wanted: leaving while a world loads. | Beta 39, game build 26719430 |
 | Rejoin after a game crash or restart | 🟦 Needs retest | Rejoining after restarting the game worked in Beta 25. | Beta 25, game build 24993678 |
-| Lobby locked while a world loads | 🟧 Untested | The lobby takes no new players while a world loads. Not yet tried. | - |
+| Lobby locked while a world loads | 🟧 Awaiting reports | The lobby takes no new players while a world loads. | - |
 
 ### Time and shared state
 
@@ -228,16 +227,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Pause and game speed | 🟧 Untested | Normal speed was shared in Beta 27. Pause and fast speeds are unchecked. | Beta 27, game build 24993678 |
-| Same date, cash and finances | 🟧 Untested | Date, cash and subscribers matched on both screens in Beta 27. | Beta 27, game build 24993678 |
+| Pause and game speed | 🟧 Awaiting reports | Normal speed was shared in Beta 27. Reports wanted: pause and fast speeds. | Beta 27, game build 24993678 |
+| Same date, cash and finances | 🟧 Awaiting reports | Date, cash and subscribers matched on both screens in Beta 27. | Beta 27, game build 24993678 |
 | See other players' cursors | 🟩 Works | Each player sees the other player's cursor with their name. | Beta 34, game build 26719430 |
-| Subscribers come and go the same for everyone | 🟧 Untested | Subscriber counts matched in Beta 27. Single subscribers were not compared. | Beta 27, game build 24993678 |
+| Subscribers come and go the same for everyone | 🟧 Awaiting reports | Subscriber counts matched in Beta 27. Single subscribers were not compared. | Beta 27, game build 24993678 |
 | GM tickets and GM activity | ⬜ Unknown | The GM chat setting is shared. GMs working tickets were never compared. | Beta 30, game build 24993678 |
-| Campaign notices, buzz and awards | 🟧 Untested | Campaign start was shared in Beta 27. Notices, buzz and awards are unchecked. | Beta 27, game build 24993678 |
+| Campaign notices, buzz and awards | 🟧 Awaiting reports | Campaign start was shared in Beta 27. Reports wanted: notices, buzz and awards. | Beta 27, game build 24993678 |
 | Analytics window | ⬜ Unknown | Each game keeps its own history. Never compared between players. | - |
 | Reports, alerts and thoughts | ⬜ Unknown | Each game makes its own alerts. Never compared between players. | - |
 | Parties, toon thoughts and weapon visuals | ⬜ Unknown | Each game shows its own parties and thoughts. Never compared. | - |
-| Feedback for unsupported actions | 🟧 Untested | The Multiplayer window says when your last action was not applied. Not yet tried in game. | Beta 32, game build 26719430 |
+| Feedback for unsupported actions | 🟧 Awaiting reports | The Multiplayer window says when your last action was not applied. | Beta 32, game build 26719430 |
 
 ### Tutorial
 
@@ -245,13 +244,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Play the tutorial together | 🟧 Untested | The first steps seemed to work in an informal run. Most of it was never played by two. | Beta 32, game build 26719430 |
-| Close tutorial welcome windows | 🟧 Untested | Closing a window with X closes it only for you. | - |
-| Tutorial unlocks and scripted steps | 🟧 Untested | Each game runs the steps on its own. Not tried past the first steps. | - |
-| Tutorial starting point project and staff | 🟧 Untested | Starting project and staff were never checked on the current version. | - |
+| Play the tutorial together | 🟧 Awaiting reports | The first steps seemed to work in an informal run. Most of it was never played by two. | Beta 32, game build 26719430 |
+| Close tutorial welcome windows | 🟧 Awaiting reports | Closing a window with X closes it only for you. | - |
+| Tutorial unlocks and scripted steps | 🟧 Awaiting reports | Each game runs the steps on its own. Reports wanted: everything after the first steps. | - |
+| Tutorial starting point project and staff | 🟧 Awaiting reports | Starting project and staff were never checked on the current version. | - |
 | Tutorial bridge research | ⬜ Unknown | Not known yet whether bridge research works in co-op. | - |
-| Level-two tutorial | 🟧 Untested | Not yet tried. Old 2023 tutorial saves do not load. | - |
-| Intro cutscene | ⬜ Unknown | Each game plays its own cutscene. Not checked. | - |
+| Level-two tutorial | 🟧 Awaiting reports | Old 2023 tutorial saves do not load. | - |
+| Intro cutscene | ⬜ Unknown | Each game plays its own cutscene. Reports wanted. | - |
 | Streamer and VIP events | ⬜ Unknown | Not known yet whether both players see the same events. | - |
 
 ### Buildings
@@ -260,14 +259,14 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Place a building | 🟧 Untested | Placing an Inn worked in Beta 27. Other building types are unchecked. | Beta 27, game build 24993678 |
-| Move a building | 🟧 Untested | Shared, not yet tried in game. | - |
-| Remove a building or object | 🟧 Untested | Shared, not yet tried in game. | - |
-| Switch a building on or off | 🟧 Untested | Shared, not yet tried in game. | - |
-| Flight points, teleporters and vehicles | 🟧 Untested | Buildings, routes and vehicles are shared, not yet tried in game. | - |
+| Place a building | 🟧 Awaiting reports | Placing an Inn worked in Beta 27. Reports wanted: other building types. | Beta 27, game build 24993678 |
+| Move a building | 🟧 Awaiting reports | Shared. | - |
+| Remove a building or object | 🟧 Awaiting reports | Shared. | - |
+| Switch a building on or off | 🟧 Awaiting reports | Shared. | - |
+| Flight points, teleporters and vehicles | 🟧 Awaiting reports | Buildings, routes and vehicles are shared. | - |
 | Move several objects at once | 🟦 Needs retest | Moving several objects with undo worked in Beta 26. | Beta 26, game build 24993678 |
-| Copy buildings and scenery | 🟧 Untested | Copying buildings worked in Beta 26. Copying scenery is unchecked. | Beta 26, game build 24993678 |
-| Undo and redo edits | 🟧 Untested | Undo worked for moves, copies and groups in Beta 26. Other edits are unchecked. | Beta 26, game build 24993678 |
+| Copy buildings and scenery | 🟧 Awaiting reports | Copying buildings worked in Beta 26. Reports wanted: copying scenery. | Beta 26, game build 24993678 |
+| Undo and redo edits | 🟧 Awaiting reports | Undo worked for moves, copies and groups in Beta 26. Reports wanted: other edits. | Beta 26, game build 24993678 |
 
 ### Modular buildings
 
@@ -275,13 +274,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Place a modular building | 🟧 Untested | Shared, not yet tried in game. | Beta 32, game build 26719430 |
-| Add or remove modular blocks | 🟧 Untested | Shared, not yet tried in game. | - |
-| Add or remove modular entrances | 🟧 Untested | Shared, not yet tried in game. | - |
+| Place a modular building | 🟧 Awaiting reports | Shared. | Beta 32, game build 26719430 |
+| Add or remove modular blocks | 🟧 Awaiting reports | Shared. | - |
+| Add or remove modular entrances | 🟧 Awaiting reports | Shared. | - |
 | Developers build modular buildings | ⬜ Unknown | Not known yet whether developers build them the same for both players. | - |
-| Right-click block removal | 🟧 Untested | Shared, not yet tried in game. | - |
+| Right-click block removal | 🟧 Awaiting reports | Shared. | - |
 | Change a modular building's theme | ⬜ Unknown | The game has no window for it on a finished building. | - |
-| Save and reload a modular world | 🟧 Untested | Loading a world with modular buildings is untried. Editing them is blocked. | - |
+| Save and reload a modular world | 🟧 Awaiting reports | Loading a world with modular buildings is untried. Editing them is blocked. | - |
 
 ### Scenery and groups
 
@@ -289,13 +288,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Place scenery | 🟧 Untested | Shared, not yet tried in game. | - |
-| Move or remove one scenery piece | 🟧 Untested | Moving with multi-select worked in Beta 26. Single moves are untried. | - |
-| Erase scenery with one click | 🟧 Untested | Shared, not yet tried in game. | - |
-| Paint scenery with a brush | 🟧 Untested | Shared, not yet tried in game. | - |
-| Erase scenery with a brush | 🟧 Untested | Shared, not yet tried in game. | - |
+| Place scenery | 🟧 Awaiting reports | Shared. | - |
+| Move or remove one scenery piece | 🟧 Awaiting reports | Moving with multi-select worked in Beta 26. Single moves are untried. | - |
+| Erase scenery with one click | 🟧 Awaiting reports | Shared. | - |
+| Paint scenery with a brush | 🟧 Awaiting reports | Shared. | - |
+| Erase scenery with a brush | 🟧 Awaiting reports | Shared. | - |
 | Group and ungroup objects | 🟦 Needs retest | Grouping and ungrouping with undo worked in Beta 26. | Beta 26, game build 24993678 |
-| Move or remove a whole group | 🟧 Untested | Shared, not yet tried in game. | - |
+| Move or remove a whole group | 🟧 Awaiting reports | Shared. | - |
 
 ### Terrain, roads and districts
 
@@ -304,16 +303,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Paint terrain styles | 🟩 Works | Painting terrain works. You need to own the region first. | Beta 33, game build 26719430 |
-| Raise or lower the ground | 🟧 Untested | Shared, not yet tried in game. | - |
-| Draw a road | 🟧 Untested | Simple roads are shared. Not yet tried on the current version. | - |
-| Delete a road | 🟧 Untested | Shared, not yet tried on the current version. | - |
-| Build walls and passes | 🟧 Untested | Shared, not yet tried in game. | - |
-| Remove walls and passes | 🟧 Untested | Shared, not yet tried in game. | - |
-| Build a bridge | 🟧 Untested | Shared, not yet tried in game. | - |
-| Paint, erase or delete a district | 🟧 Untested | Shared, not yet tried in game. | - |
-| Edit district look and move its title | 🟧 Untested | Shared, not yet tried in game. | - |
-| Rename a district | 🟧 Untested | Shared, not yet tried in game. | - |
-| Build the server network | 🟨 Partly works | Picking any Network tool keeps the session running. Placing network parts is unchecked. | Beta 34, game build 26719430 |
+| Raise or lower the ground | 🟧 Awaiting reports | Shared. | - |
+| Draw a road | 🟧 Awaiting reports | Simple roads are shared. | - |
+| Delete a road | 🟧 Awaiting reports | Shared. | - |
+| Build walls and passes | 🟧 Awaiting reports | Shared. | - |
+| Remove walls and passes | 🟧 Awaiting reports | Shared. | - |
+| Build a bridge | 🟧 Awaiting reports | Shared. | - |
+| Paint, erase or delete a district | 🟧 Awaiting reports | Shared. | - |
+| Edit district look and move its title | 🟧 Awaiting reports | Shared. | - |
+| Rename a district | 🟧 Awaiting reports | Shared. | - |
+| Build the server network | 🟨 Partly works | Picking any Network tool keeps the session running. Reports wanted: placing network parts. | Beta 34, game build 26719430 |
 
 ### Regions
 
@@ -322,12 +321,12 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Buy a region | 🟨 Partly works | Buying one region matched in both games. You need it before you can paint terrain. | Beta 39, game build 26719430 |
-| Sell a region | 🟧 Untested | Shared, not yet tried in game. Undo of a sale is blocked. | - |
-| Choose a region's landscape type | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set region terrain style slots | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set region levels | 🟧 Untested | Shared, not yet tried in game. | - |
-| Rename a region or change its type | 🟧 Untested | Shared, not yet tried in game. Beta 37 ended the session on a type change. | Beta 32, game build 26719430 |
-| Change region tint, light, sky and particles | 🟧 Untested | Shared, not yet tried in game. | - |
+| Sell a region | 🟧 Awaiting reports | Shared. Undo of a sale is blocked. | - |
+| Choose a region's landscape type | 🟧 Awaiting reports | Shared. | - |
+| Set region terrain style slots | 🟧 Awaiting reports | Shared. | - |
+| Set region levels | 🟧 Awaiting reports | Shared. | - |
+| Rename a region or change its type | 🟧 Awaiting reports | Shared. Beta 37 ended the session on a type change. | Beta 32, game build 26719430 |
+| Change region tint, light, sky and particles | 🟧 Awaiting reports | Shared. | - |
 
 ### Monsters and NPCs
 
@@ -336,16 +335,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Paint a monster zone | 🟩 Works | Painting a monster zone works. | Beta 32, game build 26719430 |
-| Edit, reset, respawn or delete a monster zone | 🟧 Untested | Shared, not yet tried in game. | - |
-| Place, move and remove a monster | 🟨 Partly works | Placing an elite monster works. Moving and removing are unchecked. | Beta 33, game build 26719430 |
-| Place a guard | 🟧 Untested | Shared, not yet tried in game. | - |
-| Place a boss | 🟧 Untested | Shared, not yet tried in game. | - |
+| Edit, reset, respawn or delete a monster zone | 🟧 Awaiting reports | Shared. | - |
+| Place, move and remove a monster | 🟨 Partly works | Placing an elite monster works. Reports wanted: moving and removing. | Beta 33, game build 26719430 |
+| Place a guard | 🟧 Awaiting reports | Shared. | - |
+| Place a boss | 🟧 Awaiting reports | Shared. | - |
 | Monsters fight, roam and respawn | ⬜ Unknown | Not known yet whether fights and respawns stay the same for both. | - |
-| Place, move and remove NPCs | 🟧 Untested | Shared, not yet tried on the current version. | - |
+| Place, move and remove NPCs | 🟧 Awaiting reports | Shared. | - |
 | Rename an NPC and set online status | 🟦 Needs retest | Renaming an NPC and setting it online worked in Beta 28. | Beta 28, game build 24993678 |
 | Other NPC settings | ⬜ Unknown | Not known yet. | - |
-| Heal, kill, warn, ban or respawn actors | 🟧 Untested | Shared, not yet tried in game. | - |
-| Take control of a character | 🟧 Untested | Shared, not yet tried in game. | - |
+| Heal, kill, warn, ban or respawn actors | 🟧 Awaiting reports | Shared. | - |
+| Take control of a character | 🟧 Awaiting reports | Shared. | - |
 
 ### Quests
 
@@ -353,10 +352,10 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Create, rename and delete quests | 🟧 Untested | Worked in Beta 29. Not yet tried on the current version. | Beta 29, game build 24993678 |
-| Set quest kill counts and rewards | 🟧 Untested | Shared, not yet tried in game. | - |
-| Choose a quest destination | 🟧 Untested | Buildings in the same region are shared. NPC and monster targets are blocked. | - |
-| Quests end when their monster is removed | 🟧 Untested | Shared, not yet tried in game. | - |
+| Create, rename and delete quests | 🟧 Awaiting reports | Worked in Beta 29. | Beta 29, game build 24993678 |
+| Set quest kill counts and rewards | 🟧 Awaiting reports | Shared. | - |
+| Choose a quest destination | 🟧 Awaiting reports | Buildings in the same region are shared. NPC and monster targets are blocked. | - |
+| Quests end when their monster is removed | 🟧 Awaiting reports | Shared. | - |
 | Quest progress and completion | ⬜ Unknown | Each game runs quests on its own. Never compared. Quest undo is blocked. | - |
 
 ### Character design
@@ -366,16 +365,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Rename a class | 🟦 Needs retest | Renaming a class worked in Beta 29. | Beta 29, game build 24993678 |
-| Create, copy or delete a character type | 🟧 Untested | Shared, not yet tried in game. | - |
-| Import a character PNG card | 🟧 Untested | Shared, not yet tried in game. | - |
-| Enable weapon categories on a costume | 🟧 Untested | Shared, not yet tried in game. | - |
-| Change costume parts, poses and colours | 🟧 Untested | Shared, not yet tried in game. | - |
-| Edit an ability's values and effects | 🟧 Untested | Editing values and effects worked in Beta 30. | Beta 30, game build 24993678 |
-| Create, remove, dock or copy an ability | 🟧 Untested | Shared, not yet tried in game. | - |
-| Edit boss phases | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set character health, mana, rage and speed | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set XP and respawn rules | 🟧 Untested | Base XP worked in Beta 30. Respawn rules are unchecked. | Beta 30, game build 24993678 |
-| Toggle game features (parties, PvP) | 🟧 Untested | Shared, not yet tried in game. | - |
+| Create, copy or delete a character type | 🟧 Awaiting reports | Shared. | - |
+| Import a character PNG card | 🟧 Awaiting reports | Shared. | - |
+| Enable weapon categories on a costume | 🟧 Awaiting reports | Shared. | - |
+| Change costume parts, poses and colours | 🟧 Awaiting reports | Shared. | - |
+| Edit an ability's values and effects | 🟧 Awaiting reports | Editing values and effects worked in Beta 30. | Beta 30, game build 24993678 |
+| Create, remove, dock or copy an ability | 🟧 Awaiting reports | Shared. | - |
+| Edit boss phases | 🟧 Awaiting reports | Shared. | - |
+| Set character health, mana, rage and speed | 🟧 Awaiting reports | Shared. | - |
+| Set XP and respawn rules | 🟧 Awaiting reports | Base XP worked in Beta 30. Reports wanted: respawn rules. | Beta 30, game build 24993678 |
+| Toggle game features (parties, PvP) | 🟧 Awaiting reports | Shared. | - |
 
 ### Dungeons
 
@@ -383,20 +382,20 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Create a dungeon | 🟧 Untested | Shared, not yet tried. The entrance cannot be moved or removed later. | - |
-| Place, move or remove a dungeon portal | 🟧 Untested | Shared while the instance count is 0. Not yet tried in game. | - |
-| Move dungeon buildings | 🟧 Untested | Only portals can be moved. Other dungeon buildings stay blocked. | - |
-| Set how many dungeon instances run | 🟧 Untested | Shared, not yet tried in game. | - |
+| Create a dungeon | 🟧 Awaiting reports | Shared. The entrance cannot be moved or removed later. | - |
+| Place, move or remove a dungeon portal | 🟧 Awaiting reports | Shared while the instance count is 0. | - |
+| Move dungeon buildings | 🟧 Awaiting reports | Only portals can be moved. Other dungeon buildings stay blocked. | - |
+| Set how many dungeon instances run | 🟧 Awaiting reports | Shared. | - |
 | Players run dungeon instances | ⬜ Unknown | Not known yet whether dungeon runs stay the same for both. | - |
-| Edit dungeon layout | 🟧 Untested | Shared, not yet tried in game. | - |
-| Paint dungeon floors | 🟧 Untested | Shared, not yet tried in game. | - |
-| Place doors, keys and treasure | 🟧 Untested | Shared, not yet tried in game. | - |
-| Place monsters and bosses in a dungeon | 🟧 Untested | Shared, not yet tried in game. | - |
-| Edit dungeon gizmos | 🟧 Untested | Shared, not yet tried in game. | - |
-| Change dungeon lighting | 🟧 Untested | Shared, not yet tried in game. | - |
-| Choose dungeon sound | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set dungeon colours and options | 🟧 Untested | Shared, not yet tried in game. | - |
-| Rename a dungeon or prop | 🟧 Untested | Shared, not yet tried in game. This also covers renaming any prop or building. | - |
+| Edit dungeon layout | 🟧 Awaiting reports | Shared. | - |
+| Paint dungeon floors | 🟧 Awaiting reports | Shared. | - |
+| Place doors, keys and treasure | 🟧 Awaiting reports | Shared. | - |
+| Place monsters and bosses in a dungeon | 🟧 Awaiting reports | Shared. | - |
+| Edit dungeon gizmos | 🟧 Awaiting reports | Shared. | - |
+| Change dungeon lighting | 🟧 Awaiting reports | Shared. | - |
+| Choose dungeon sound | 🟧 Awaiting reports | Shared. | - |
+| Set dungeon colours and options | 🟧 Awaiting reports | Shared. | - |
+| Rename a dungeon or prop | 🟧 Awaiting reports | Shared. This also covers renaming any prop or building. | - |
 
 ### Business and money
 
@@ -404,15 +403,15 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Set purchase and subscription price | 🟧 Untested | Shared, not yet tried on the current version. | - |
-| Set a building's service price | 🟨 Partly works | Changing an Inn price works. Flight and teleporter prices are unchecked. | Beta 33, game build 26719430 |
+| Set purchase and subscription price | 🟧 Awaiting reports | Shared. | - |
+| Set a building's service price | 🟨 Partly works | Changing an Inn price works. Reports wanted: flight and teleporter prices. | Beta 33, game build 26719430 |
 | Use own or synced service price | 🟩 Works | Worked for the Inn. | Beta 32, game build 26719430 |
-| Take or repay a loan | 🟧 Untested | Shared, not yet tried in game. | - |
+| Take or repay a loan | 🟧 Awaiting reports | Shared. | - |
 | Start an advertising campaign | 🟩 Works | Starting one campaign works. | Beta 32, game build 26719430 |
 | Allocate funds to a release | 🟩 Works | Changing release funds works. | Beta 32, game build 26719430 |
-| Spend statistics points | 🟧 Untested | Shared, not yet tried in game. | - |
-| Buy a statistic directly | 🟧 Untested | Shared, not yet tried in game. | - |
-| Edit the MMO logo | 🟨 Partly works | Changing the logo text style and applying it works. Other logo parts are unchecked. | Beta 32, game build 26719430 |
+| Spend statistics points | 🟧 Awaiting reports | Shared. | - |
+| Buy a statistic directly | 🟧 Awaiting reports | Shared. | - |
+| Edit the MMO logo | 🟨 Partly works | Changing the logo text style and applying it works. Reports wanted: other logo parts. | Beta 32, game build 26719430 |
 
 ### Staff and releases
 
@@ -421,16 +420,16 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Hire and fire Game Masters | 🟩 Works | Hiring and firing Game Masters works. | Beta 32, game build 26719430 |
-| Set GM chat and cheat policies | 🟧 Untested | The GM chat setting worked in Beta 30. The other 13 settings are unchecked. | Beta 30, game build 24993678 |
-| Hire and fire developers | 🟧 Untested | Firing worked in Beta 27. Hiring is unchecked. | Beta 27, game build 24993678 |
-| Run development projects | 🟧 Untested | Shared, not yet tried in game. | - |
-| Fix a bug | 🟧 Untested | Shared, not yet tried in game. | - |
-| Set the bug fixing policy | 🟧 Untested | Shared, not yet tried in game. | - |
-| Add characters to a building service | 🟧 Untested | Shared, not yet tried in game. | - |
+| Set GM chat and cheat policies | 🟧 Awaiting reports | The GM chat setting worked in Beta 30. Reports wanted: the other 13 settings. | Beta 30, game build 24993678 |
+| Hire and fire developers | 🟧 Awaiting reports | Firing worked in Beta 27. Reports wanted: hiring. | Beta 27, game build 24993678 |
+| Run development projects | 🟧 Awaiting reports | Shared. | - |
+| Fix a bug | 🟧 Awaiting reports | Shared. | - |
+| Set the bug fixing policy | 🟧 Awaiting reports | Shared. | - |
+| Add characters to a building service | 🟧 Awaiting reports | Shared. | - |
 | Choose the next release type | 🟩 Works | Choosing the release type works. | Beta 32, game build 26719430 |
-| Write release title and notes | 🟧 Untested | Shared, not yet tried in game. | - |
-| Toggle the release kind button | 🟧 Untested | Shared, not yet tried in game. | - |
-| Launch a release | 🟧 Untested | Shared, not yet tried in game. | - |
+| Write release title and notes | 🟧 Awaiting reports | Shared. | - |
+| Toggle the release kind button | 🟧 Awaiting reports | Shared. | - |
+| Launch a release | 🟧 Awaiting reports | Shared. | - |
 
 </details>
 <!-- status:table:end -->

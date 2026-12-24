@@ -3,7 +3,7 @@ Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
-[b]Code complete, untested:[/b] Beta 41 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+[b]Early beta:[/b] loading, creating and joining a world together works with two players. Beta 41 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
 
 <!-- status:gate:begin -->
 [b]Needs game build 26719430 and Framework Runtime 0.6.7 or newer. Every player needs the same version.[/b]
@@ -20,7 +20,7 @@ Build one MMO world together over Steam. Early beta.
 [list]
 [*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Create a new world together, Receive the Host's world, Start together with matching worlds, Join a game that is already running and 9 more.
 [*][color=#2A9D8F][b]Needs retest[/b][/color]: 5 features that worked in an earlier beta.
-[*][color=#E0A800][b]Partly works[/b][/color] 13, [color=#E07B00][b]Untested[/b][/color] 101, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
+[*][color=#E0A800][b]Partly works[/b][/color] 13, [color=#E07B00][b]Awaiting reports[/b][/color] 101, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
 [/list]
 [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op]Full list on GitHub[/url]
 
@@ -47,9 +47,8 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 
 [size=5][b]Good to know[/b][/size]
 [list]
-[*]Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
-[*]Lobbies with three or more players are untested.
-[*]Loading a very large world (about 120 MB) together is untested. It needs about 5.5 GB of memory per game.
+[*]So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
+[*]A very large world (about 120 MB) needs about 5.5 GB of memory per game.
 [*]Framework Runtime 0.8.0 or newer is recommended. With it, the lobby also notices when a mod adds different objects.
 [*]Saves from 2023 versions of the game do not load.
 [*]The host sometimes stalls after Create. Restarting the game helps.

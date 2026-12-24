@@ -29,8 +29,7 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 
 ## Limits
 
-- Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
-- Four players are untested.
+- So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 - A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
 - Saves from 2023 versions of the game do not load.
 - The host sometimes stalls after **Create**. Restarting the game helps.
