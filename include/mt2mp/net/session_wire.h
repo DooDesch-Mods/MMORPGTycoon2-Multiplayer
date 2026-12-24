@@ -45,6 +45,16 @@ bool membership_pending();
 // it ignores a further player in the lobby, who joins once the world runs.
 bool start_blocked();
 uint8_t membership_retirement_mask();
+// A session that can go on without a departed player holds the departure back from every reader on the game
+// thread until it took the smaller list (retain_members) or gave up (release_departure).
+void hold_departures(bool enabled);
+// The members that stay while a departure is held back; 0 when nobody left.
+uint8_t held_departure();
+void release_departure();
+// Takes the other members out of this session epoch. undo_retain_members restores the list when a later owner
+// refused the smaller one.
+bool retain_members(uint8_t remaining,std::string&);
+void undo_retain_members();
 bool retire_world(std::string&);
 bool refresh_membership(std::string&);
 }

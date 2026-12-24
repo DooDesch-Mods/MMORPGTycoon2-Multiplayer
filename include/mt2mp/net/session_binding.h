@@ -43,6 +43,13 @@ inline uint8_t mask(const Slots& slots){
     for(size_t i=1;i<slots.size();++i)if(slots[i])result|=uint8_t(1u<<(i-1));
     return result;
 }
+// The members a slot mask leaves over.
+inline Slots remaining(Slots slots,uint8_t kept){
+    for(size_t i=1;i<slots.size();++i)if(!(kept&(1u<<(i-1))))slots[i]=0;
+    return slots;
+}
+// Slots follow the order of the account IDs, so a departure can move the other players' slots.
+inline bool same_members(Slots a,Slots b){std::sort(a.begin(),a.end());std::sort(b.begin(),b.end());return a==b;}
 inline bool topology(std::vector<uint64_t> members,uint64_t host,Slots& out,std::string& error){
     out={};
     if(members.empty()||members.size()>4||!host||std::find(members.begin(),members.end(),host)==members.end()){

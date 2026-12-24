@@ -2,6 +2,7 @@
 #include "recovery_protocol.h"
 #include "ordered_proof_owner.h"
 #include <functional>
+#include <optional>
 
 namespace mt2mp::game::session_reload::recovery {
 // Storage remains owned by ordered_startup until actual Step unbind completes.
@@ -54,6 +55,13 @@ public:
         error.clear();return true;
     }
     const MT2FW_MT2_RecoveryReceipt& receipt()const{return receipt_;}
+    const Cohort& cohort()const{return original_.cohort();}
+    // The Framework changes its own cohort in the same call; undo_retain covers its refusal.
+    bool retain(uint8_t remaining,std::string& error){
+        if(!bound_||servicing_||!cause_.empty()){error="Recovery members can change only on a healthy watch: "+cause_;return false;}
+        before_retain_=original_;return original_.retain(remaining,error);
+    }
+    void undo_retain(){if(before_retain_)original_=*before_retain_;before_retain_.reset();}
     bool read(MT2FW_MT2_RecoveryReceipt& out,std::string& error){
         out={};out.size=sizeof(out);
         if(!bound_||!cause_.empty())return fail(error,"Recovery read requires its retained healthy owner");
@@ -72,7 +80,7 @@ public:
     }
 private:
     MT2FW_MT2_StepRecoveryDraftV1 api_{};MT2FW_MT2_RecoveryReceipt receipt_{};
-    Original original_;ordered_session::ProofOwner* proof_=nullptr;
+    Original original_;std::optional<Original> before_retain_;ordered_session::ProofOwner* proof_=nullptr;
     Poll poll_;Service service_;Witness witness_;Publication publication_;Capture capture_;
     uint64_t lease_=0,session_=0,thread_=0;uint32_t local_=0;
     bool attempted_=false,bound_=false,servicing_=false,capture_consumed_=false;

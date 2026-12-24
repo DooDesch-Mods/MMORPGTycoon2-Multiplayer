@@ -10,7 +10,11 @@ struct Controller::Ordered {
     std::optional<tc::Input> local;
     Outcome local_outcome=Outcome::Confirmed;std::string local_cause;
     uint64_t local_tick=0,time_sequence=0,snapshot_sequence=0,local_deadline=0,waiting_deadline=0;
-    bool snapshot_hold=false;uint64_t snapshot_hold_started=0;OrderedSnapshotReceive snapshot_receive;OrderedPeriodicReceive periodic_receive;
+    bool snapshot_hold=false;uint64_t snapshot_hold_started=0;OrderedSnapshotReceive snapshot_receive;OrderedPeriodicReceive periodic_receive;OrderedMembersReceive members_receive;
+    // The member list before the last departure, while Clients may still use it.
+    uint8_t former_mask=0;
+    // Players taken out of this session. Their last packets can still arrive and mean nothing any more.
+    uint8_t departed_mask=0;uint64_t departed_packets=0;
     struct Boundary {uint64_t deadline=0;uint8_t mask=0;};
     std::map<uint64_t,Boundary> boundaries;
     std::vector<uint8_t> last_outgoing;
@@ -29,11 +33,11 @@ bool Controller::start_ordered(const tc::Config& config,OrderedValidate validate
     if(status_.started||ordered_||thread_!=std::thread::id{})return fail("Ordered mode must be selected before controller start",error);
     if(!validate||!execute||!advance)return fail("Ordered controller callbacks incomplete",error);
     Context actual;
-    if(!invoke([&]{return session_.current(actual,error);},error)||actual!=config.context)return fail("Ordered start immutable session differs: "+error,error);
+    if(!invoke([&]{return session_.current(actual,error);},error)||!same_members(actual,config.context))return fail("Ordered start immutable session differs: "+error,error);
     if(!invoke([&]{ordered_=std::make_unique<Ordered>(config,std::move(validate),std::move(execute),std::move(advance));return true;},error))return fail(error,error,true);
     ordered_->capture_admission=std::move(capture);
     if(!start(now,error))return false;
-    if(context_!=config.context)return fail("Ordered session changed during start",error,true);
+    if(!same_members(context_,config.context))return fail("Ordered session changed during start",error,true);
     local_sequence_=config.sequences[0][context_.local_peer];status_.host_revision=config.initial_order;status_.required_mask=context_.peer_mask;
     return true;
 }
@@ -115,6 +119,31 @@ bool Controller::bind_ordered_periodic(OrderedPeriodicReceive receive,std::strin
     if(!ordered_||ordered_->periodic_receive||!receive)return fail("Periodic receiver requires fresh ordered Controller",error);
     ordered_->periodic_receive=std::move(receive);return true;
 }
+bool Controller::bind_ordered_members(OrderedMembersReceive receive,std::string& error){
+    if(!ordered_||ordered_->members_receive||!receive)return fail("Member receiver requires fresh ordered Controller",error);
+    ordered_->members_receive=std::move(receive);return true;
+}
+bool Controller::send_ordered_members(uint64_t target,const tc::wire::MemberControl& value,std::string& error){
+    if(!ordered_||!guard(error))return false;std::vector<uint8_t> bytes;
+    if(value.session!=context_.session||value.snapshot_uuid!=context_.snapshot_uuid||
+       !tc::wire::encode({context_.peer_mask,value},bytes,error))return fail(error.empty()?"Member control Session differs":error,error);
+    return ordered_send(target,bytes,error);
+}
+bool Controller::ordered_drained(uint8_t remaining)const{return ordered_&&ordered_->queue.drained(remaining);}
+bool Controller::retain_ordered_members(uint8_t remaining,uint64_t now,std::string& error){
+    // The session already reports the remaining members here, so the usual guard would see a changed list.
+    if(std::this_thread::get_id()!=thread_||!ordered_||!status_.started||status_.locked)return fail("Member list needs the running ordered Controller",error);
+    if(!update_time(now,error))return false;
+    auto& o=*ordered_;
+    if(!o.queue.retain(remaining,error))return fail(error,error);
+    o.former_mask=context_.peer_mask;o.departed_mask|=uint8_t(context_.peer_mask&~remaining);context_.peer_mask=remaining;status_.required_mask=remaining;
+    // Input of a departed player that never got its place in the order is dropped on the Host alone.
+    std::erase_if(o.waiting,[&](const tc::Input& input){
+        const auto peer=std::visit([](const auto& request){return request.peer;},input.command);return !(remaining&bit(peer));});
+    o.waiting_deadline=o.waiting.empty()?0:now_+timeout_;
+    o.boundaries.clear();ordered_status();error.clear();return true;
+}
+void Controller::settle_ordered_members(){if(ordered_)ordered_->former_mask=0;}
 bool Controller::send_ordered_periodic(const tc::wire::PeriodicRequest& value,std::string& error){
     if(!ordered_||!guard(error))return false;std::vector<uint8_t> bytes;
     if(value.session!=context_.session||value.snapshot_uuid!=context_.snapshot_uuid||
@@ -143,9 +172,16 @@ bool Controller::send_ordered_snapshot(uint64_t target,const tc::wire::SnapshotC
 bool Controller::ordered_receive(uint64_t sender,const uint8_t* bytes,size_t size,std::string& error){
     auto& o=*ordered_;tc::wire::Packet packet;
     if(!tc::wire::decode(bytes,size,packet,error))return fail(error,error,true,true);
+    const bool members_known=packet.peer_mask==context_.peer_mask||(o.former_mask&&packet.peer_mask==o.former_mask);
+    if(const auto* value=std::get_if<tc::wire::MemberControl>(&packet.value)){
+        if(value->session!=context_.session||value->snapshot_uuid!=context_.snapshot_uuid||
+           (!members_known&&packet.peer_mask!=value->remaining)||!o.members_receive)
+            return fail("Member control authenticated Session differs",error,true);
+        if(!o.members_receive(sender,*value,error))return fail(error,error,true);return true;
+    }
     if(const auto* value=std::get_if<tc::wire::PeriodicRequest>(&packet.value)){
         if(context_.role!=Role::Host||value->session!=context_.session||value->snapshot_uuid!=context_.snapshot_uuid||
-           packet.peer_mask!=context_.peer_mask||sender!=value->peer||sender==context_.local_peer||!o.periodic_receive)
+           !members_known||sender!=value->peer||sender==context_.local_peer||!o.periodic_receive)
             return fail("Periodic request authenticated Session/peer differs",error,true);
         if(!o.periodic_receive(sender,*value,error))return fail(error,error,true);return true;
     }
@@ -157,7 +193,7 @@ bool Controller::ordered_receive(uint64_t sender,const uint8_t* bytes,size_t siz
     }
     if(const auto* input=std::get_if<tc::Input>(&packet.value)){
         const auto owner=std::visit([](const auto& request){return request.peer;},input->command);
-        if(context_.role!=Role::Host||input->session!=context_.session||input->snapshot_uuid!=context_.snapshot_uuid||packet.peer_mask!=context_.peer_mask||owner!=sender)
+        if(context_.role!=Role::Host||input->session!=context_.session||input->snapshot_uuid!=context_.snapshot_uuid||!members_known||owner!=sender)
             return fail("Ordered input authenticated session or owner differs",error,true,true);
         // One retained input per peer bounds backpressure without discarding accepted input.
         for(const auto& pending:o.waiting)if(std::visit([](const auto& request){return request.peer;},pending.command)==sender){

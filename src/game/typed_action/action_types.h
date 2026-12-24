@@ -271,6 +271,12 @@ struct Context {
     uint8_t peer_mask=0;
     Role role=Role::Client;
     std::string snapshot_uuid;
-    bool operator==(const Context&) const = default;
+    // The member list can shrink while a session runs, so it is no part of the session's identity.
+    bool operator==(const Context& other) const {
+        return session==other.session&&local_peer==other.local_peer&&host_peer==other.host_peer&&role==other.role&&
+            snapshot_uuid==other.snapshot_uuid;
+    }
 };
+// The same session with the same members, for the owners that count confirmations.
+inline bool same_members(const Context& a,const Context& b){return a==b&&a.peer_mask==b.peer_mask;}
 }

@@ -4,6 +4,7 @@
 #include <native_ownership.h>
 #include <native_steps_draft.h>
 #include <native_step_recovery_draft.h>
+#include <native_step_membership_draft.h>
 #include "mt2mp/hooks/private/native_release.h"
 
 namespace mt2mp::framework_runtime {
@@ -18,6 +19,9 @@ const MT2FW_MT2_OwnershipV1& ownership();
 const MT2FW_MT2_ReleaseV1& release();
 bool ordered_services(MT2FW_MT2_StepServiceDraftV1&,MT2FW_MT2_PatchesV1&,std::string&);
 bool ordered_recovery(MT2FW_MT2_StepRecoveryDraftV1&,std::string&);
+// Lets a running session go on without a departed player. False with the cause on a Framework without it;
+// a departure then loads the shared world again.
+bool ordered_membership(MT2FW_MT2_StepMembershipDraftV1&,std::string&);
 void publish_instance();
 void render_capture();
 }

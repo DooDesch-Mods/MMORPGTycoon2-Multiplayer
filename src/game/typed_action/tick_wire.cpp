@@ -95,6 +95,9 @@ void receipt_shape(const Receipt& r){
     else if(r.outcome==Outcome::RejectedNoEffect)require(!r.completed_commands&&!r.tick_attempted&&!r.tick_completed&&!r.cause.empty(),"Rejected tick receipt contains effects or no cause");
     else require(r.outcome==Outcome::Unknown&&!r.tick_completed&&!r.cause.empty(),"Tick receipt must describe a completed attempt or retained failure");
 }
+void member_shape(const MemberControl& value,uint8_t mask){
+    require(value.tick&&uint8_t(value.phase)>=1&&uint8_t(value.phase)<=5&&member(value.remaining,1)&&!(value.remaining&~mask),"Member control tick, phase or members invalid");
+}
 bool identity(const Packet& p,const Context& c,std::string& cause){
     if(session(p)!=c.session||snapshot(p)!=c.snapshot_uuid||p.peer_mask!=c.peer_mask){cause="Tick wire session, snapshot or membership differs";return false;}return true;
 }
@@ -116,7 +119,9 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
         const bool hashed=(proof&&proof->digest.present)||(control&&control->sections!=state_digest::Sections{});
         // Version5 is a receipt that names commands without their ordered effect.
         const bool faulted=proof&&!proof->faults.empty();
-        const uint8_t revision=faulted?5:hashed?4:extended?2:version3?3:1;
+        const auto* members=std::get_if<MemberControl>(&p.value);
+        // Version6 is a member control.
+        const uint8_t revision=members?6:faulted?5:hashed?4:extended?2:version3?3:1;
         Writer w;w.text("MT2K");w.number(revision,1);w.number(p.value.index()+1,1);w.number(p.peer_mask,1);w.number(0,1);w.number(owner,8);w.text(world);
         if(const auto* in=std::get_if<Input>(&p.value))put_input(w,*in,owner,world,p.peer_mask,revision);
         else if(const auto* batch=std::get_if<Batch>(&p.value)){
@@ -133,6 +138,8 @@ bool encode(const Packet& p,std::vector<uint8_t>& out,std::string& cause){
         }else if(const auto* periodic_request=std::get_if<PeriodicRequest>(&p.value)){
             require(periodic_request->peer!=1&&member(p.peer_mask,periodic_request->peer)&&periodic_request->tick&&periodic_request->invocation,"Periodic request identity invalid");
             w.number(periodic_request->peer,1);w.number(periodic_request->tick,8);w.number(periodic_request->invocation,8);
+        }else if(members){
+            member_shape(*members,p.peer_mask);w.number(members->tick,8);w.number(uint8_t(members->phase),1);w.number(members->remaining,1);
         }else{
             const auto& value=std::get<SnapshotControl>(p.value);
             require(value.tick&&value.order&&uuid(value.nonce)&&uint8_t(value.phase)>=1&&uint8_t(value.phase)<=3&&
@@ -147,15 +154,16 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
     try{
         require(data&&size>=52&&size<=max_transport_payload,"Tick packet byte bound invalid");Reader r{data,size};
         require(r.text(4)=="MT2K","Tick packet magic invalid");const auto revision=r.number(1);
-        require(revision>=1&&revision<=5,"Tick packet version invalid");
+        require(revision>=1&&revision<=6,"Tick packet version invalid");
         const auto kind=r.number(1);Packet p;p.peer_mask=uint8_t(r.number(1));require(r.number(1)==0,"Tick packet reserved byte nonzero");
         require(revision!=2||kind==3,"Tick version2 requires canonical evidence receipt");
         require(revision!=3||kind==1||kind==2||kind==5,"Tick version3 requires an input, batch or periodic request");
         require(kind!=5||revision==3,"Periodic request requires tick version3");
         require(revision!=4||kind==3||kind==4,"Tick version4 requires a receipt or snapshot control");
         require(revision!=5||kind==3,"Tick version5 requires a receipt");
+        require((revision==6)==(kind==6),"Tick version6 requires a member control");
         const auto owner=r.number(8);const auto world=r.text(36);
-        require(kind>=1&&kind<=5&&owner&&uuid(world)&&p.peer_mask<=15&&member(p.peer_mask,1),"Tick packet kind, session, snapshot or membership invalid");
+        require(kind>=1&&kind<=6&&owner&&uuid(world)&&p.peer_mask<=15&&member(p.peer_mask,1),"Tick packet kind, session, snapshot or membership invalid");
         if(kind==1)p.value=get_input(r,owner,world,p.peer_mask,uint8_t(revision));
         else if(kind==2){
             Batch batch;batch.session=owner;batch.snapshot_uuid=world;batch.peer_mask=p.peer_mask;batch.tick=r.number(8);batch.previous_order=r.number(8);const auto count=r.number(2);
@@ -178,6 +186,9 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
             if(revision==4)for(auto& section:value.sections)section=r.number(8);
             require(value.tick&&value.order&&uuid(value.nonce)&&uint8_t(value.phase)>=1&&uint8_t(value.phase)<=3&&
                 value.ack_mask&&!(value.ack_mask&~p.peer_mask)&&std::any_of(value.witness.begin(),value.witness.end(),[](uint8_t v){return v!=0;}),"Snapshot control identity/hash/ack invalid");p.value=std::move(value);
+        }else if(kind==6){
+            MemberControl value;value.session=owner;value.snapshot_uuid=world;value.tick=r.number(8);
+            value.phase=MemberPhase(r.number(1));value.remaining=uint8_t(r.number(1));member_shape(value,p.peer_mask);p.value=std::move(value);
         }else{
             PeriodicRequest value;value.session=owner;value.snapshot_uuid=world;value.peer=r.number(1);value.tick=r.number(8);value.invocation=r.number(8);
             require(value.peer!=1&&member(p.peer_mask,value.peer)&&value.tick&&value.invocation,"Periodic request identity invalid");p.value=std::move(value);
@@ -188,7 +199,7 @@ bool decode(const uint8_t* data,size_t size,Packet& out,std::string& cause){
 bool current(Session& session_reader,const Context& expected,std::string& cause){
     Context actual;
     if(!session_reader.current(actual,cause)){if(cause.empty())cause="Tick wire loaded session unavailable without a cause";return false;}
-    if(actual!=expected){cause="Tick wire loaded session changed";return false;}return true;
+    if(!same_members(actual,expected)){cause="Tick wire loaded session changed";return false;}return true;
 }
 Admission offer(Queue& queue,uint64_t sender,const Input& input,Assigned& assigned,std::string& cause){
     return queue.offer(sender,input,assigned,cause,[](const Batch& batch,std::string& error){std::vector<uint8_t> bytes;return encode(Packet{batch.peer_mask,batch},bytes,error);});
@@ -220,6 +231,9 @@ bool send(Transport& transport,Session& session_reader,const Context& context,ui
         if(control->phase==SnapshotPhase::Release){
             if(context.role!=Role::Host||target==context.local_peer||(target&&!member(context.peer_mask,target))){cause="Snapshot Release requires Host to remote members";return false;}
         }else if(context.role!=Role::Client||target!=context.host_peer){cause="Snapshot acknowledgment requires Client to Host";return false;}
+    }else if(const auto* members=std::get_if<MemberControl>(&p.value)){
+        const bool from_host=members->phase==MemberPhase::Drain||members->phase==MemberPhase::Commit||(members->phase==MemberPhase::Cancel&&context.role==Role::Host);
+        if(from_host?context.role!=Role::Host||target:context.role!=Role::Client||target!=context.host_peer){cause="Member control direction differs";return false;}
     }else if(context.role!=Role::Client||target!=context.host_peer){cause="Tick completion send requires Client to Host";return false;}
     if(!transport.send(target,bytes,cause)){if(cause.empty())cause="Tick transport enqueue failed without a cause";return false;}
     cause.clear();return true;

@@ -778,7 +778,7 @@ bool enable_action_features(std::string& error){
 }
 bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action::Context& context,
     uint64_t provider,MT2FW_MT2_StepProofFn proof,void* proof_user,action::tick_commands::OrderedRuntime::Maintain maintain,std::string& error,
-    const MT2FW_MT2_ResyncRecord* resync){
+    const MT2FW_MT2_ResyncRecord* resync,action::tick_commands::MemberPort members){
     auto* runtime=published_runtime.load(std::memory_order_acquire);
     if(!runtime){runtime=new Runtime;published_runtime.store(runtime,std::memory_order_release);}
     if(runtime->thread!=GetCurrentThreadId()||runtime->lobby_retiring||runtime->attempted||
@@ -822,6 +822,7 @@ bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1& service,const action
         return mt2mp::ordered_native_save_request({{"kind",intent.kind},{"option",intent.option},{"filename",intent.filename},
             {"mode",intent.mode},{"session",intent.session},{"world_epoch",intent.world_epoch}},nonce,cause);
     });
+    if(members.retain&&!runtime->ordered_steps->bind_members(std::move(members),error))return false;
     return runtime->ordered_steps->bind(service,context,provider,proof,proof_user,error,resync);
 }
 bool request_ordered_resync(const std::string& nonce,std::function<bool(std::string&)> capture,ResyncSink sink,std::string& error){

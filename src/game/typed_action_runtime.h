@@ -23,6 +23,7 @@ namespace mt2mp::action_session {struct ModularIntent;struct BuildingState;struc
 
 namespace mt2mp::game::developer_staff::construction {struct LocalJob;}
 namespace mt2mp::game::district_property {struct Value;}
+namespace mt2mp::action_session::tick_commands {struct MemberPort;}
 namespace mt2mp::game::typed_action_runtime {
 // Bind before the selected load advances. The actual Framework service validates
 // the current provider token and immutable session; this API creates neither.
@@ -31,7 +32,8 @@ namespace mt2mp::game::typed_action_runtime {
 // A resync record makes the bind load the staged Host bytes of its tick.
 bool bind_ordered_steps(const MT2FW_MT2_StepServiceDraftV1&,const action_session::Context&,
     uint64_t session_provider_token,MT2FW_MT2_StepProofFn,void* proof_user,
-    std::function<bool(std::string&)>,std::string&,const MT2FW_MT2_ResyncRecord* resync=nullptr);
+    std::function<bool(std::string&)>,std::string&,const MT2FW_MT2_ResyncRecord* resync,
+    action_session::tick_commands::MemberPort members);
 // The Host's capture of its held tick for a resync. `capture` arms the capture identities
 // and calls ordered_resync_save() once; the sink receives the Framework's bytes.
 using ResyncSink=std::function<bool(const MT2FW_MT2_ResyncRecord&,std::string&& save,std::string&& meta,std::string&)>;

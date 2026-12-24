@@ -54,7 +54,7 @@ struct Status {
     std::string action_uuid,cause;
 };
 using Logger=std::function<void(const char* level,const std::string& operation,const std::string& cause)>;
-namespace tick_commands { namespace wire {struct SnapshotControl;struct PeriodicRequest;} class Queue; struct Config; struct Input; struct Assigned; struct Batch; struct Receipt; struct State; struct CompletedAction; }
+namespace tick_commands { namespace wire {struct SnapshotControl;struct MemberControl;struct PeriodicRequest;} class Queue; struct Config; struct Input; struct Assigned; struct Batch; struct Receipt; struct State; struct CompletedAction; }
 class Controller {
 public:
     bool submit_dungeon_building(const std::string& id,Action,const std::string& key,const std::string& scene,
@@ -95,6 +95,15 @@ public:
     bool submit_ordered_time(game::time_session::Intent,uint64_t,std::string&);
     using OrderedSnapshotReceive=std::function<bool(uint64_t,const tick_commands::wire::SnapshotControl&,std::string&)>;
     using OrderedPeriodicReceive=std::function<bool(uint64_t,const tick_commands::wire::PeriodicRequest&,std::string&)>;
+    using OrderedMembersReceive=std::function<bool(uint64_t,const tick_commands::wire::MemberControl&,std::string&)>;
+    bool bind_ordered_members(OrderedMembersReceive,std::string&);
+    bool send_ordered_members(uint64_t,const tick_commands::wire::MemberControl&,std::string&);
+    // Every handed out tick is complete and, on the Host, confirmed by all remaining members.
+    bool ordered_drained(uint8_t remaining) const;
+    // Takes departed players out of the running session. The Host still reads their packets' old member list
+    // until settle_ordered_members.
+    bool retain_ordered_members(uint8_t remaining,uint64_t,std::string&);
+    void settle_ordered_members();
     bool bind_ordered_snapshot(OrderedSnapshotReceive,std::string&);
     bool bind_ordered_periodic(OrderedPeriodicReceive,std::string&);
     bool send_ordered_periodic(const tick_commands::wire::PeriodicRequest&,std::string&);

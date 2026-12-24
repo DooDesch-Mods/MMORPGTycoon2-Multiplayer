@@ -81,6 +81,8 @@ struct OrderedSnapshotIdentity {
 bool select_ordered_snapshot(std::string&);
 bool ordered_snapshot_selected();
 bool retain_ordered_original_cohort(std::string&);
+// Follows session_wire::retain_members: the running world keeps its snapshot identity with fewer members.
+bool retain_ordered_members(std::string&);
 // Only the exact selected native-save copy establishes first-import provenance.
 bool select_ordered_snapshot_source(const std::string& id,const std::string& sha,uint64_t bytes,uint32_t region_rng_mode,std::string&);
 // Root owns Step/provider unbind and retains both owners through BUSY.

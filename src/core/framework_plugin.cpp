@@ -321,6 +321,22 @@ bool ordered_recovery(MT2FW_MT2_StepRecoveryDraftV1& out,std::string& error){
     }
     error.clear();return true;
 }
+bool ordered_membership(MT2FW_MT2_StepMembershipDraftV1& out,std::string& error){
+    out={};
+    if(!state.host||!state.prepared||state.retired||state.stop_requested||state.thread!=GetCurrentThreadId()){
+        error="Membership service requires the current prepared Framework game-thread owner";return false;
+    }
+    const auto provider=GetModuleHandleW(L"MT2Framework.dll");
+    const auto query=provider?reinterpret_cast<MT2FW_MT2_QueryStepMembershipDraftFn>(GetProcAddress(provider,"MT2FW_MT2_QueryStepMembershipDraft")):nullptr;
+    if(!query){error="Loaded Framework lacks the membership service";return false;}
+    MT2FW_MT2_StepMembershipDraftV1 actual{};
+    const auto result=query(state.host,MT2FW_MT2_STEP_MEMBERSHIP_DRAFT_VERSION,&actual,sizeof(actual));
+    if(result!=MT2FW_MT2_OK){error="Framework membership query rejected current owner result="+std::to_string(result);return false;}
+    if(actual.size!=sizeof(actual)||actual.version!=MT2FW_MT2_STEP_MEMBERSHIP_DRAFT_VERSION||!actual.context||!actual.retain_members){
+        error="Framework membership query returned an incomplete contract";return false;
+    }
+    out=actual;error.clear();return true;
+}
 void publish_instance(){
     if(!state.test)return;
     const auto value=framework_profile::instance_receipt(state.paths,*state.test,state.modules);

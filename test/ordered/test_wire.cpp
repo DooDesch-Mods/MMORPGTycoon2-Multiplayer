@@ -57,6 +57,17 @@ int main()try{
         auto different=input;std::get<tc::SnapshotRequest>(different.command).purpose=tc::SnapshotPurpose::Ordinary;
         need(input!=different,"snapshot duplicate comparison lost purpose");
     }
+    {
+        wire::MemberControl control{91,120,world,wire::MemberPhase::Drain,3};roundtrip({7,control});
+        need(bytes[4]==6&&bytes[5]==6,"member control lacks revision6");
+        control.phase=wire::MemberPhase::Retired;roundtrip({3,control});
+        auto bad=bytes;bad.back()=2;need(!wire::decode(bad.data(),bad.size(),decoded,error),"member control without the Host admitted");
+        bad=bytes;bad.back()=7;need(!wire::decode(bad.data(),bad.size(),decoded,error),"member control added a member");
+        bad=bytes;bad[bad.size()-2]=6;need(!wire::decode(bad.data(),bad.size(),decoded,error),"unknown member phase admitted");
+        bad=bytes;bad[4]=1;need(!wire::decode(bad.data(),bad.size(),decoded,error),"member control in an older revision admitted");
+        bad=bytes;bad.pop_back();need(!wire::decode(bad.data(),bad.size(),decoded,error),"truncated member control admitted");
+        control.tick=0;need(!wire::encode({7,control},bytes,error),"member control without a tick encoded");
+    }
     roundtrip({3,action()});const auto gameplay=bytes;
     auto embedded=std::make_unique<Message>();embedded->session=91;embedded->request=std::get<Request>(action().command);std::vector<uint8_t> existing;
     need(encode(*embedded,existing,error),error);need(std::vector<uint8_t>(gameplay.begin()+57,gameplay.end())==existing,"Gameplay body differs from unchanged production Request codec");

@@ -7,6 +7,34 @@ bool start_blocked(){
 uint8_t membership_retirement_mask(){
     return local()?local_membership_retirement_mask():latched_retirement;
 }
+void hold_departures(bool enabled){
+    if(local())hold_local_departures(enabled);else departure_hold.enable(enabled);
+}
+uint8_t held_departure(){return local()?held_local_departure():departure_hold.remaining();}
+void release_departure(){if(local())release_local_departure();else departure_hold.release();}
+bool retain_members(uint8_t remaining,std::string& error){
+    if(local())return retain_local_members(remaining,error);
+    if(!bound||ended||!wire||restart_pending){error="Steam member list needs its running session";return false;}
+    if(remaining==mask||(remaining&~mask)||!(remaining&1u)||!(remaining&(1u<<(own-1)))){
+        error="Remaining Steam members are no smaller part of this session";return false;
+    }
+    if(own==1&&remaining!=live_retirement_mask()){error="Remaining Steam members differ from the observed departure";return false;}
+    before_retain=RetainUndo{ids,joins,mask};
+    // A Client can learn of the departure from the Host before its own lobby view shows it.
+    for(size_t slot=1;slot<ids.size();++slot)if(ids[slot]&&!(remaining&(1u<<(slot-1)))){
+        const auto id=ids[slot];
+        if(std::none_of(lost_members.begin(),lost_members.end(),[&](const LostMember& lost){return lost.id==id;}))lost_members.push_back({id,joins[slot]});
+        for(size_t i=1;i<observed_slots.size();++i)if(observed_slots[i]==id)observed_slots[i]=observed_joins[i]=0;
+    }
+    ids=membership::remaining(ids,remaining);joins=membership::remaining(joins,remaining);mask=remaining;latch_membership();
+    LOG_NET_INFO("[SessionWire] Session goes on with members mask={} session={}",mask,current_session);
+    error.clear();return true;
+}
+void undo_retain_members(){
+    if(local()){undo_retain_local_members();return;}
+    if(!before_retain)return;
+    ids=before_retain->ids;joins=before_retain->joins;mask=before_retain->mask;before_retain.reset();latch_membership();
+}
 bool retire_world(std::string& error){
     if(!actions_suspended){error="wire world retirement requires suspended actions";return false;}
     if(current_world_epoch()){error="wire world retirement requires invalidated snapshot authority";return false;}

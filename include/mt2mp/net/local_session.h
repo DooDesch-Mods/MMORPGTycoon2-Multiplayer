@@ -22,6 +22,11 @@ bool read_local_process_cohort(std::array<uint64_t,5>& observed,uint64_t& genera
 uint64_t local_membership_generation();
 bool local_membership_pending();
 uint8_t local_membership_retirement_mask();
+void hold_local_departures(bool enabled);
+uint8_t held_local_departure();
+void release_local_departure();
+bool retain_local_members(uint8_t remaining,std::string& error);
+void undo_retain_local_members();
 void retire_local_membership();
 bool refresh_local_membership(std::string& error);
 bool join_local_lobby(std::string& error);

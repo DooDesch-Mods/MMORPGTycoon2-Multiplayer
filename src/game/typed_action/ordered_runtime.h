@@ -6,6 +6,7 @@
 #include "tick_authority.h"
 #include "tick_execution.h"
 #include "tick_wire.h"
+#include "member_drain.h"
 #include "snapshot_barrier.h"
 #include "periodic_requests.h"
 #include "save_owner.h"
@@ -30,6 +31,12 @@ public:
          run_(std::move(run)),maintain_(std::move(maintain)),capture_(std::move(capture)),interruption_(std::move(interruption)),thread_(std::this_thread::get_id()){}
     OrderedRuntime(const OrderedRuntime&)=delete;
     OrderedRuntime& operator=(const OrderedRuntime&)=delete;
+    bool bind_members(MemberPort port,std::string& error){
+        if(!thread(error)||started_||members_.hold||!port.hold||!port.held||!port.release||!port.retain){
+            error="Ordered member port requires a fresh owner before the start";return false;
+        }
+        members_=std::move(port);error.clear();return true;
+    }
 #ifdef MT2MP_FRAMEWORK_PLUGIN
     ~OrderedRuntime(){game::preview_id_redirect::unbind(this);}
 #endif
@@ -84,7 +91,7 @@ public:
         generation_=bootstrap.generation;
         std::copy(std::begin(bootstrap.initial_witness_sha256),std::end(bootstrap.initial_witness_sha256),witness_.begin());
         Context actual;
-        if(!session_.current(actual,error)||actual!=context_)return reject("Ordered loaded Session differs: "+error,error);
+        if(!session_.current(actual,error)||!same_members(actual,context_))return reject("Ordered loaded Session differs: "+error,error);
         auto observed=config;
 #ifdef MT2MP_FRAMEWORK_PLUGIN
         if(!observed.observe)observed.observe=&game::state_digest_native::read;
@@ -148,6 +155,9 @@ public:
             }
             return periodic_requests_.receive(context_,peer,value,now_(),snapshot_completion_timeout_,cause);
         },error))return reject(error,error);
+        if(!controller_.bind_ordered_members([this](uint64_t peer,const wire::MemberControl& value,std::string& cause){
+            return member_drain_.receive(peer,value,member_view(),cause);
+        },error))return reject(error,error);
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
         const auto result=service_.activate(service_.context,&activation,&receipt);
         if(result!=MT2FW_MT2_OK)return api_failure("activate",result,receipt,error);
@@ -195,7 +205,7 @@ public:
     bool unbind(std::string& error){
         if(!thread(error))return false;
         if(borrowed_||startup_service_){error="Ordered unbind requires outside the borrowed boundary/service callback";return false;}
-        retiring_=true;
+        retiring_=true;hold_departures(false);
         if(!lease_){error.clear();return true;}
         MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
         const auto result=service_.unbind(service_.context,lease_,&receipt);
@@ -290,6 +300,54 @@ public:
     uint64_t lease()const{return lease_;}
 private:
     std::string held_membership_cause_;
+    MemberPort members_;
+    uint64_t completed_tick_=0;
+    MemberDrain member_drain_{{
+        [this](uint64_t target,wire::MemberPhase phase,uint64_t tick,uint8_t remaining,std::string& cause){
+            return controller_.send_ordered_members(target,{context_.session,tick,context_.snapshot_uuid,phase,remaining},cause);
+        },
+        [this](uint8_t remaining){return controller_.ordered_drained(remaining);},
+        [this](uint8_t remaining,uint64_t tick,std::string& cause){return retain_members(remaining,tick,cause);},
+        [this]{if(members_.release)members_.release();},
+        [this](const char* level,const std::string& text){if(members_.log)members_.log(level,text);}
+    }};
+    void hold_departures(bool enabled){if(members_.hold)members_.hold(enabled);}
+    bool members_blocked()const{
+        return leave_hold_||quit_pending_||retiring_||reload_held_||!reload_token_.empty()||controller_.ordered_state().divergence.has_value();
+    }
+    MemberDrain::View member_view()const{
+        const auto state=controller_.ordered_state();
+        MemberDrain::View view;
+        view.members=context_.peer_mask;view.own=uint8_t(context_.local_peer);view.held=members_.held?members_.held():uint8_t(0);
+        view.completed_tick=completed_tick_;view.assigned_tick=state.next_assignment_tick?state.next_assignment_tick-1:0;
+        view.now=now_();view.confirm_timeout_ms=controller_.ack_timeout_ms();
+        view.blocked=members_blocked();view.busy=snapshot_.active()||snapshot_native_live_;
+        return view;
+    }
+    MemberDrain::Applied retain_members(uint8_t remaining,uint64_t tick,std::string& error){
+        const auto applied=members_.retain(remaining,tick,error);
+        if(applied!=MemberDrain::Applied::Yes)return applied;
+        // The Framework, the proofs and the transport use the smaller list; this owner has to follow.
+        if(!controller_.retain_ordered_members(remaining,now_(),error))return MemberDrain::Applied::Failed;
+        context_.peer_mask=remaining;last_time_us_=deadline_us_=monotonic_us_();
+        return MemberDrain::Applied::Yes;
+    }
+    bool member_service(const MT2FW_MT2_StepReceipt& receipt,std::string& error){
+        completed_tick_=receipt.completed_tick;
+        if(!members_.hold)return true;
+        const auto before=member_drain_.phase();
+        const auto view=member_view();
+        if(!member_drain_.service(view,error))return false;
+        if(member_drain_.phase()!=MemberDrain::Phase::Idle)return true;
+        if(before!=MemberDrain::Phase::Idle){
+            controller_.settle_ordered_members();
+            // The Host paused its clock while the remaining players finished.
+            last_time_us_=deadline_us_=monotonic_us_();
+        }
+        // A session that leaves or reloads lets the departure through to that path.
+        members_.hold(!view.blocked);
+        return true;
+    }
 #ifdef MT2MP_FRAMEWORK_PLUGIN
     game::state_digest_native::ObjectIdWatch object_ids_;
     // Allocations of the running session are routed by the Framework tick phase. Loading a
@@ -334,7 +392,7 @@ private:
             if(held_service&&interruption_&&interruption_(error))throw HeldMembershipInterruption(error);
             return reject("Ordered current Session/Binding differs: "+error,error);
         }
-        if(actual!=context_||controller_.bound_context()!=context_||
+        if(!same_members(actual,context_)||!same_members(controller_.bound_context(),context_)||
            !engine_.current(controller_.bound_binding(),context_.snapshot_uuid,error))return reject("Ordered current Session/Binding differs: "+error,error);
         return true;
     }
@@ -352,6 +410,7 @@ private:
                fresh.generation!=receipt->generation||fresh.completed_tick!=receipt->completed_tick)
                 return MT2FW_MT2_FAILED;
             if(failure_.empty())failure_=api_cause("retained failure",MT2FW_MT2_FAILED,fresh);
+            hold_departures(false);
             startup_service_=true;
             struct Clear {bool& value;~Clear(){value=false;}} clear{startup_service_};
             // The FAILED branch permits local UI and separately preflighted Quit.
@@ -381,6 +440,7 @@ private:
            receipt->workers_held!=1||receipt->callbacks_inflight!=1)return reject("Ordered held service receipt differs: "+error,error),MT2FW_MT2_FAILED;
         if(!maintain_(error))return reject("Ordered held service failed: "+error,error),MT2FW_MT2_FAILED;
         if(leave_hold_){
+            hold_departures(false);
             MT2FW_MT2_StepReceipt after{};after.size=sizeof(after);
             const auto result=service_.read(service_.context,lease_,&after);
             if(result!=MT2FW_MT2_OK)return api_failure("Leave service read",result,after,error),MT2FW_MT2_FAILED;
@@ -392,6 +452,7 @@ private:
                 return MT2FW_MT2_OK;
             }
         }
+        if(!member_service(*receipt,error))return reject("Ordered session could not go on without a departed player: "+error,error),MT2FW_MT2_FAILED;
         {game_update_pair::Scope trace_OrderedPeriodic(game_update_pair::Section::OrderedPeriodic);if(!periodic_service(*receipt,error))return reject("Ordered periodic request failed: "+error,error),MT2FW_MT2_FAILED;}
         if(!submit_save(error))return reject("Ordered Save submission failed: "+error,error),MT2FW_MT2_FAILED;
         {game_update_pair::Scope trace_OrderedSnapshot(game_update_pair::Section::OrderedSnapshot);if(!snapshot_service(*receipt,error))return reject("Ordered snapshot service failed: "+error,error),MT2FW_MT2_FAILED;}
@@ -430,7 +491,7 @@ private:
             if(interruption_&&interruption_(error)){held_membership_cause_=error;return MT2FW_MT2_STEP_KEEP_HELD;}
             return reject("Ordered current Session/Binding differs: "+error,error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         }
-        if(actual!=context_)return reject("Ordered boundary Session differs from retained Context",error),MT2FW_MT2_STEP_STOP_UNKNOWN;
+        if(!same_members(actual,context_))return reject("Ordered boundary Session differs from retained Context",error),MT2FW_MT2_STEP_STOP_UNKNOWN;
         if(snapshot_.active()||reload_held_)return MT2FW_MT2_STEP_KEEP_HELD;
         if(context_.role==Role::Host){
             const auto time=monotonic_us_();
@@ -439,6 +500,7 @@ private:
             if(time<deadline_us_)return MT2FW_MT2_STEP_KEEP_HELD;
         }
         if(state.next_assignment_tick==state.next_tick){
+            if(member_drain_.holds_ticks())return MT2FW_MT2_STEP_KEEP_HELD;
             if(leave_hold_&&state.in_flight)return MT2FW_MT2_STEP_KEEP_HELD;
             if(context_.role==Role::Client||state.in_flight==Queue::in_flight_limit)return MT2FW_MT2_STEP_KEEP_HELD;
             Batch batch;bool interrupted=false;

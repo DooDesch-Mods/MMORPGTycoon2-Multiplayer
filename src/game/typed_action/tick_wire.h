@@ -18,9 +18,16 @@ struct PeriodicRequest {
     std::string snapshot_uuid;
     bool operator==(const PeriodicRequest&)const=default;
 };
+// The Host and the remaining players agree to go on without a departed one; member_drain.h owns the order.
+enum class MemberPhase:uint8_t {Drain=1,Ready=2,Commit=3,Retired=4,Cancel=5};
+struct MemberControl {
+    uint64_t session=0,tick=0;std::string snapshot_uuid;
+    MemberPhase phase=MemberPhase::Drain;uint8_t remaining=0;
+    bool operator==(const MemberControl&)const=default;
+};
 struct Packet {
     uint8_t peer_mask=0;
-    std::variant<Input,Batch,Receipt,SnapshotControl,PeriodicRequest> value;
+    std::variant<Input,Batch,Receipt,SnapshotControl,PeriodicRequest,MemberControl> value;
     bool operator==(const Packet&)const=default;
 };
 bool encode(const Packet&,std::vector<uint8_t>&,std::string&);

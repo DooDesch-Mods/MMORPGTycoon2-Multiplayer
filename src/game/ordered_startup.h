@@ -11,6 +11,7 @@
 #include "session_reload/recovery_owner.h"
 #include "session_provider.h"
 #include "typed_action/tick_commands.h"
+#include "typed_action/member_drain.h"
 #include "typed_action/held_service_interruption.h"
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/core/logger.h"
@@ -29,6 +30,7 @@ struct State {
     std::string phase="idle",failure,failed_phase;
     MT2FW_MT2_StepServiceDraftV1 steps{};
     MT2FW_MT2_PatchesV1 patches{};
+    MT2FW_MT2_StepMembershipDraftV1 membership{};
     shared_time::Config clock;
     std::unique_ptr<ordered_session::ProofOwner> proof;
     std::unique_ptr<session_reload::recovery::Owner> recovery;
@@ -373,6 +375,56 @@ inline bool maintain(std::string& error){
     }else if(!state.ui_error.empty()){LOG_INFO("[OrderedStartup] Native UI maintenance recovered");state.ui_error.clear();}
     return result;
 }
+// Takes departed players out of the running session: transport, world identity, both proofs, recovery cohort
+// and Framework change in this one call or not at all.
+inline action_session::tick_commands::MemberDrain::Applied retain_members(uint8_t remaining,uint64_t tick,std::string& error){
+    using Applied=action_session::tick_commands::MemberDrain::Applied;
+    if(!state.started||!state.failure.empty()||leaving()||!state.proof||!state.recovery||!state.membership.retain_members){
+        error="Member list needs the running session and its Framework service";return Applied::Refused;
+    }
+    int32_t saves=-1;
+    if(!native::read_saves_in_progress(saves,error))return Applied::Refused;
+    if(saves){error="a save is still being written";return Applied::Busy;}
+    MT2FW_MT2_StepReceipt step{};step.size=sizeof(step);
+    if(!typed_action_runtime::read_ordered_steps(step,error))return Applied::Refused;
+    const auto members=state.proof->members();
+    if(!net::session_wire::retain_members(remaining,error))return Applied::Refused;
+    bool cohort=false;
+    const auto undo=[&]{
+        // The identity follows the transport, so it is read again after the transport went back.
+        std::string cause;net::session_wire::undo_retain_members();
+        const bool identity=net::retain_ordered_members(cause);
+        const bool proof=state.proof->members()==members||state.proof->set_members(members,cause);
+        if(cohort)state.recovery->undo_retain();
+        if(identity&&proof)return true;
+        error+="; the former member list was not restored: "+cause;return false;
+    };
+    const auto refuse=[&](Applied result){return undo()?result:Applied::Failed;};
+    if(!net::retain_ordered_members(error)||!state.proof->set_members(remaining,error))return refuse(Applied::Refused);
+    if(!state.recovery->retain(remaining,error))return refuse(Applied::Refused);
+    cohort=true;
+    MT2FW_MT2_RetainMembersRequest request{};request.size=sizeof(request);
+    request.lease=step.lease;request.session=step.session;request.world_epoch=step.world_epoch;request.tick=tick;
+    request.old_mask=members;request.new_mask=remaining;request.survivors=state.recovery->cohort();
+    MT2FW_MT2_StepReceipt receipt{};receipt.size=sizeof(receipt);
+    const auto result=state.membership.retain_members(state.membership.context,&request,&receipt);
+    if(result==MT2FW_MT2_OK){error.clear();return Applied::Yes;}
+    error=std::string(receipt.cause,std::find(std::begin(receipt.cause),std::end(receipt.cause),'\0'));
+    if(error.empty())error="Framework member change result="+std::to_string(result);
+    if(result==MT2FW_MT2_BUSY)return refuse(Applied::Busy);
+    if(result==MT2FW_MT2_INVALID)return refuse(Applied::Refused);
+    return Applied::Failed;
+}
+inline action_session::tick_commands::MemberPort member_port(){
+    std::string cause;
+    if(!framework_runtime::ordered_membership(state.membership,cause)){
+        LOG_WARN("[OrderedStartup] A player who leaves will reload the shared world: {}",cause);return {};
+    }
+    return {&net::session_wire::hold_departures,&net::session_wire::held_departure,&net::session_wire::release_departure,&retain_members,
+        [](const char* level,const std::string& text){
+            if(std::string_view(level)=="warn")LOG_WARN("[Members] {}",text);else LOG_INFO("[Members] {}",text);
+        }};
+}
 inline bool tick_unbound(std::string& error){
     if(!current(error))return false;
     if(state.bound){error="Ordered transport must run from the outer held service after binding";return false;}
@@ -388,7 +440,7 @@ inline bool tick_unbound(std::string& error){
     const MT2FW_MT2_ResyncRecord* resync=nullptr;
     if(!session_reload::stage_resync(state.steps,identity,resync,error))return fail(error,error);
     if(!typed_action_runtime::bind_ordered_steps(state.steps,context,state.proof->token(),
-        ordered_session::ProofOwner::callback(),state.proof.get(),&maintain,error,resync))return fail(error,error);
+        ordered_session::ProofOwner::callback(),state.proof.get(),&maintain,error,resync,member_port()))return fail(error,error);
     state.bound=true;
     MT2FW_MT2_StepRecoveryDraftV1 recovery_api{};MT2FW_MT2_StepReceipt armed{};armed.size=sizeof(armed);
     if(!framework_runtime::ordered_recovery(recovery_api,error)||!typed_action_runtime::read_ordered_steps(armed,error))return fail(error,error);

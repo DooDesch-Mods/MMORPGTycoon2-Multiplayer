@@ -2269,7 +2269,7 @@ std::string Controller::retirement_diagnostic() const {
         {"status_pending",status_.pending},
         {"locked",status_.locked},{"idle_lock",idle_lock_},
         {"waiting",ordered_?ordered_->waiting.size():0},{"captured",ordered_&&ordered_->captured.has_value()},
-        {"ordered_local",ordered_&&ordered_->local.has_value()},{"boundaries",ordered_?ordered_->boundaries.size():0},
+        {"ordered_local",ordered_&&ordered_->local.has_value()},{"boundaries",ordered_?ordered_->boundaries.size():0},{"departed_packets",ordered_?ordered_->departed_packets:0},
         {"queue",ordered_?nlohmann::json::parse(ordered_->queue.retirement_diagnostic()):nlohmann::json(nullptr)}}.dump();
 }
 bool Controller::can_retire_recovery(uint64_t completed_tick) const {
@@ -2335,7 +2335,7 @@ bool Controller::guard(std::string& error,const std::function<bool(std::string&)
         }
         return fail("session observation: "+cause,error,true,true);
     }
-    if(actual!=context_)return fail("immutable action session/snapshot/participant binding changed",error,true,true);
+    if(!same_members(actual,context_))return fail("immutable action session/snapshot/participant binding changed",error,true,true);
     if(!invoke([&]{return engine_.current(binding_,context_.snapshot_uuid,cause);},cause))return fail("native world observation: "+cause,error,true);
     return true;
 }
@@ -2659,6 +2659,7 @@ bool observe_completed(Engine& engine_,const Binding& binding_,const Request& r,
 }
 bool Controller::receive(uint64_t sender,const uint8_t* bytes,size_t size,uint64_t now,std::string& error) {
     if(!guard(error)||!update_time(now,error))return false;
+    if(ordered_&&sender>=1&&sender<=4&&(ordered_->departed_mask&bit(sender))){++ordered_->departed_packets;error.clear();return true;}
     if(sender<1||sender>4||sender==context_.local_peer||!(context_.peer_mask&bit(sender)))return fail("untrusted transport sender",error);
     if(!ordered_)return fail("action packets require the ordered co-op session",error);
     return ordered_receive(sender,bytes,size,error);
