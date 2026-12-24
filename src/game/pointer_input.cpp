@@ -5,6 +5,7 @@
 #include "mt2mp/hooks/hook_window.h"
 #include <SDL3/SDL.h>
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -29,7 +30,7 @@ constexpr uint64_t frame_spacing=2;
 // Full receipts are kept for the newest max_jobs jobs; older finished jobs are evicted and only
 // their token stays in a ring of max_retired, so a resent token is still refused without a replay.
 constexpr size_t max_jobs=256,max_retired=8192,max_drag_steps=32,max_sequence_steps=200;
-constexpr int64_t max_wait_frames=600;
+constexpr int64_t max_wait_frames=600,max_spacing=10;
 
 enum class Kind {Motion,Down,Up,Wheel,KeyDown,KeyUp,Wait};
 const char* kind_name(Kind kind){
@@ -37,7 +38,9 @@ const char* kind_name(Kind kind){
         case Kind::Wheel:return "wheel";case Kind::KeyDown:return "key_down";case Kind::KeyUp:return "key_up";default:return "wait";}
 }
 struct Event {Kind kind;float x=0,y=0;uint8_t button=SDL_BUTTON_LEFT;float wheel=0;int scancode=0;uint64_t frames=0;};
-struct Job {std::string token,action;std::deque<Event> pending;size_t total=0,sent=0;bool done=false;std::string error;json sent_events=json::array();};
+// spacing is the number of GameUpdates between two events; 0 sends every event up to the next wait step in one
+// GameUpdate, so the game reads them in one input drain, as it does with a fast physical click in a slow tick.
+struct Job {std::string token,action;std::deque<Event> pending;size_t total=0,sent=0;uint64_t spacing=frame_spacing;bool done=false;std::string error;json sent_events=json::array();};
 
 uint32_t game_thread=0;
 uint64_t frame=0,next_frame=0;
@@ -186,6 +189,12 @@ bool queue(const json& args,json& result,std::string& error){
         error.clear();return true;
     }
     Job job{token,action};
+    if(args.contains("spacing")){
+        if(!args.at("spacing").is_number_integer())throw std::runtime_error("native_pointer spacing requires an integer");
+        const auto spacing=args.at("spacing").get<int64_t>();
+        if(spacing<0||spacing>max_spacing)throw std::runtime_error("native_pointer spacing requires 0 through 10 frames");
+        job.spacing=uint64_t(spacing);
+    }
     if(action=="sequence"){
         if(!args.contains("steps")||!args.at("steps").is_array())throw std::runtime_error("native_pointer sequence requires steps");
         const auto& steps=args.at("steps");
@@ -221,21 +230,23 @@ void tick(){
     auto& job=jobs.at(active);
     SDL_Window* window=nullptr;int width=0,height=0;std::string error;
     if(!owned_window(window,width,height,error))return finish(job,error);
-    const auto event=job.pending.front();job.pending.pop_front();
-    if(event.kind==Kind::Wait){
-        ++job.sent;job.sent_events.push_back({{"kind","wait"},{"frame",frame},{"frames",event.frames}});
-        next_frame=frame+event.frames;
-        if(job.pending.empty())finish(job,{});
-        return;
+    for(;;){
+        const auto event=job.pending.front();job.pending.pop_front();
+        if(event.kind==Kind::Wait){
+            ++job.sent;job.sent_events.push_back({{"kind","wait"},{"frame",frame},{"frames",event.frames}});
+            next_frame=frame+event.frames;
+            if(job.pending.empty())finish(job,{});
+            return;
+        }
+        if(event.kind==Kind::KeyDown||event.kind==Kind::KeyUp){
+            if(!send_key(window,event,error))return finish(job,error);
+        }else if(const auto seh=send_seh(event.kind,window,SDL_GetTicksNS(),event.x,event.y,event.button,event.wheel)){
+            return finish(job,"SDL ingress SEH="+std::to_string(seh)+" at "+kind_name(event.kind)+"; effect unknown, no replay");
+        }
+        ++job.sent;
+        job.sent_events.push_back({{"kind",kind_name(event.kind)},{"frame",frame},{"x",event.x},{"y",event.y}});
+        if(job.pending.empty())return finish(job,{});
+        if(job.spacing||job.pending.front().kind==Kind::Wait){next_frame=frame+std::max<uint64_t>(job.spacing,1);return;}
     }
-    if(event.kind==Kind::KeyDown||event.kind==Kind::KeyUp){
-        if(!send_key(window,event,error))return finish(job,error);
-    }else if(const auto seh=send_seh(event.kind,window,SDL_GetTicksNS(),event.x,event.y,event.button,event.wheel)){
-        return finish(job,"SDL ingress SEH="+std::to_string(seh)+" at "+kind_name(event.kind)+"; effect unknown, no replay");
-    }
-    ++job.sent;
-    job.sent_events.push_back({{"kind",kind_name(event.kind)},{"frame",frame},{"x",event.x},{"y",event.y}});
-    next_frame=frame+frame_spacing;
-    if(job.pending.empty())finish(job,{});
 }
 }

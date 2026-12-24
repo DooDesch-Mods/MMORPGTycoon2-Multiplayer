@@ -79,6 +79,14 @@ def cursor_changed(ctx, name, peer, before):
     return probe
 
 
+def cursor_default(ctx, name, peer):
+    """Poll probe: the cursor runs the idle Default behavior."""
+    def probe():
+        cursor = read(ctx, name, peer, 'state_tool').get('cursor')
+        return isinstance(cursor, dict) and cursor.get('idle_default') is True, cursor
+    return probe
+
+
 @block('ui_click', 'Press a UI element by id with one click at its centre. A tab is confirmed when it is active; a '
        'control below a content pane is confirmed when the cursor behavior changes (wait seconds). Works in a running '
        'world. Never presses twice.',
@@ -106,8 +114,14 @@ def ui_click(ctx, name, peer, id, wait):
 
 @block('tool_select', 'Select a toolbar family on a peer through the typed API and wait until its tab is active and its '
        'content ready; returns the slots listed below it. With slot the slot is clicked once afterwards and the block waits '
-       'until the cursor behavior changes.', peer=REQUIRED, family=REQUIRED, slot=None, wait=10)
-def tool_select(ctx, name, peer, family, slot, wait):
+       'until the cursor behavior changes. cursor="default" names a slot that selects the idle Default behavior (Interact '
+       'slot 0): it is not clicked when that behavior is already current, else the block waits for it.',
+       peer=REQUIRED, family=REQUIRED, slot=None, cursor=None, wait=10)
+def tool_select(ctx, name, peer, family, slot, cursor, wait):
+    if cursor not in (None, 'default'):
+        fail(name, 'precondition', f'cursor must be omitted or "default", not {cursor!r}')
+    if cursor == 'default' and slot is None:
+        fail(name, 'precondition', 'cursor="default" needs the slot of the Default tool')
     result = read(ctx, name, peer, 'tool_select', {'family': family, 'token': str(uuid.uuid4())})
 
     def probe():
@@ -121,13 +135,22 @@ def tool_select(ctx, name, peer, family, slot, wait):
     evidence = {'pressed': result.get('pressed'), 'slots': [item['id'] for item in result.get('slots', [])]}
     if slot is None:
         return evidence
+    if cursor == 'default':
+        current = read(ctx, name, peer, 'state_tool').get('cursor')
+        if isinstance(current, dict) and current.get('idle_default') is True:
+            # The Default behavior is already current, so the slot click would change nothing; it is not pressed.
+            evidence.update(slot_pressed=False, cursor_after=current)
+            return evidence
     clicked = read(ctx, name, peer, 'tool_select', {'family': family, 'slot': slot, 'token': str(uuid.uuid4())})
     before = clicked.get('cursor_before')
-    done, cursor = wait_for(wait, cursor_changed(ctx, name, peer, before))
+    probe = cursor_default(ctx, name, peer) if cursor == 'default' else cursor_changed(ctx, name, peer, before)
+    done, after = wait_for(wait, probe)
     if not done:
-        fail(name, 'postcondition', f'{peer} slot {slot} of {family} did not change the cursor within {wait}s: '
-             f'before={before} now={cursor} press={clicked}')
-    evidence.update(slot_id=clicked.get('slot_id'), center=clicked.get('center'), cursor_before=before, cursor_after=cursor)
+        expected = 'select the Default cursor' if cursor == 'default' else 'change the cursor'
+        fail(name, 'postcondition', f'{peer} slot {slot} of {family} did not {expected} within {wait}s: '
+             f'before={before} now={after} press={clicked}')
+    evidence.update(slot_pressed=True, slot_id=clicked.get('slot_id'), center=clicked.get('center'), cursor_before=before,
+                    cursor_after=after)
     return evidence
 
 

@@ -84,12 +84,63 @@ struct RootSceneryReadBatch::State {
         if(!reader.current(after,true,error)||!admit(after,image,thread,resolved,error))return false;
         return true;
     }
+    // Scene Scenery manager censuses read by Reader::prop in this batch, by region, shard and manager.
+    std::map<std::tuple<uintptr_t,uintptr_t,uintptr_t>,place::SceneryWitness> scenes;
+    std::optional<WorldState> scene_world;uint64_t scene_revision=0;
+    uintptr_t scene_image=0;uint32_t scene_thread=0;LookupApi scene_api;
+    static bool same_scene_world(const WorldState& a,const WorldState& b){
+        return same_world(a.origin,b.origin)&&a.root==b.root&&a.selection==b.selection&&
+            a.active_graph==b.active_graph&&a.saves==b.saves&&a.edits==b.edits;
+    }
+    bool finish_scenes(std::string& error){
+        if(scenes.empty())return true;
+        if(scene_revision!=mt2mp::game::live_host_state::apply_timing::original_call_revision){
+            error="Scene Scenery readonly batch crossed an original native call at "+mt2mp::game::live_host_state::apply_timing::original_call_where();return false;}
+        struct FreshWorld {bool& flag;explicit FreshWorld(bool& value):flag(value){flag=true;}~FreshWorld(){flag=false;}} fresh(fresh_world);
+        ProcessMemory memory;NativeOrigin origin;Reader reader(memory,origin,scene_image,scene_thread,scene_api);
+        for(const auto& [key,expected]:scenes){(void)key;
+            struct Host final:place::SceneryHost {
+                Reader& reader;State& batch;place::SceneryContext context;
+                Host(Reader& r,State& b,const place::SceneryContext& c):reader(r),batch(b),context(c){}
+                bool current(place::SceneryContext& out,std::string& why)override{
+                    WorldState value;if(!reader.current(value,true,why))return false;
+                    if(!same_scene_world(*batch.scene_world,value)){why="Scene Scenery batch World changed during final census";return false;}
+                    out=context;return true;
+                }
+                bool registry_object(uint64_t uid,uintptr_t& object,std::string& why)override{
+                    uintptr_t casted=0;const auto code=lookup(batch.scene_api,batch.scene_image,uid,0x1678ee0,0x1653ba0,0,object,casted);
+                    if(code){why="scene_scenery_lookup_SEH_"+std::to_string(code);return false;}
+                    if(object!=casted){why="scene_scenery_typed_registry_differs";return false;}return true;
+                }
+            } owner(reader,*this,expected.context);
+            place::SceneryWitness actual;if(!place::read_scenery(memory,owner,scene_image,actual,error))return false;
+            if(actual!=expected){error="Scene Scenery batch manager members or values changed before publication";return false;}
+        }
+        return true;
+    }
     bool finish(std::string& error){
         if(!proof.healthy(error))return false;
-        if(!verify_origin(error)||!finish_body(error)||!verify_origin(error)||!verify_lookup(error))return proof.reject(error);
+        if(!verify_origin(error)||!finish_body(error)||!finish_scenes(error)||!verify_origin(error)||!verify_lookup(error))return proof.reject(error);
         return true;
     }
 };
+bool RootSceneryReadBatch::scene_census(Memory& memory,place::SceneryHost& owner,uintptr_t image,uint32_t thread,LookupApi api,const WorldState& world,
+    uintptr_t region,uintptr_t shard,uintptr_t manager,const place::SceneryWitness*& out,std::string& error){
+    out=nullptr;auto& state=*current_->state_;
+    if(!state.proof.healthy(error))return false;
+    const auto revision=mt2mp::game::live_host_state::apply_timing::original_call_revision;
+    if(!state.scene_world){state.scene_world=world;state.scene_revision=revision;state.scene_image=image;state.scene_thread=thread;state.scene_api=api;}
+    else if(!State::same_scene_world(*state.scene_world,world)||state.scene_revision!=revision||state.scene_image!=image||
+            state.scene_thread!=thread||state.scene_api.find!=api.find||state.scene_api.cast!=api.cast){
+        error="Scene Scenery readonly batch World, resolver or native boundary changed";return state.proof.reject(error);
+    }
+    const auto key=std::tuple{region,shard,manager};auto found=state.scenes.find(key);
+    if(found==state.scenes.end()){
+        place::SceneryWitness fresh;if(!place::read_scenery(memory,owner,image,fresh,error))return state.proof.reject(error);
+        found=state.scenes.emplace(key,std::move(fresh)).first;
+    }
+    out=&found->second;return true;
+}
 bool RootSceneryReadBatch::resolve_current_lookup(Memory& memory,uintptr_t image,std::string_view hash,LookupApi& out,std::string& error){
     if(!current_)return resolve_lookup_raw(memory,image,hash,out,error);
     return current_->state_->resolve_cached_lookup(memory,image,hash,out,error);

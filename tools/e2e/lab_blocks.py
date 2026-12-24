@@ -493,10 +493,12 @@ def pointer(ctx, name, peer, arguments, settle, bound=15):
     return {'receipt': receipt}
 
 
-@block('click', 'Synthetic in-process mouse click at window pixels of a peer (no OS cursor, no focus).',
-       peer=REQUIRED, x=REQUIRED, y=REQUIRED, button='left', double=False, settle=1)
-def click(ctx, name, peer, x, y, button, double, settle):
-    return pointer(ctx, name, peer, {'action': 'double_click' if double else 'click', 'x': x, 'y': y, 'button': button}, settle)
+@block('click', 'Synthetic in-process mouse click at window pixels of a peer (no OS cursor, no focus). spacing is the '
+       'number of frames between its events; 0 delivers move, press and release in one frame.',
+       peer=REQUIRED, x=REQUIRED, y=REQUIRED, button='left', double=False, spacing=2, settle=1)
+def click(ctx, name, peer, x, y, button, double, spacing, settle):
+    return pointer(ctx, name, peer, {'action': 'double_click' if double else 'click', 'x': x, 'y': y, 'button': button,
+                                     'spacing': spacing}, settle)
 
 
 @block('drag', 'Synthetic press, move in 32 steps and release from (x, y) to (x2, y2) in a peer window.',

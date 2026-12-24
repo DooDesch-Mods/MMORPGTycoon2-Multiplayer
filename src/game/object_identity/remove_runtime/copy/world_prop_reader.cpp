@@ -200,9 +200,10 @@ bool Reader::prop(void* receiver,uint64_t expected,mt2mp::prop_lease::Prop& out,
                 bool registry_object(uint64_t id,uintptr_t& actual,std::string& err)override{uintptr_t casted=0;const auto code=lookup(api,image,id,0x1678ee0,0x1653ba0,0,actual,casted);if(code||actual!=casted)return fail(err,"remove_scenery_typed_registry");return true;}
             };
             uintptr_t manager=0;if(!at(memory_,region,0x960,manager,e))return false;
-            SceneryAdapter host(*this,before,region,shard,manager,api_,image_);place::SceneryWitness witness;
-            if(!place::read_scenery(memory_,host,image_,witness,e))return false;
-            if(std::none_of(witness.members.begin(),witness.members.end(),[&](const auto& member){return member.object==object&&member.uid==uid;}))return fail(e,"remove_scenery_absent_manager_census");
+            SceneryAdapter host(*this,before,region,shard,manager,api_,image_);place::SceneryWitness witness;const place::SceneryWitness* census=&witness;
+            if(RootSceneryReadBatch::current_){if(!RootSceneryReadBatch::scene_census(memory_,host,image_,thread_,api_,before,region,shard,manager,census,e))return false;}
+            else if(!place::read_scenery(memory_,host,image_,witness,e))return false;
+            if(std::none_of(census->members.begin(),census->members.end(),[&](const auto& member){return member.object==object&&member.uid==uid;}))return fail(e,"remove_scenery_absent_manager_census");
         }
         uintptr_t final_ap=0,final_shard=0,final_region=0;
         if(!typed(object,uid,building?0x165a670:0x1653ba0,e)||!at(memory_,object,0,final_ap,e)||final_ap!=ap||!at(memory_,object,0x170,final_shard,e)||final_shard!=shard||!at(memory_,object,0x178,final_region,e)||final_region!=region)return fail(e,"remove_prop_changed_during_read");
