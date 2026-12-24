@@ -56,15 +56,6 @@ inline bool decode(const uint8_t* bytes,uint32_t size,Packet& out,std::string& e
         out=std::move(candidate);error.clear();return true;
     }catch(const std::exception& cause){error=std::string("world reload packet decode: ")+cause.what();return false;}
 }
-// What a peer does once the new session epoch connected.
-enum class Reconnected:uint8_t {LoadWorld,Idle,AwaitWorld};
-// Only a Host with a world shares it again. A Client that sat in the lobby has no world to wait for: it goes
-// back to idle, which is the state that admits the world the Host starts later. An ordered world arrives the
-// same way.
-inline Reconnected reconnected(bool host,bool had_world,bool ordered){
-    if(host)return had_world?Reconnected::LoadWorld:Reconnected::Idle;
-    return ordered||!had_world?Reconnected::Idle:Reconnected::AwaitWorld;
-}
 class Barrier {
 public:
     bool begin(const Packet& packet,uint8_t local,std::string& error){

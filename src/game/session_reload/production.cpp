@@ -202,6 +202,9 @@ bool host_begin(std::string& error,bool resync=false){
     const auto id=token(error);if(id.empty()){fail(error);return false;}
     ordered_reload=ordered_startup::selected();
     const auto required=net::session_wire::peer_mask();
+    if(ordered_reload&&ordered_startup::started()&&!resync&&!typed_action_runtime::ordered_admission_ready()){
+        error="the running world still saves or finishes its start";return false;
+    }
     if(ordered_reload&&(!ordered_startup::started()||net::session_wire::membership_retirement_mask()!=required)){
         error="Ordered reload requires every original process before shared capture";fail(error);return false;
     }
@@ -261,6 +264,8 @@ void receive(uint64_t sender,const uint8_t* bytes,uint32_t size){
         if(sender!=1||local==1||!(packet.required&(1u<<(local-1)))||(packet.required&~mask)){
             ++rejected_count;LOG_WARN("[WorldReload] Begin requires current physical Host/quorum");return;
         }
+        // The Host can start the next change before this frame saw the new epoch connect. It sends Begin only once.
+        admit_refreshed_ordered_client();
         if(barrier.active()){
             if(barrier.packet()!=packet){++rejected_count;LOG_WARN("[WorldReload] Conflicting Begin while world retirement active");}
             return;
@@ -379,9 +384,11 @@ bool initialize(std::string& error){
 }
 bool busy(){return phase!=Phase::Idle;}
 void admit_refreshed_ordered_client(){
-    if(!was_host&&reconnected(was_host,had_world,ordered_reload)==Reconnected::Idle&&phase==Phase::Handshake&&GetCurrentThreadId()==thread&&
+    if(!was_host&&phase==Phase::Handshake&&GetCurrentThreadId()==thread&&
        !ordered_startup::selected()&&net::session_wire::connected()&&net::session_wire::session_id()!=old_session){
-        ++(ordered_reload?ordered_handoffs:completed_count);clear();
+        ++(ordered_reload?ordered_handoffs:completed_count);
+        LOG_INFO("[WorldReload] Connected again; ready for the Host's next message session={}",net::session_wire::session_id());
+        clear();
     }
 }
 bool release_for_leave(std::string& error){
@@ -572,8 +579,9 @@ void tick()try{
     if(phase==Phase::Handshake){
         if(!net::session_wire::connected())return;
         if(net::session_wire::session_id()==old_session)return;
-        const auto next=reconnected(was_host,had_world,ordered_reload);
-        if(next==Reconnected::LoadWorld){
+        // Only a Host with a world shares it again. A Client goes back to idle, the state that admits the world
+        // the Host starts later.
+        if(was_host&&had_world){
             if(!lobby_prepare::prepare_snapshot(saved_snapshot,error,saved_world_name)||!lobby_prepare::start(error)){fail(error);return;}
             if(ordered_startup::selected()){
                 if(!ordered_startup::retain_resume_scale(resume_scale,error)){fail(error);return;}
@@ -586,23 +594,18 @@ void tick()try{
                 ++completed_count;clear();return;
             }
             enter(Phase::Prepare);
-        }else if(next==Reconnected::Idle){
-            // The incoming current-epoch manifest uses the existing idle selector.
+        }else{
             ++(ordered_reload?ordered_handoffs:completed_count);
             LOG_INFO("[WorldReload] Connected again without a world to load session={}",net::session_wire::session_id());
             clear();return;
-        }else enter(Phase::Playing);
+        }
     }
     if(phase==Phase::Prepare){
         if(!lobby_prepare::tick(error)){fail(error);return;}
         if(lobby_prepare::status().value("playing",false))enter(Phase::Playing);
     }
     if(phase==Phase::Playing){
-        if(!was_host){
-            if(!lobby_prepare::tick(error)){fail(error);return;}
-            if(!lobby_prepare::status().value("playing",false))return;
-        }
-        if(was_host&&resume_scale>0){
+        if(resume_scale>0){
             const auto intent=resume_scale==1?time_session::Intent::Normal:resume_scale==3?time_session::Intent::Fast:time_session::Intent::Fastest;
             if(resume_scale!=1&&resume_scale!=3&&resume_scale!=9){fail("world reload previous speed outside original1/3/9 scales");return;}
             const auto receipt=time_integration::instance().submit(intent);

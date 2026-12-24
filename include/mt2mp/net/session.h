@@ -17,8 +17,8 @@
 // so the failure texts, the timeouts and the membership rules are the same on Steam and on the relay.
 //
 //   Idle --start()--> Handshaking --all members acknowledged--> Connected
-//   Handshaking: 20 s to hear every member. Then the Host goes on without the silent Clients, and a Client
-//                ends (HandshakeTimeout).
+//   Handshaking: 20 s to hear every member. Then everyone goes on without the silent Clients, and a Client
+//                that did not hear the Host ends (HandshakeTimeout). A Client that leaves is not waited for.
 //   Connected:   a member silent for 20 s is lost. A lost Client departs from the Host's session; the lost
 //                Host ends a Client's session (HostLost).
 //   leave() ends the session from every state.
@@ -128,6 +128,8 @@ private:
     std::array<link::SendStream,link::max_slot+1> sending_{};
     std::array<link::ReceiveStream,link::max_slot+1> receiving_{};
     uint8_t departed_=0,acked_=0,restarted_=0,latched_departed_=0,latched_restarted_=0;
+    // Other Clients this Client's handshake no longer waits for. Whether they departed is the Host's decision.
+    uint8_t excused_=0;
     std::array<uint64_t,link::max_slot+1> remote_instance_{};
     std::deque<Delivery> inbox_;
     size_t inbox_bytes_=0;

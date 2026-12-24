@@ -164,6 +164,20 @@ inline bool decode(const std::string& text,const Build& local,Binding& out,std::
         out=candidate;error.clear();return true;
     }catch(const std::exception& cause){error=std::string("Steam binding decode: ")+cause.what();return false;}
 }
+// Whether the Host's list counts this stay of the account. Metadata from before the join can already list the
+// account of an earlier stay.
+inline bool names_join(const Binding& published,uint64_t account,uint64_t join){
+    if(!account||!join)return false;
+    for(size_t i=1;i<published.slots.size();++i)if(published.slots[i]==account)return published.joins[i]==join;
+    return false;
+}
+// Whether an epoch can no longer carry the world that is about to start. The Host's list decides who takes
+// part: a further player in the lobby waits for the next epoch. Only the Host judges a departure, because a
+// Client's own view of the lobby can be ahead of that list.
+inline bool start_blocked(bool host,bool replaced,const Slots& epoch,const Slots& observed){
+    return replaced||(host&&std::any_of(epoch.begin()+1,epoch.end(),[&](uint64_t id){
+        return id&&std::find(observed.begin()+1,observed.end(),id)==observed.end();}));
+}
 enum class Change {Same,Members,HostLost,LobbyLost};
 inline Change compare(const Binding& current,uint64_t actual_lobby,const Slots& actual){
     if(!actual_lobby||actual_lobby!=current.lobby)return Change::LobbyLost;

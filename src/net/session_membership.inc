@@ -10,7 +10,7 @@ uint8_t followed_departed=0;
 bool epoch_connected=false;
 // Membership as the last wire tick saw it. Game-thread readers use this view, so a lobby change
 // observed by a send or binding read in the middle of a native step reaches them only at a tick boundary.
-bool latched_pending=false;
+bool latched_pending=false,latched_start_blocked=false;
 uint8_t latched_retirement=0;
 bool live_membership_pending(){return bound&&!ended&&(restart_pending||observed_slots!=ids);}
 // The members of this epoch that still take part in it. A player who already joined again does not: its
@@ -29,6 +29,7 @@ uint8_t live_retirement_mask(){
 void latch_membership(){
     const bool before=latched_pending;
     latched_pending=live_membership_pending();latched_retirement=live_retirement_mask();
+    latched_start_blocked=bound&&!ended&&membership::start_blocked(own==1,restart_pending,ids,observed_slots);
     if(!before&&latched_pending)LOG_NET_INFO("[SessionWire] Membership change reached the tick boundary retirement_mask={}",latched_retirement);
 }
 
@@ -116,11 +117,11 @@ bool binding(std::string& error,bool publish){
     membership::Binding published;
     if(!membership::decode(text,own_build,published,cause))return fail(cause,error);
     if(published.lobby!=id||published.slots[1]!=slots[1])return fail("Steam metadata lobby or original Host differs",error);
-    // Metadata from before this join can already list the account of an earlier stay.
-    const auto mine=std::find(published.slots.begin()+1,published.slots.end(),physical_local);
-    const bool names_this_join=mine!=published.slots.end()&&published.joins[size_t(mine-published.slots.begin())]==own_join;
+    // The Host's list is not compared with the local view of the lobby: a player who joins or leaves right
+    // after it was published comes with the next epoch.
+    const bool names_this_join=membership::names_join(published,physical_local,own_join);
     if(!bound){
-        if(published.slots!=slots||!names_this_join)return fail("info: Host is preparing updated lobby membership",error);
+        if(!names_this_join)return fail("info: Host is preparing updated lobby membership",error);
         adopt(published,physical_local);
     }else if(published.session==current_session){
         if(published.slots!=ids)return fail("Steam physical slots changed without a new session epoch",error);
@@ -128,11 +129,11 @@ bool binding(std::string& error,bool publish){
         restart_pending=true;
         // Without a completed handshake no world runs in the old epoch, so the newer one replaces it at once.
         const bool never_connected=own!=1&&!epoch_connected&&!(wire&&wire->session->connected());
-        if(never_connected&&published.slots==slots&&names_this_join){
+        if(never_connected&&names_this_join){
             LOG_NET_INFO("[SessionWire] Host published a newer epoch before this one connected; following it");
             adopt(published,physical_local);
         }else if(refresh_allowed){
-            if(published.slots!=slots||!names_this_join)return fail("info: awaiting Host metadata for current physical members",error);
+            if(!names_this_join)return fail("info: awaiting Host metadata that names this player",error);
             adopt(published,physical_local);
         }
     }

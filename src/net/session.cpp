@@ -138,7 +138,7 @@ void Session::repeat_hello(Clock::time_point now){
     for(uint8_t slot=1;slot<=link::max_slot&&state_!=State::Ended;++slot){
         if(slot==id_.own||!in_mask(id_.members,slot)||in_mask(departed_,slot))continue;
         const bool waiting=state_==State::Handshaking&&!in_mask(acked_,slot);
-        const bool absent=in_mask(id_.optional,slot)&&!remote_instance_[slot];
+        const bool absent=in_mask(uint8_t(id_.optional|excused_),slot)&&!remote_instance_[slot];
         if(!waiting&&!absent)continue;
         std::string error;
         if(!emit_control(slot,"hello",0,error)){
@@ -150,7 +150,7 @@ void Session::repeat_hello(Clock::time_point now){
 
 void Session::check_connected(){
     if(state_!=State::Handshaking)return;
-    const uint8_t required=uint8_t(id_.members&~id_.optional&~departed_);
+    const uint8_t required=uint8_t(id_.members&~id_.optional&~departed_&~excused_);
     if((acked_&required)!=required)return;
     state_=State::Connected;monitor_.reset();
     write(LogLevel::Info,"Connected slot="+std::to_string(unsigned(id_.own))+" members="+std::to_string(unsigned(required)));
@@ -300,6 +300,9 @@ void Session::handle_control(uint8_t slot,uint64_t instance,const std::vector<ui
         if(id_.own==1&&!in_mask(departed_,slot)){
             departed_|=bit(slot);link_.close(slot);check_connected();
             write(LogLevel::Info,"Slot="+std::to_string(unsigned(slot))+" left the session");
+        }else if(id_.own!=1&&state_==State::Handshaking){
+            write(LogLevel::Info,"Slot="+std::to_string(unsigned(slot))+" left during the handshake");
+            excused_|=bit(slot);check_connected();
         }
     }
 }
@@ -328,6 +331,11 @@ State Session::service(Clock::time_point now){
         const uint8_t silent=uint8_t(id_.members&~id_.optional&~departed_&~acked_);
         for(uint8_t slot=2;slot<=link::max_slot;++slot)
             if(in_mask(silent,slot))lose(slot,"no handshake answer for "+std::to_string(id_.handshake_limit.count())+" s");
+    }else if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit&&in_mask(acked_,1)){
+        // The Host answered, so the session stands. The Host drops the silent Client in its next epoch.
+        const uint8_t silent=uint8_t(id_.members&~id_.optional&~acked_&~excused_);
+        write(LogLevel::Warn,"No handshake answer from other clients mask="+std::to_string(unsigned(silent))+"; going on without them");
+        excused_|=silent;check_connected();
     }else if(state_==State::Handshaking&&now-handshake_started_>id_.handshake_limit){
         end(Cause::HandshakeTimeout,"ACK mask="+std::to_string(unsigned(acked_))+" required="+std::to_string(unsigned(id_.members&~id_.optional&~departed_)));
         return state_;

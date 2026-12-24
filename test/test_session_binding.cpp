@@ -21,6 +21,16 @@ int main()try{
     after[1]=77;after[3]=55;
     require(compare(current,100,after)==Change::HostLost,"Steam Host migration silently resumed simulation");
     require(compare(current,101,slots)==Change::LobbyLost,"foreign lobby retained authority");
+    require(names_join(current,77,903)&&!names_join(current,77,904),"list for an earlier stay taken for this one");
+    require(!names_join(current,99,903)&&!names_join(current,0,0)&&!names_join(current,77,0),"player outside the Host's list adopted it");
+    auto more=slots,fewer=slots;more[4]=99;fewer[3]=0;
+    require(!start_blocked(true,false,slots,slots)&&!start_blocked(false,false,slots,slots),"unchanged lobby blocked the start");
+    require(!start_blocked(true,false,slots,more)&&!start_blocked(false,false,slots,more),"a further player in the lobby ended the start for everyone");
+    const Slots reordered{0,55,11,22,77};
+    require(!start_blocked(true,false,slots,reordered),"a further player with a smaller account number ended the start for everyone");
+    require(start_blocked(true,false,slots,fewer),"Host started a world for a player who left");
+    require(!start_blocked(false,false,slots,fewer),"Client judged another Client's departure");
+    require(start_blocked(true,true,slots,slots)&&start_blocked(false,true,slots,slots),"replaced epoch carried a new world");
     for(const auto& members:{std::vector<uint64_t>{},std::vector<uint64_t>{0,55},std::vector<uint64_t>{55,55},std::vector<uint64_t>{55,1,2,3,4}})
         require(!topology(members,55,slots,error)&&!error.empty(),"invalid physical topology admitted");
     const auto reject=[&](nlohmann::json value){return !decode(value.dump(),build,decoded,error)&&!error.empty();};

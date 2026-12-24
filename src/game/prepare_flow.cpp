@@ -116,7 +116,7 @@ bool admit_ordered_client(std::string& error){
     }
     std::array<uint64_t,5> members{};uint64_t lobby=0,local=0;
     if(!net::session_wire::read_binding(members,lobby,local,error))return false;
-    if(local<2||local>4||!lobby||!members[1]||!members[local]||net::session_wire::membership_pending()){
+    if(local<2||local>4||!lobby||!members[1]||!members[local]||net::session_wire::start_blocked()){
         error="ordered manifest requires the actual acknowledged physical Client";return false;
     }
     if(!ordered_selector({},error))return fail(error);

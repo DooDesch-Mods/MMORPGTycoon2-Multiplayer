@@ -41,6 +41,9 @@ namespace mt2mp::net::session_wire { void suspend_actions(); bool retire_lobby(s
 
 namespace mt2mp::net::session_wire {
 bool membership_pending();
+// Whether this session epoch can no longer carry a world that is about to start. Unlike membership_pending
+// it ignores a further player in the lobby, who joins once the world runs.
+bool start_blocked();
 uint8_t membership_retirement_mask();
 bool retire_world(std::string&);
 bool refresh_membership(std::string&);
