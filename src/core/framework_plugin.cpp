@@ -27,6 +27,8 @@
 #include <chrono>
 #include <fstream>
 #include <optional>
+#include <string>
+#include <vector>
 
 extern "C" MT2FW_EXPORT int MT2FW_CALL MT2FW_PluginLoad(const MT2FW_Host*);
 namespace mt2mp::framework_runtime {
@@ -135,6 +137,32 @@ void MT2FW_CALL end(void* owner,const MT2FW_MT2_Frame* frame) noexcept {
     catch(const std::exception& error){fail("deferred stop retirement",error.what());}
     catch(...){fail("deferred stop retirement","unknown native exception");}
 }
+json framework_request(const char* operation,const json& arguments) {
+    // The Framework executes a request only when the buffer holds its full 4 MiB response capacity.
+    std::vector<char> output(4*1024*1024);
+    const auto input=arguments.dump();
+    const auto count=state.host->request(state.host->context,operation,input.c_str(),output.data(),output.size());
+    if(!count||count>output.size()||output[count-1])throw std::runtime_error(std::string("Framework response invalid: ")+operation);
+    const auto response=json::parse(output.data(),output.data()+count-1);
+    if(!response.at("ok").get<bool>())throw std::runtime_error(std::string(operation)+": "+response.at("error").get<std::string>());
+    return response.at("result");
+}
+// Digest of the game values that mods changed, empty for the unmodified game. The Framework hands the data to the
+// game before the first update, so the value is final here. Players with different values simulate different worlds.
+std::string changed_game_data() {
+    json report;
+    try{report=framework_request("data.changes",json::object());}
+    catch(const std::exception& error){
+        // A Framework without this operation cannot change game data either; any other failure must not pass as unchanged.
+        if(std::string(error.what()).find("Unknown API operation")==std::string::npos)throw;
+        LOG_INFO("[Framework] Changed game data: not supported by this Framework");
+        return {};
+    }
+    const auto digest=report.at("shared_sha256").get<std::string>();
+    for(const auto& file:report.at("files"))LOG_INFO("[Framework] Changed game data file={} mods={}",file.at("path").get<std::string>(),file.at("mods").dump());
+    LOG_INFO("[Framework] Changed game data digest={}",digest.empty()?"none":digest);
+    return digest;
+}
 void prepare() {
     state.attempted=true;
     const auto provider=GetModuleHandleW(L"MT2Framework.dll");
@@ -161,7 +189,7 @@ void prepare() {
         std::string framework,version_error;
         if(!framework_version::loaded_module_version(GetModuleHandleW(L"MT2Framework.dll"),framework,version_error))throw std::runtime_error(version_error);
         net::session_wire::set_local_build({MOD_VERSION,framework,state.modules.at("MT2MultiplayerPlugin.dll").get<std::string>(),
-            state.modules.at("MT2Framework.dll").get<std::string>(),state.modules.at("MT2.exe").get<std::string>()});
+            state.modules.at("MT2Framework.dll").get<std::string>(),state.modules.at("MT2.exe").get<std::string>(),changed_game_data()});
     }
     state.reporting_started=true;
     reporting::initialize(state.paths.data,state.modules);

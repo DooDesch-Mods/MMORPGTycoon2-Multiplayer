@@ -58,8 +58,9 @@ inline bool topology(std::vector<uint64_t> members,uint64_t host,Slots& out,std:
 }
 // What both sides compare before any world is shared. Versions are the release labels;
 // the digests are SHA-256 of the loaded plugin DLL, MT2Framework.dll and MT2.exe files.
+// game_data is the Framework's digest of all game values that mods changed, empty without such a mod.
 struct Build {
-    std::string multiplayer,framework,plugin_sha256,framework_sha256,game_sha256;
+    std::string multiplayer,framework,plugin_sha256,framework_sha256,game_sha256,game_data_sha256;
     bool operator==(const Build&)const=default;
 };
 // A failure cause with this prefix carries a finished player text after it.
@@ -73,18 +74,27 @@ inline bool version_text(const std::string& value){
 }
 inline bool complete(const Build& build){
     return version_text(build.multiplayer)&&version_text(build.framework)&&sha256_text(build.plugin_sha256)&&
-        sha256_text(build.framework_sha256)&&sha256_text(build.game_sha256);
+        sha256_text(build.framework_sha256)&&sha256_text(build.game_sha256)&&
+        (build.game_data_sha256.empty()||sha256_text(build.game_data_sha256));
 }
 inline nlohmann::json encode_build(const Build& build){
-    return {{"multiplayer",build.multiplayer},{"framework",build.framework},{"plugin",build.plugin_sha256},
+    nlohmann::json value={{"multiplayer",build.multiplayer},{"framework",build.framework},{"plugin",build.plugin_sha256},
         {"framework_file",build.framework_sha256},{"game",build.game_sha256}};
+    // Left out for the unmodified game, so releases without this field still read each other's versions.
+    if(!build.game_data_sha256.empty())value["game_data"]=build.game_data_sha256;
+    return value;
 }
 inline bool decode_build(const nlohmann::json& value,Build& out,std::string& error){
-    if(!value.is_object()||value.size()!=5){error="build identity exact fields required";return false;}
+    const bool changed_data=value.is_object()&&value.contains("game_data");
+    if(!value.is_object()||value.size()!=(changed_data?6u:5u)){error="build identity exact fields required";return false;}
+    if(changed_data&&(!value.at("game_data").is_string()||value.at("game_data").get_ref<const std::string&>().empty())){
+        error="build identity field empty or not text: game_data";return false;
+    }
     for(const char* key:{"multiplayer","framework","plugin","framework_file","game"})
         if(!value.contains(key)||!value.at(key).is_string()){error=std::string("build identity field missing or not text: ")+key;return false;}
     Build candidate{value.at("multiplayer").get<std::string>(),value.at("framework").get<std::string>(),value.at("plugin").get<std::string>(),
-        value.at("framework_file").get<std::string>(),value.at("game").get<std::string>()};
+        value.at("framework_file").get<std::string>(),value.at("game").get<std::string>(),
+        changed_data?value.at("game_data").get<std::string>():std::string()};
     if(!complete(candidate)){error="build identity value format invalid";return false;}
     out=candidate;error.clear();return true;
 }
@@ -97,7 +107,10 @@ inline std::string build_difference(const Build& local,const Build& remote,bool 
             " has Multiplayer "+remote.multiplayer+", Framework "+remote.framework+".";
     if(local.game_sha256!=remote.game_sha256)return "Your game version differs from "+others+".";
     if(local.plugin_sha256!=remote.plugin_sha256)return "Your Multiplayer files differ from "+others+". Reinstall the same release.";
-    return "Your Framework files differ from "+others+". Reinstall the same release.";
+    if(local.framework_sha256!=remote.framework_sha256)return "Your Framework files differ from "+others+". Reinstall the same release.";
+    if(local.game_data_sha256.empty())return "A mod of "+other+" changes game values. Install the same mod with the same version and settings.";
+    if(remote.game_data_sha256.empty())return "One of your mods changes game values and "+other+" does not have it. Turn it off, or both use it with the same settings.";
+    return "Your mods change game values differently from "+others+". Use the same mods, versions and settings.";
 }
 inline std::string build_mismatch(const Build& local,const Build& remote,bool remote_is_host){
     const auto difference=build_difference(local,remote,remote_is_host);

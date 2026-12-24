@@ -52,7 +52,7 @@ net::lobby::Lobby* lobby_model(){
     const auto& build=net::session_wire::local_build();
     if(!net::session_binding::complete(build))return nullptr;
     model=std::make_unique<net::lobby::Lobby>(steam_lobby()?static_cast<net::lobby::Backend&>(steam_backend):local_backend,build,lobby_log);
-    // The relay carries no lobby metadata between processes, so the launcher's single build is the only build.
+    // The relay carries no lobby metadata between processes; the session handshake compares the builds instead.
     if(!steam_lobby())model->set_build_check(false);
     return model.get();
 }

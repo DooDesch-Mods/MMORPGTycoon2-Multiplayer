@@ -154,6 +154,11 @@ void join_paths() {
     Player other_game(directory, 4, [] { auto value = build(); value.game_sha256 = std::string(64, 'e'); return value; }());
     other_game.join(id);
     require(other_game.lobby.detail() == "Build mismatch: Your game version differs from the host's.", "game version text");
+    Player modded(directory, 5, [] { auto value = build(); value.game_data_sha256 = std::string(64, 'e'); return value; }());
+    modded.join(id);
+    require(modded.lobby.cause() == Cause::BuildMismatch && !modded.backend.in_lobby() &&
+            modded.lobby.detail() == "Build mismatch: One of your mods changes game values and the host does not have it. Turn it off, or both use it with the same settings.",
+        "changed game values refused in the lobby");
 
     MemoryDirectory::Entry legacy;
     legacy.owner = 9;

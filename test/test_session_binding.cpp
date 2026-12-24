@@ -38,6 +38,20 @@ int main()try{
     require(mixed("game",std::string(64,'d'),"Your game version differs from the host's."),"mixed executable admitted or not named");
     require(mixed("plugin",std::string(64,'d'),"Your Multiplayer files differ from the host's. Reinstall the same release."),"mixed plugin bytes admitted");
     require(mixed("framework_file",std::string(64,'d'),"Your Framework files differ from the host's. Reinstall the same release."),"mixed Framework bytes admitted");
+    auto modded=build;modded.game_data_sha256=std::string(64,'e');
+    require(!raw["build"].contains("game_data")&&encode_build(modded).at("game_data")==modded.game_data_sha256,"changed game data not published");
+    require(decode(encode(current,modded).dump(),modded,decoded,error)&&decoded==current,"equal changed game data refused");
+    require(mixed("game_data",std::string(64,'e'),"A mod of the host changes game values. Install the same mod with the same version and settings."),
+        "Host with changed game data admitted or not named");
+    require(!decode(raw.dump(),modded,decoded,error)&&error==std::string(build_mismatch_prefix)+
+        "One of your mods changes game values and the host does not have it. Turn it off, or both use it with the same settings.",
+        "changed game data against an unmodified Host admitted or not named");
+    auto other_data=modded;other_data.game_data_sha256=std::string(64,'f');
+    require(build_difference(modded,other_data,true)=="Your mods change game values differently from the host's. Use the same mods, versions and settings.",
+        "different changed game data not named");
+    for(const auto& bad:{nlohmann::json(""),nlohmann::json("ABC"),nlohmann::json(1)}){
+        auto broken=raw;broken["build"]["game_data"]=bad;require(reject(broken),"malformed game data digest admitted");
+    }
     auto value=raw;value["build"]["game"]="ABC";require(reject(value)&&error.find("format")!=std::string::npos,"malformed build digest admitted");
     value=raw;value["build"].erase("plugin");require(reject(value),"incomplete build identity admitted");
     value=raw;value["build"]["extra"]="x";require(reject(value),"unknown build field admitted");
