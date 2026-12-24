@@ -210,7 +210,7 @@ def readme_summary(doc, s):
         "Proven means two players saw it work in game; Needs retest and Partly works count half. "
         "Built means the mod shares it, seen working or not.",
         "",
-        f"Multiplayer {doc['mod_version']} | game build {build} | Framework Runtime {doc['framework_runtime']} | "
+        f"Multiplayer {doc['mod_version']} | game build {build} | Framework Runtime {doc['framework_runtime']} or newer | "
         f"[Release notes]({release_url(doc)})",
         "",
         f"![Co-op status of Multiplayer {doc['mod_version']}: {pct(a['proven'])}% proven in co-op, "
@@ -266,7 +266,7 @@ def readme_summary(doc, s):
 def readme_install(doc):
     return "\n".join([
         f"Needs MMORPG Tycoon 2 game build {doc['game_build']} on Steam (Windows x64), Vortex "
-        f"{doc['vortex_min_version']} or later and MT2 Mod Framework Runtime {doc['framework_runtime']}. "
+        f"{doc['vortex_min_version']} or later and MT2 Mod Framework Runtime {doc['framework_runtime']} or newer. "
         "Every player needs the same Multiplayer and Runtime version.",
         "",
         f"1. Install the **MMORPG Tycoon 2 Vortex Extension** ({NEXUS_VORTEX}) and restart Vortex.",
@@ -322,7 +322,7 @@ def bb_names(features, limit):
 
 
 def bb_gate(doc):
-    return (f"[b]Needs game build {doc['game_build']} and Framework Runtime {doc['framework_runtime']}. "
+    return (f"[b]Needs game build {doc['game_build']} and Framework Runtime {doc['framework_runtime']} or newer. "
             "Every player needs the same version.[/b]\n")
 
 
@@ -359,7 +359,7 @@ def bb_install(doc):
     return "\n".join([
         "[size=5][b]Requirements[/b][/size]",
         f"MMORPG Tycoon 2 game build {doc['game_build']} on Steam (Windows x64), Vortex "
-        f"{doc['vortex_min_version']} or later and MT2 Mod Framework Runtime {doc['framework_runtime']}. "
+        f"{doc['vortex_min_version']} or later and MT2 Mod Framework Runtime {doc['framework_runtime']} or newer. "
         "Every player needs the same Multiplayer and Runtime version.",
         "",
         "[size=5][b]Installation[/b][/size]",

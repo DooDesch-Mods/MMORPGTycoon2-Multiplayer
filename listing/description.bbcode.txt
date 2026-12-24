@@ -6,7 +6,7 @@ Build one MMO world together over Steam. Early beta.
 [b]Code complete, untested:[/b] Beta 38 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
 
 <!-- status:gate:begin -->
-[b]Needs game build 26719430 and Framework Runtime 0.6.7. Every player needs the same version.[/b]
+[b]Needs game build 26719430 and Framework Runtime 0.6.7 or newer. Every player needs the same version.[/b]
 <!-- status:gate:end -->
 
 [url=https://mods.doodesch.de][img]https://mods.doodesch.de/img/badge.png[/img][/url]
@@ -27,7 +27,7 @@ Try one with a friend: Host a friends-only lobby, Join by Lobby ID, Join through
 
 <!-- status:install:begin -->
 [size=5][b]Requirements[/b][/size]
-MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7. Every player needs the same Multiplayer and Runtime version.
+MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7 or newer. Every player needs the same Multiplayer and Runtime version.
 
 [size=5][b]Installation[/b][/size]
 [list=1]
