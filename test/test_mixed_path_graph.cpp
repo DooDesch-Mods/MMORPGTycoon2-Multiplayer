@@ -99,10 +99,10 @@ int main(){try{
         need(placed.seed(snapshot,known,error),error);
         auto extra=known.nodes.front();extra.member.uid=987654;extra.member.object+=0x100000;extra.member.ref.index+=1000;
         grown.nodes.push_back(extra);
-        const auto unchanged=placed.keys().at(known.nodes.front().member.uid);
+        const auto first_key=placed.keys().at(known.nodes.front().member.uid);
         need(placed.adopt(action,grown,error)&&placed.keys().size()==known.paths.size()+known.nodes.size()+1&&
              placed.keys().at(987654).rfind("action:"+action+":node:",0)==0&&
-             placed.keys().at(known.nodes.front().member.uid)==unchanged,"building node was not named: "+error);
+             placed.keys().at(known.nodes.front().member.uid)==first_key,"building node was not named: "+error);
         const auto named=placed.keys();
         need(placed.adopt(action,grown,error)&&placed.keys()==named,"repeated adoption renamed a node");
         mixed_path_identity::Registry unseeded;

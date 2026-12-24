@@ -52,8 +52,8 @@ int main()try{
     {auto& b=route.request.world_path;b.kind=a::WorldPathKind::Route;b.type=9;b.name="zeppelin";
      b.start_node="action:"+uuid+":node:2:0";b.end_node="action:"+snapshot+":node:2:0";}
     need(roundtrip(route,wire,error),"Route HostResult roundtrip: "+error);
-    auto near=route;near.request.world_path.end_region=17;near.request.world_path.name.clear();
-    need(roundtrip(near,wire,error),"Route inside one Region roundtrip: "+error);
+    auto inner=route;inner.request.world_path.end_region=17;inner.request.world_path.name.clear();
+    need(roundtrip(inner,wire,error),"Route inside one Region roundtrip: "+error);
     auto refused=[&](a::Message value,auto change,const char* why){change(value);error.clear();
         need(!a::encode(value,wire,error)&&!error.empty(),why);};
     refused(bridge,[](auto& value){value.request.world_path.quoted_length=0;},"Bridge without a price length accepted");
