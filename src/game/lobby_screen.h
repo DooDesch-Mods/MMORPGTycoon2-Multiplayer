@@ -46,9 +46,13 @@ public:
         footer(now, listing);
         if (entry) entry_page(now, locked);
         if (session) {
-            party(now, person, time);
-            world(now, time);
-            chat(now);
+            // A session that ended without its members shows one card instead of an empty lobby.
+            if (now.screen == lobby_snapshot::Screen::Failed && now.members.empty()) ended(widgets);
+            else {
+                party(now, person, time);
+                world(now, time);
+                chat(now);
+            }
         }
         if (listing) browser(now);
         primary(now, session, elapsed);
@@ -78,7 +82,7 @@ private:
         for (const auto& event : now.events) {
             if (event.sequence <= handled_) continue;
             handled_ = event.sequence;
-            const auto name = event.name.empty() ? std::string("A player") : event.name;
+            const auto name = event.name.empty() ? std::string("A player") : shortened(event.name, 24);
             if (event.kind == EventKind::MemberJoined) {
                 flashes_[event.steam_id] = time;
                 news_ = name + " joined.";
@@ -179,7 +183,7 @@ private:
 
         const bool invited = now.invite.lobby_id != 0;
         if (invited) {
-            heading = now.invite.from.empty() ? "You are invited" : now.invite.from + " invites you";
+            heading = now.invite.from.empty() ? "You are invited" : shortened(now.invite.from, 24) + " invites you";
             detail = member_of(now) ? "Joining leaves your current lobby." : now.in_game ? "You join after you return to the main menu." : "Join their lobby?";
         }
         show("invite_accept", invited);
@@ -201,6 +205,14 @@ private:
         for (const auto& member : now.members)
             if (member.self) return &member;
         return nullptr;
+    }
+    // Cuts a long Steam name at a character boundary so it stays on its line.
+    static std::string shortened(const std::string& value, size_t limit) {
+        size_t characters = 0;
+        for (size_t at = 0; at < value.size(); ++at)
+            if ((static_cast<unsigned char>(value[at]) & 0xc0) != 0x80 && characters++ == limit)
+                return value.substr(0, at) + "...";
+        return value;
     }
     static std::string two(size_t value) { return (value < 10 ? "0" : "") + std::to_string(value); }
 
@@ -233,6 +245,15 @@ private:
         show("entry_hint", !locked && !now.local_test);
     }
 
+    void ended(Widgets& widgets) {
+        for (auto& [id, widget] : widgets)
+            if (widget.group == "session" || widget.group == "party") widget.visible = false;
+        show("a_card0", true);
+        show("player0", true);
+        text("a_card0", sprite("card_failed"));
+        text("player0", "No longer connected\nLeave, then host or join again.");
+    }
+
     void party(const lobby_snapshot::Snapshot& now, const std::string& person, Clock::time_point time) {
         using lobby_snapshot::LoadPhase;
         using lobby_snapshot::Screen;
@@ -248,7 +269,7 @@ private:
             enable("slot_invite" + n, now.actions.invite);
             if (!taken) {
                 text("a_card" + n, sprite("card_empty"));
-                text("player" + n, "\nOpen seat");
+                text("player" + n, now.actions.invite ? "Open seat\nInvite a friend" : "Open seat\nWaiting for a friend");
                 continue;
             }
             const auto& member = now.members[seat];
@@ -283,14 +304,16 @@ private:
                 else flashes_.erase(flash);
             }
             text("a_card" + n, sprite(card));
-            text("player" + n, member.name + (member.self ? " (You)" : "") + "\n" + status);
+            text("player" + n, shortened(member.name, 20) + (member.self ? " (You)" : "") + "\n" + status);
         }
         show("invite", now.actions.invite);
         enable("invite", now.actions.invite);
     }
 
     void world(const lobby_snapshot::Snapshot& now, Clock::time_point time) {
-        text("world", now.world_name.empty() ? "No world yet" : now.world_name);
+        const bool host = now.role == lobby_snapshot::Role::Host;
+        text("world", now.world_name.empty() ? std::string("No world yet")
+            : shortened(now.world_name, 26) + (host ? "\nChosen by you" : "\nChosen by the host"));
         show("pick", now.actions.choose_world);
         enable("pick", now.actions.choose_world);
         text("pick", now.world_name.empty() ? "Choose a world" : "Change world");
@@ -312,7 +335,7 @@ private:
 
     void chat(const lobby_snapshot::Snapshot& now) {
         text("chat_status", now.chat.status.empty() ? "Chat" : now.chat.status);
-        text("chat_transcript", now.chat.transcript);
+        text("chat_transcript", now.chat.transcript.empty() && now.chat.can_send ? "Say hello to your party." : now.chat.transcript);
         enable("chat_send", now.chat.can_send);
     }
 
@@ -325,7 +348,8 @@ private:
             for (const char* id : {"list_panel", "list_icon", "list_text", "list"}) show(id + n, present);
             if (!present) continue;
             const auto& entry = now.list.rows[row];
-            text("list_text" + n, entry.detail.empty() ? entry.title : entry.title + "\n" + entry.detail);
+            const auto detail = entry.detail.empty() && worlds ? std::string("Saved world") : entry.detail;
+            text("list_text" + n, detail.empty() ? entry.title : entry.title + "\n" + detail);
             text("list" + n, worlds ? "Choose" : "Join");
             enable("list" + n, entry.enabled);
         }
@@ -360,7 +384,7 @@ private:
         if (ready) {
             const auto* self = own(now);
             const bool done = self && self->ready;
-            text("ready", done ? "Not ready" : "I'm ready");
+            text("ready", done ? "Cancel ready" : "I'm ready");
             attention = !done;
         }
         show("glow", attention);
