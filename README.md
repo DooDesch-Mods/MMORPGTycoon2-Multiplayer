@@ -47,18 +47,18 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 ## Status
 
 <!-- status:summary:begin -->
-**Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
+**Early beta: 15% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
 Multiplayer 0.1.0-beta.38 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.38)
 
-![Co-op status of Multiplayer 0.1.0-beta.38: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.38: 15% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
-| 🟩 Works | 15 | Checked in game with two players on the current game build. |
+| 🟩 Works | 14 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
 | 🟨 Partly works | 11 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 103 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟧 Untested | 104 | The mod shares it, but nobody has seen it work in game yet. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -75,7 +75,6 @@ Checked in game with two players on the current game build.
 - **Receive the Host's world** - Small worlds arrive and load on the friend's PC.
 - **Start together with matching worlds** - Both games check that they have the same world before play starts.
 - **Join a game that is already running** - Works: the host reloads the shared world for the friend who joins.
-- **A friend leaves mid-game** - The host saves and returns to the title. The session ends.
 - **See other players' cursors** - Each player sees the other player's cursor with their name.
 - **Paint terrain styles** - Painting terrain works. You need to own the region first.
 - **Paint a monster zone** - Painting a monster zone works.
@@ -132,7 +131,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 **Next**
 
 - **Host leaves or crashes** (Partly works) - A failed host session shows its cause to everyone. A normal host leave is unchecked.
-- **A friend leaves mid-game** (Works) - The host saves and returns to the title. The session ends.
+- **A friend leaves mid-game** (Untested) - The world reloads and goes on, also for a host who is left alone. The friend can join again.
 - **Connection lost notice** (Untested) - Shows when the connection ends. Leaving while a world loads is not yet tried in game.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
 - **Place a building** (Untested) - Placing an Inn worked in Beta 27. Other building types are unchecked.
@@ -201,7 +200,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Start, save and leave
 
-61% proven, 93% built.
+54% proven, 93% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -215,7 +214,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Manual saves are unchecked. | Beta 34, game build 26719430 |
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Leaving a lobby is unchecked. | Beta 33, game build 26719430 |
 | Host leaves or crashes | 🟨 Partly works | A failed host session shows its cause to everyone. A normal host leave is unchecked. | Beta 32, game build 26719430 |
-| A friend leaves mid-game | 🟩 Works | The host saves and returns to the title. The session ends. | Beta 33, game build 26719430 |
+| A friend leaves mid-game | 🟧 Untested | The world reloads and goes on, also for a host who is left alone. The friend can join again. | Beta 33, game build 26719430 |
 | Connection lost notice | 🟧 Untested | Shows when the connection ends. Leaving while a world loads is not yet tried in game. | Beta 32, game build 26719430 |
 | Rejoin after a game crash or restart | 🟦 Needs retest | Rejoining after restarting the game worked in Beta 25. | Beta 25, game build 24993678 |
 | Lobby locked while playing | 🟧 Untested | The lobby should close to new players while you play. Not yet tried. | - |

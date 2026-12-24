@@ -71,15 +71,18 @@ bool wait_current_peer(std::string& error){
     if(!ordered_selector||!native::in_game())return fail(error="ordered waiting requires an actual current Host world");
     ordered_waiting_current=true;source_current_world=true;enter(Step::Idle);error.clear();return true;
 }
+// No shared owner exists yet. Keep the normal native world playable until
+// a peer arrives; the guarded current-world capture then supplies both peers.
+bool load_alone(std::string& error){
+    enter(Step::SoloLoading);
+    if(!native::request_load(selected_path,error))return fail(error);
+    error.clear();return true;
+}
 bool select_or_load_solo(std::string& error){
     bool handled=false;if(!select_paired_world(selected_path,handled,error))return false;
     if(handled)return true;
     if(!ordered_selector)return submit("load_snapshot",{{"selected_file",selected_path}},Step::LoadOrigin,error);
-    // No shared owner exists yet. Keep the normal native world playable until
-    // a peer arrives; the guarded current-world capture then supplies both peers.
-    enter(Step::SoloLoading);
-    if(!native::request_load(selected_path,error))return fail(error);
-    error.clear();return true;
+    return load_alone(error);
 }
 bool captured_source(const nlohmann::json& result,std::string& error){
     const auto id=result.value("snapshot_id",std::string{}),world=result.value("world_name",std::string{});
@@ -323,6 +326,7 @@ bool reset_after_world_reload(std::string& error){
     operation.clear();snapshot.clear();selected_path.clear();failure.clear();start_requested=false;
     source_current_world=zero_day_reload_attempted=leave_requested=ordered_waiting_current=current_resume_known=false;current_resume_scale=0;enter(Step::Idle);error.clear();return true;
 }
+bool loading_alone(){return step==Step::SoloLoading;}
 bool prepare_snapshot(const std::string& id,std::string& error,const std::string& world_name){
     if(step!=Step::Idle||leave_requested||!Config::instance().is_host||!net::session_wire::connected()||
        id.size()!=36||id.find_first_not_of("0123456789abcdef-")!=std::string::npos){
@@ -333,8 +337,7 @@ bool prepare_snapshot(const std::string& id,std::string& error,const std::string
         if(!net::snapshot_world_path::valid_folder(world_name))return fail(error="ordered captured reload lacks actual native world folder");
         selected_path=net::snapshot_world_path::load(world_name,id);
         bool handled=false;if(!select_paired_world(selected_path,handled,error))return false;
-        if(!handled)return fail(error="ordered captured reload requires actual paired membership; legacy fallback refused");
-        return true;
+        return handled||load_alone(error);
     }
     return submit("load_snapshot",{{"snapshot_id",id}},Step::LoadOrigin,error);
 }

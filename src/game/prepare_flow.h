@@ -18,6 +18,8 @@ bool status_is_handshake(const nlohmann::json& value);
 namespace mt2mp::game::lobby_prepare { bool leave(std::string&); }
 
 namespace mt2mp::game::lobby_prepare {
+// The Host loads its world without another player and shares it with the next one who joins.
+bool loading_alone();
 bool prepare_snapshot(const std::string& id,std::string& error,const std::string& world_name={});
 bool reset_after_world_reload(std::string& error);
 }

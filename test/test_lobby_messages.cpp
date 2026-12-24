@@ -35,6 +35,7 @@ void session_texts() {
     require(reason("Ordered session disconnected: Steam session ended: Host left the session", "running") == Reason::HostLeft, "Steam host departure");
     require(reason("Steam original Host or lobby lost; session ended", "loading_shared_world") == Reason::HostLost, "Steam host loss");
     require(reason("Ordered session disconnected: Steam connection to the host lost: no heartbeat for 20012 ms", "running") == Reason::HostLost, "heartbeat loss");
+    require(reason("Native step consumer reported unknown command effects; Session ended: connection to the host lost", "running") == Reason::HostLost, "a lost Host that surfaces as a failed step");
     require(reason("Steam handshake timed out ACK mask=1 required=3", "selected") == Reason::HostLost, "handshake");
     require(reason("Steam lobby disconnected", "running") == Reason::LobbyLost && reason("Steam lobby disconnected", "running", true) == Reason::LobbyLost, "lost Steam lobby");
     require(reason("Ordered session disconnected: Steam network connection failed", "running", true) == Reason::PlayerNotConnected, "the Host loses its players, not itself");

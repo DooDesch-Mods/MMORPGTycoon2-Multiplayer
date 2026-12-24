@@ -89,8 +89,10 @@ inline Transfer moving(bool host, const Bytes& bytes) {
 
 // Loading texts before the shared world owns the update loop. bytes counts what the receivers confirmed on
 // the Host and what arrived on a Client.
-inline Transfer describe(bool host, Phase phase, std::string_view transfer, const Bytes& bytes) {
+// A running world reloads for its members when a player joins or leaves.
+inline Transfer describe(bool host, Phase phase, std::string_view transfer, const Bytes& bytes, bool reloading = false) {
     if (transfer == "transferring" && bytes.total) return moving(host, bytes);
+    if (reloading) return {"Updating the shared world", "The game continues in a moment.", -1, true};
     if (transfer == "awaiting_load" && !host) return {"Loading the world", "You start together.", -1, true};
     switch (phase) {
     case Phase::Loading: return {host ? "Loading your world" : "The host is loading the world", host ? "Your friends join automatically." : "You join automatically.", -1, true};

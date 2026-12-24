@@ -580,6 +580,10 @@ void tick()try{
                 // subsequent clock command; this retired reload must not tick it.
                 ++ordered_handoffs;clear();return;
             }
+            if(lobby_prepare::loading_alone()){
+                LOG_INFO("[WorldReload] No other player left; the Host continues its world snapshot={} session={}",saved_snapshot,net::session_wire::session_id());
+                ++completed_count;clear();return;
+            }
             enter(Phase::Prepare);
         }else if(was_host){++completed_count;clear();return;}
         else if(ordered_reload){

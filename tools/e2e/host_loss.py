@@ -40,7 +40,7 @@ def ended(engine, lobby):
     disconnected = (engine.get('session_connected') is False and engine.get('peer_count') == 0
                     and engine.get('game_thread_ready') is True
                     and isinstance(engine.get('session_status'), str)
-                    and engine['session_status'].startswith('Sitzung beendet:'))
+                    and engine['session_status'].startswith('Session ended:'))
     ui = lobby.get('framework_ui', {})
     return (disconnected and lobby.get('entry_owner') == 'framework_native_app'
             and lobby.get('panel_registered') is True and lobby.get('panel_visible') is True

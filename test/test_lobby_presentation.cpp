@@ -89,6 +89,8 @@ void texts() {
     require(describe(false, Phase::Sending, "transferring", {}).percent == -1, "unknown length has no percentage");
     require(describe(false, Phase::Sending, "awaiting_load", {128, 128}).heading == "Loading the world", "complete bytes are not a loaded world");
     require(describe(false, Phase::Playing, "idle", {}).heading == "Joining the running game", "joining a Host that already plays");
+    require(describe(true, Phase::Preparing, "idle", {}, true).heading == "Updating the shared world", "a running world reloads for its members");
+    require(describe(true, Phase::Sending, "transferring", {64, 128}, true).percent == 50, "a reload still shows the transfer");
     for (const auto phase : {"selected", "receiving_world", "waiting_for_seed", "waiting_for_verified_files", "loading_shared_world", "waiting_for_native_bootstrap", "waiting_for_matching_worlds", "preparing_membership"})
         for (const bool host : {true, false}) {
             const auto text = describe_startup(host, phase, {5, 10});

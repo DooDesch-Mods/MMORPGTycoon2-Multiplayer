@@ -115,6 +115,8 @@ public:
         published_=true;error.clear();return true;
     }
     bool all_retired()const{return published_&&retired_==required_;}
+    // A survivor that leaves after the Host published has nothing left to retire for this world.
+    void retain(uint8_t present){if(published_&&local_==1){required_&=uint8_t(present|1);retired_&=required_;}}
     uint8_t required()const{return required_;}
     uint8_t held_mask()const{return held_;}
     uint8_t retired_mask()const{return retired_;}

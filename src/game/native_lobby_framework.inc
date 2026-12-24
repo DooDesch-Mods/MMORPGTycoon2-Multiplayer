@@ -345,7 +345,7 @@ bool tick(std::string& error) {
     const auto remote=flow.host?phase:lobby_progress::remote_phase();
     const lobby_presentation::Bytes bytes{shared.value(flow.host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),shared.value("bytes_total",uint64_t{})};
     frame.screen=lobby_presentation::screen(flow,remote);
-    if(frame.screen==lobby_snapshot::Screen::Loading)frame.transfer=lobby_presentation::describe(flow.host,remote,transfer_phase,bytes);
+    if(frame.screen==lobby_snapshot::Screen::Loading)frame.transfer=lobby_presentation::describe(flow.host,remote,transfer_phase,bytes,flow.refreshing);
     frame.title=title_active;frame.in_game=ingame_active;frame.settled=flow.preparation==0&&!flow.refreshing;
     frame.can_leave=!flow.leaving&&(flow.member||flow.failed);
     own_status={own_ready&&frame.screen==lobby_snapshot::Screen::Lobby,flow.failed?lobby_snapshot::LoadPhase::Failed:lobby_snapshot::LoadPhase::None,-1};
@@ -396,11 +396,10 @@ bool observe(nlohmann::json& result,std::string& error,bool refresh) {
     result["ui_mode"]=ui_mode;result["ui_owner_current"]=ui_owner!=nullptr;
     {
         const auto& view=lobby_view;const auto& can=view.actions;
-        static constexpr std::array<const char*,7> screens{"entry","connecting","lobby","loading","playing","leaving","failed"};
         auto members=nlohmann::json::array();
         for(const auto& entry:view.members)members.push_back({{"id",entry.steam_id},{"host",entry.host},{"self",entry.self},{"ready",entry.ready},
             {"load_phase",int(entry.load_phase)},{"load_percent",entry.load_percent}});
-        result["lobby_screen"]={{"screen",screens.at(size_t(view.screen))},{"world",view.world_name},{"failure",view.failure.text},{"notice",view.notice.text},
+        result["lobby_screen"]={{"screen",screen_name(view.screen)},{"world",view.world_name},{"failure",view.failure.text},{"notice",view.notice.text},
             {"members",members},{"transfer",{{"heading",view.transfer.heading},{"percent",view.transfer.percent}}},{"invite_waits",view.invite.lobby_id!=0},{"ready",own_ready},
             {"actions",{{"host",can.host},{"join",can.join},{"search",can.search},{"choose_world",can.choose_world},{"new_world",can.new_world},{"ready",can.ready},
                 {"start",can.start},{"invite",can.invite},{"leave",can.leave},{"cancel",can.cancel}}}};

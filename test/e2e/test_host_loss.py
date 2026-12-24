@@ -10,7 +10,7 @@ from tools.e2e import host_loss as subject
 
 def disconnected():
     return {'session_connected': False, 'peer_count': 0, 'game_thread_ready': True,
-            'session_status': 'Sitzung beendet: Host nicht erreichbar'}
+            'session_status': 'Session ended: connection to the host lost'}
 
 
 def visible_lobby():

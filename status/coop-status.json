@@ -528,8 +528,8 @@
       "id": "client-leaves-midgame",
       "group": "start-save-and-leave",
       "name": "A friend leaves mid-game",
-      "internal_status": "confirmed",
-      "note": "The host saves and returns to the title. The session ends.",
+      "internal_status": "implemented_untested",
+      "note": "The world reloads and goes on, also for a host who is left alone. The friend can join again.",
       "last_checked": {
         "mod_version": "0.1.0-beta.33",
         "game_build": "26719430",

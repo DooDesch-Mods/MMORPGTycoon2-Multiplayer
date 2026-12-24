@@ -202,13 +202,9 @@ bool recovery_tick(std::string& error){
             enter(Phase::Handshake);return true;
         }
     }
+    if(phase==Phase::Peers)recovery_state.barrier.retain(net::session_wire::membership_retirement_mask());
     if(phase==Phase::Peers&&recovery_state.barrier.all_retired()){
-        net::session_wire::ProcessCohort observed;
-        if(!net::session_wire::read_process_cohort(observed,error)){fail(error,false);return true;}
-        for(size_t i=0;i<4;++i)if(recovery_state.last.original.physical_ids[i]&&
-           (observed.physical_ids[i+1]!=recovery_state.last.original.physical_ids[i]||!observed.process_nonces[i+1])){
-            wait("awaiting the original physical accounts with current processes before new epoch publication");return true;
-        }
+        // The new epoch holds whoever is in the lobby now. A player who comes back later joins the running world.
         if(!net::session_wire::refresh_membership(error)){if(error.starts_with("info:")){wait(error);return true;}fail(error,false);return true;}
         last_ordered_handoff={{"route","original-peer-recovery"},{"old_session",old_session},{"nonce",recovery_state.barrier.token()},
             {"original_mask",recovery_state.last.original_mask},{"survivor_mask",recovery_state.barrier.required()},

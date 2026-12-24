@@ -520,6 +520,10 @@ struct Frame {
     bool can_leave=false;
 };
 
+const char* screen_name(lobby_snapshot::Screen screen){
+    static constexpr std::array<const char*,7> names{"entry","connecting","lobby","loading","playing","leaving","failed"};
+    return names.at(size_t(screen));
+}
 // Opens the window for something the player has to see and closes it once when the shared world runs.
 void follow_frame(const Frame& frame){
     using lobby_snapshot::Screen;
@@ -527,7 +531,7 @@ void follow_frame(const Frame& frame){
     static lobby_snapshot::Reason failure=lobby_snapshot::Reason::None;
     static uint64_t invite=0;
     if(frame.screen!=screen){
-        LOG_INFO("[NativeLobby] Screen {} to {}",int(screen),int(frame.screen));
+        LOG_INFO("[NativeLobby] Screen {} to {}",screen_name(screen),screen_name(frame.screen));
         if(frame.screen==Screen::Loading||frame.screen==Screen::Failed){framework_open=true;framework_browser=choosing=false;}
         if(frame.screen==Screen::Playing){framework_open=framework_browser=choosing=false;}
         screen=frame.screen;
