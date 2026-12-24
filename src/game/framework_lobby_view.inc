@@ -107,7 +107,8 @@ void render_snapshot(){
     lobby_presenter.apply(lobby_view,framework_widgets,framework_assets.lookup("person").relative_path,std::chrono::steady_clock::now());
     for(const auto cue:lobby_presenter.take_cues()){
         std::string error;
-        if(!lobby_sound::play(image,cue,error)&&lobby_sound_error!=error)LOG_WARN("[NativeLobby] {}",error);
+        if(lobby_sound::play(image,cue,error))LOG_INFO("[NativeLobby] Sound played cue={}",int(cue));
+        else if(lobby_sound_error!=error)LOG_WARN("[NativeLobby] {}",error);
         lobby_sound_error=error;
     }
 }
