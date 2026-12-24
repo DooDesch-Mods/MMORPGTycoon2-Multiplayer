@@ -95,6 +95,22 @@ void steam_link(){
     FrameHeader header;const uint8_t* payload=nullptr;
     require(decode_frame(datagram.bytes.data(),datagram.bytes.size(),datagram.size,header,payload)!=Decode::Ok,"the stream layer rejects the cut message");
 }
+void steam_tuning(){
+    std::map<int,int32_t> values;
+    SteamConfigApi config;require(!config.complete(),"an empty table cannot configure Steam");
+    config.self=&values;config.set_global_int32=[](void* self,int value,int32_t data){(*static_cast<std::map<int,int32_t>*>(self))[value]=data;return value!=steam_config_receive_buffer_size||data<100;};
+    require(set_steam_send_rate(config,512*1024)&&values[steam_config_send_rate_min]==512*1024&&values[steam_config_send_rate_max]==512*1024,"smallest and largest send rate are set together");
+    require(!set_steam_buffers(config,8*1024*1024)&&values[steam_config_send_buffer_size]==8*1024*1024,"a refused buffer size is reported");
+    FakeSteam steam;auto api=steam.api();
+    const std::array<uint64_t,max_slot+1> physical{0,1001,1002,1003,0};
+    require(SteamLink(api,physical,2).ping_ms(1)==-1,"ping is unknown without the status export");
+    api.connection_status=[](void*,const SteamIdentity& remote,void*,void* status){
+        const int32_t ping=int32_t(steam_id_of(remote)-1000);std::memcpy(static_cast<uint8_t*>(status)+steam_status_ping_offset,&ping,4);
+        return steam_id_of(remote)==1003?steam_connection_connected:1;
+    };
+    SteamLink link(api,physical,2);
+    require(link.ping_ms(3)==3&&link.ping_ms(1)==-1&&link.ping_ms(2)==-1&&link.ping_ms(4)==-1,"ping belongs to a connected member");
+}
 struct FakePort final : RelayPort {
     bool is_ready=true,is_connected=true,accepts=true;
     std::vector<std::pair<uint8_t,std::vector<uint8_t>>> sent;
@@ -211,6 +227,6 @@ void steam_session(){
     require(client.state()==State::Ended&&client.failure().cause==Cause::HostLost,"a failed Host session ends the Client");
 }
 int main()try{
-    steam_identity_layout();steam_link();relay_link();steam_session();
+    steam_identity_layout();steam_link();steam_tuning();relay_link();steam_session();
     std::cout<<checks<<" net link adapter cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<'\n';return 1;}

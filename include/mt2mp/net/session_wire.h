@@ -13,6 +13,15 @@ uint8_t peer_mask();
 uint64_t local_peer();
 uint64_t session_id();
 bool send(uint8_t channel,const uint8_t*,uint32_t,uint64_t target=0);
+// What the world transfer may use of the current transport.
+struct TransferPath {
+    uint32_t window_bytes=0; // unconfirmed bytes the transport's buffers hold for one receiver
+    int ping_ms=-1;          // the slowest receiver's ping; -1 while unknown
+};
+TransferPath transfer_path();
+// Send rate of every Steam connection while a world is transferred; 0 returns to the normal rate. The relay
+// of the local test has no rate.
+void set_transfer_rate(uint32_t bytes_per_second);
 void register_handler(uint8_t channel,SidecarHandler);
 bool claim_handler(uint8_t channel,SidecarHandler,std::string& error);
 std::string failure_reason();

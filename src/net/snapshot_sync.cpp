@@ -4,6 +4,7 @@
 #include "client_save_export_session.h"
 #include "mt2mp/net/snapshot_world_path.h"
 #include "mt2mp/net/snapshot_buffer.h"
+#include "mt2mp/net/transfer_rate.h"
 #include "mt2mp/net/software_snapshot.h"
 #include "mt2mp/net/sidecar_client.h"
 #include "mt2mp/net/session_wire.h"
@@ -96,6 +97,34 @@ static uint64_t discarded_after_failure=0;
 static std::string snapshot_failure;
 static json host_failure_notice=nullptr;
 static uint32_t outbound_queued_chunks=0;
+// Paces the chunks from the moment every receiver is ready until the last byte is acknowledged.
+static TransferRate outbound_rate;
+static bool outbound_paced=false;
+static clock::time_point outbound_started;
+constexpr int outbound_chunks_per_tick=16;
+static uint64_t outbound_bytes(uint32_t chunks){
+    const auto native=std::min(chunks,outbound.chunks()),companion=chunks-native;
+    return std::min<uint64_t>(outbound.size(),uint64_t(native)*snapshot_chunk_bytes)+
+        std::min<uint64_t>(monster_outbound.size(),uint64_t(companion)*snapshot_chunk_bytes);
+}
+static void stop_pacing(){
+    if(!outbound_paced)return;
+    outbound_paced=false;session_wire::set_transfer_rate(0);
+}
+// Returns how many chunks may be under way.
+static uint32_t pace_outbound(clock::time_point now,uint32_t acknowledged){
+    if(!outbound_paced){
+        outbound_paced=true;outbound_started=now;
+        outbound_rate.begin(now,outbound_expected_peers);session_wire::set_transfer_rate(outbound_rate.rate());
+        LOG_NET_INFO("[SNAPSHOT] Transfer started id={} bytes={} peers={} rate_bytes_s={}",outbound_id,outbound_bytes(outbound_chunks()),outbound_expected_peers,outbound_rate.rate());
+    }
+    const auto path=session_wire::transfer_path();const auto confirmed=outbound_bytes(acknowledged);
+    if(outbound_rate.update(now,confirmed,outbound_bytes(outbound_next())-confirmed,path.ping_ms)){
+        session_wire::set_transfer_rate(outbound_rate.rate());
+        LOG_NET_INFO("[SNAPSHOT] Transfer rate_bytes_s={} arrived_bytes_s={} ping_ms={} acknowledged_bytes={}",outbound_rate.rate(),outbound_rate.goodput(),path.ping_ms,confirmed);
+    }
+    return std::max(1u,std::min(outbound_rate.window_bytes(),path.window_bytes)/snapshot_chunk_bytes);
+}
 namespace network_meta=network_identity_metadata;
 static std::optional<network_meta::Metadata> incoming_network,outbound_network;
 static network_meta::Receipt outbound_network_receipt;
@@ -140,7 +169,7 @@ static void fail(const std::string& error) {
     if(ordered_snapshot&&ordered_failure.empty())ordered_failure=error;
     snapshot_world_valid=false;
     game::network_identity::invalidate_world("snapshot transfer failed: "+error);
-    receiving=false; load_pending=false; outbound_active=false; outbound.stop(); monster_outbound.stop(); buffer.stop(); monster_buffer.stop(); status="Snapshot fehlgeschlagen: "+error;
+    receiving=false; load_pending=false; outbound_active=false; stop_pacing(); outbound.stop(); monster_outbound.stop(); buffer.stop(); monster_buffer.stop(); status="Snapshot fehlgeschlagen: "+error;
     LOG_NET_ERROR("[SNAPSHOT] {}",error);
     if(!snapshot_host()) {
         try { message({{"type","snapshot_error"},{"id",incoming_id},{"cause",error}},1); }
@@ -470,7 +499,9 @@ void tick_snapshot_sync() {
         if((receiving||load_pending||outbound_active)&&!session_wire::connected()) throw std::runtime_error("snapshot transport ended: "+session_wire::failure_reason());
         uint32_t acknowledged=outbound_next();
         for(const auto& [peer,state]:outbound_peers) acknowledged=std::min(acknowledged,state.next);
-        for(int sent=0;sent<4&&outbound_active&&(outbound.active()||monster_outbound.active())&&outbound_peers.size()==outbound_expected_peers&&outbound_next()<outbound_chunks()&&outbound_next()-acknowledged<snapshot_window_chunks;++sent) {
+        const bool sending=outbound_active&&(outbound.active()||monster_outbound.active())&&outbound_peers.size()==outbound_expected_peers;
+        const auto window=sending?pace_outbound(snapshot_now(),acknowledged):0;
+        for(int sent=0;sent<outbound_chunks_per_tick&&sending&&outbound_next()<outbound_chunks()&&outbound_next()-acknowledged<window;++sent) {
             const auto index=outbound_next(); std::vector<uint8_t> chunk; std::string error;
             auto& source=index<outbound.chunks()?outbound:monster_outbound;
             if(!source.next(chunk,error))throw std::runtime_error(error);
@@ -480,7 +511,9 @@ void tick_snapshot_sync() {
         }
         if(outbound_active&&(outbound.active()||monster_outbound.active())&&acknowledged==outbound_chunks()) {
             std::string error; if(!outbound.finish(error)||(!outbound_monsters.is_null()&&!monster_outbound.finish(error))) throw std::runtime_error(error);
-            LOG_NET_INFO("[SNAPSHOT] Transfer byte-acknowledged id={} bytes={} chunks={}",outbound_id,outbound.size(),outbound_chunks());
+            stop_pacing();
+            LOG_NET_INFO("[SNAPSHOT] Transfer byte-acknowledged id={} bytes={} chunks={} elapsed_ms={}",outbound_id,outbound.size(),outbound_chunks(),
+                std::chrono::duration_cast<std::chrono::milliseconds>(snapshot_now()-outbound_started).count());
         }
         if(outbound_active&&outbound_peers.size()==outbound_expected_peers) {
             bool loaded=true; for(const auto& [peer,state]:outbound_peers) loaded=loaded&&state.loaded;

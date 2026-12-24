@@ -31,6 +31,7 @@ bool retire_ordered_snapshot(const game::ordered_session::ProofOwner* owner,std:
                 if(native.held||!native.native_task_retired){error="Ordered snapshot retirement awaits actual NativeOpen task/file retirement";return false;}
             }else if(native.held&&!game::native_open_runtime::retire_unstarted(identity.native_generation,error))return false;
         }
+        stop_pacing();
         if(!outbound.retire(error)||!monster_outbound.retire(error)||!buffer.retire(error)||!monster_buffer.retire(error))return false;
         ordered_last_retirement={{"session",identity.session},{"snapshot_uuid",identity.snapshot_uuid},{"native_generation",identity.native_generation},
             {"failure",ordered_failure.empty()?snapshot_failure:ordered_failure},{"runtime_failure",runtime.failure}};

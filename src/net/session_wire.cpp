@@ -13,6 +13,7 @@
 #include "mt2mp/net/session.h"
 #include "mt2mp/net/local_session.h"
 #include "mt2mp/net/snapshot_sync.h"
+#include "mt2mp/net/transfer_rate.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/logger.h"
 #include "mt2mp/core/plugin_stop.h"
@@ -68,6 +69,14 @@ struct Wire {
 };
 std::unique_ptr<Wire> wire;
 link::SteamMessagesApi messages_api;
+link::SteamConfigApi config_api;
+// Outside a world transfer. Steam's own 256 KB/s would make the save copy of a large world take minutes; that
+// copy limits itself through its small window.
+constexpr uint32_t normal_send_rate=1024u*1024u;
+constexpr uint32_t steam_buffer_bytes=TransferRate::window_maximum+2u*1024u*1024u;
+// The relay ends a connection whose queue passes 8 MB, and the Host queues one window per receiver.
+constexpr uint32_t relay_window_bytes=1024u*1024u;
+bool steam_buffers_set=false;
 constexpr auto pump_interval=std::chrono::milliseconds(250);
 std::mutex pump_mutex;
 std::condition_variable pump_wake;
@@ -132,6 +141,13 @@ bool initialize_api(std::string& error) {
     if(!link::load_steam_messages_api(value,cause)||!link::register_steam_messages_callbacks(cause))
         return fail("installed Steam messages API unavailable: "+cause,error);
     messages_api=value;
+    if(!link::load_steam_config_api(config_api,cause))LOG_NET_WARN("[SessionWire] Steam send rate stays at its default: {}",cause);
+    else{
+        steam_buffers_set=link::set_steam_buffers(config_api,steam_buffer_bytes);
+        const bool rate=link::set_steam_send_rate(config_api,normal_send_rate);
+        if(steam_buffers_set&&rate)LOG_NET_INFO("[SessionWire] Steam send rate set bytes_per_second={} buffer_bytes={}",normal_send_rate,steam_buffer_bytes);
+        else LOG_NET_WARN("[SessionWire] Steam refused its network settings buffers={} rate={}",steam_buffers_set,rate);
+    }
     return true;
 }
 bool start_wire(std::string& error){
@@ -183,7 +199,9 @@ bool tick(std::string& error) {
         if(!binding(error,false)||!prepare(error))return false;
         {std::lock_guard lock(pump_mutex);if(!pump_failure.empty())return fail(pump_failure,error);}
         auto& session=*wire->session;
-        if(!pump)session.service(Clock::now());
+        // The session thread keeps the heartbeat alive while a frame is blocked; packets are picked up here, so
+        // they wait for a frame and not for that thread's interval.
+        session.service(Clock::now());
         if(session.state()==session::State::Ended)return fail(failure_text(session.failure()),error);
         if(session.connected())epoch_connected=true;
         follow_session(session);
@@ -219,6 +237,21 @@ bool send(uint8_t channel,const uint8_t* bytes,uint32_t size,uint64_t target) {
         return true;
     }
     catch(const std::exception& e){return fail(e.what(),error);}
+}
+TransferPath transfer_path(){
+    TransferPath path;
+    if(local()){path.window_bytes=relay_window_bytes;return path;}
+    path.window_bytes=steam_buffers_set?TransferRate::window_maximum:TransferRate::window_minimum;
+    if(!wire)return path;
+    const auto departed=wire->session->departed();
+    for(uint8_t slot=1;slot<=link::max_slot;++slot)
+        if(ids[slot]&&slot!=own&&!(departed&(1u<<(slot-1))))path.ping_ms=std::max(path.ping_ms,wire->link->ping_ms(slot));
+    return path;
+}
+void set_transfer_rate(uint32_t bytes_per_second){
+    if(local()||!config_api.complete())return;
+    const auto rate=bytes_per_second?bytes_per_second:normal_send_rate;
+    if(!link::set_steam_send_rate(config_api,rate))LOG_NET_WARN("[SessionWire] Steam refused the send rate bytes_per_second={}",rate);
 }
 void register_handler(uint8_t channel,SidecarHandler handler) {
     if(local()){register_local_handler(channel,std::move(handler));return;}
