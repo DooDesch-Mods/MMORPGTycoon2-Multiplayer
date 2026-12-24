@@ -113,20 +113,22 @@ public:
 inline fs::path verified_write_root(const fs::path& runtime,const char* actual) {
     return actual_write(bind(runtime),actual);
 }
+// A file of the mod inside its verified world folder: absent or a regular file, never a link or directory.
+inline void regular_or_absent(const fs::path& file) {
+    const auto attributes=GetFileAttributesW(file.c_str());
+    if(attributes==INVALID_FILE_ATTRIBUTES) {
+        const auto cause=GetLastError();
+        if(cause!=ERROR_FILE_NOT_FOUND&&cause!=ERROR_PATH_NOT_FOUND)
+            throw std::runtime_error("Framework snapshot attributes unavailable Win32="+std::to_string(cause));
+    }else if(attributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY))
+        throw std::runtime_error("Framework snapshot file reparse or directory refused");
+}
 inline fs::path snapshot(const fs::path& runtime,const char* actual,const std::string& world,const std::string& uuid,bool create) {
     const auto b=bind(runtime);
     const auto path=net::snapshot_world_path::physical(actual_write(b,actual),world,uuid);
     private_profile::DirectoryPins pins;
     pins.verify(path.parent_path(),create);
-    for(auto file:{path,fs::path(path.wstring()+L".incoming")}) {
-        const auto attributes=GetFileAttributesW(file.c_str());
-        if(attributes==INVALID_FILE_ATTRIBUTES) {
-            const auto cause=GetLastError();
-            if(cause!=ERROR_FILE_NOT_FOUND&&cause!=ERROR_PATH_NOT_FOUND)
-                throw std::runtime_error("Framework snapshot attributes unavailable Win32="+std::to_string(cause));
-        }else if(attributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY))
-            throw std::runtime_error("Framework snapshot file reparse or directory refused");
-    }
+    for(const auto& file:{path,fs::path(path.wstring()+L".incoming")})regular_or_absent(file);
     return path;
 }
 }

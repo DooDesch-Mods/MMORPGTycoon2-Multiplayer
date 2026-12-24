@@ -157,6 +157,13 @@ public:
         if(read!=expected) { error="snapshot source EOF offset="+std::to_string(offset_)+" actual="+std::to_string(read)+" required="+std::to_string(expected); return false; }
         offset_+=read; ++index_; return true;
     }
+    // Leaves out the first `chunks` chunks, which every receiver already holds.
+    bool skip(uint32_t chunks,std::string& error) {
+        if(!active_||index_||chunks>this->chunks()) { error="snapshot sender skip requires an unsent source and at most "+std::to_string(this->chunks())+" chunks actual="+std::to_string(chunks); return false; }
+        LARGE_INTEGER position{}; position.QuadPart=LONGLONG(std::min<uint64_t>(total_,uint64_t(chunks)*snapshot_chunk_bytes));
+        if(!SetFilePointerEx(file_.get(),position,nullptr,FILE_BEGIN)) { error="snapshot source seek Win32="+std::to_string(GetLastError()); return false; }
+        offset_=uint64_t(position.QuadPart); index_=chunks; return true;
+    }
     bool finish(std::string& error) {
         if(!active_||offset_!=total_) { error="snapshot sender incomplete actual="+std::to_string(offset_)+" required="+std::to_string(total_); return false; }
         uint64_t actual=0;
@@ -189,7 +196,9 @@ private:
 };
 class SnapshotBuffer {
 public:
-    bool begin(uint64_t length,uint32_t chunks,const std::filesystem::path& staging,const std::filesystem::path& target,const std::string& digest,std::string& error) {
+    // With `resume` the staging file belongs to this content and not to one attempt: whole chunks an earlier
+    // attempt left in it count as received, and it stays for the next attempt when this one ends early.
+    bool begin(uint64_t length,uint32_t chunks,const std::filesystem::path& staging,const std::filesystem::path& target,const std::string& digest,std::string& error,bool resume=false) {
         if(active_) { error="snapshot receiver already active"; return false; }
         if(!length||length>snapshot_max_bytes) { error="snapshot byte limit actual="+std::to_string(length)+" required=1.."+std::to_string(snapshot_max_bytes); return false; }
         if(chunks!=(length+snapshot_chunk_bytes-1)/snapshot_chunk_bytes) { error="snapshot chunk count differs from byte length"; return false; }
@@ -199,9 +208,9 @@ public:
             if(exists) { error="snapshot target already exists; refusing overwrite"; return false; }
             hash_=std::make_unique<SnapshotSha256>();
         } catch(const std::exception& failure) { error=failure.what(); return false; }
-        if(!file_.open(staging,GENERIC_WRITE,CREATE_NEW,error)) { hash_.reset(); return false; }
-        total_=length; chunks_=chunks; count_=0; written_=0; staging_=staging; target_=target; digest_=digest; active_=true; committed_=false;
-        return true;
+        if(!file_.open(staging,resume?GENERIC_READ|GENERIC_WRITE:GENERIC_WRITE,resume?OPEN_ALWAYS:CREATE_NEW,error)) { hash_.reset(); return false; }
+        total_=length; chunks_=chunks; count_=0; written_=0; staging_=staging; target_=target; digest_=digest; active_=true; committed_=false; resume_=resume;
+        return !resume||keep_received(error);
     }
     bool add(uint32_t index,const uint8_t* data,size_t length,std::string& error) {
         if(!active_) { error="snapshot receiver inactive"; return false; }
@@ -217,7 +226,7 @@ public:
     }
     bool commit(std::string& error) {
         if(!complete()) { error="snapshot incomplete bytes="+std::to_string(written_)+" required="+std::to_string(total_)+" chunks="+std::to_string(count_)+" required="+std::to_string(chunks_); return reject(); }
-        try { if(hash_->finish()!=digest_) { error="snapshot SHA256 mismatch"; return reject(); } }
+        try { if(hash_->finish()!=digest_) { error="snapshot SHA256 mismatch"; if(resume_)discard(error); return reject(); } }
         catch(const std::exception& failure) { error=failure.what(); return reject(); }
         if(!FlushFileBuffers(file_.get())) { error="snapshot staging flush Win32="+std::to_string(GetLastError()); return reject(); }
         uint64_t actual=0;
@@ -244,6 +253,29 @@ public:
     const std::filesystem::path& target() const { return target_; }
 private:
     bool reject() { stop(); return false; }
+    bool keep_received(std::string& error) {
+        LARGE_INTEGER size{};
+        if(!GetFileSizeEx(file_.get(),&size)) { error="snapshot staging size Win32="+std::to_string(GetLastError()); return reject(); }
+        const auto stored=uint64_t(size.QuadPart);
+        const auto kept=stored==total_?total_:stored>total_?0:stored/snapshot_chunk_bytes*snapshot_chunk_bytes;
+        std::vector<uint8_t> chunk(snapshot_chunk_bytes);
+        while(written_<kept) {
+            const auto expected=DWORD(std::min<uint64_t>(chunk.size(),kept-written_)); DWORD read=0;
+            if(!ReadFile(file_.get(),chunk.data(),expected,&read,nullptr)||read!=expected) { error="snapshot staging read offset="+std::to_string(written_)+" Win32="+std::to_string(GetLastError()); return reject(); }
+            try { hash_->add(chunk.data(),read); }
+            catch(const std::exception& failure) { error=failure.what(); return reject(); }
+            written_+=read; ++count_;
+        }
+        // Bytes past the last whole chunk are sent again.
+        LARGE_INTEGER end{}; end.QuadPart=LONGLONG(kept);
+        if(!SetFilePointerEx(file_.get(),end,nullptr,FILE_BEGIN)||!SetEndOfFile(file_.get())) { error="snapshot staging truncate Win32="+std::to_string(GetLastError()); return reject(); }
+        return true;
+    }
+    // Content that does not match its checksum would fail every later attempt as well.
+    void discard(std::string& error) {
+        if(!file_.close(&error))return;
+        if(!DeleteFileW(snapshot_api_path(staging_).c_str()))error+="; staging delete Win32="+std::to_string(GetLastError());
+    }
     SnapshotFileHandle file_;
     std::string retirement_error_;
     std::unique_ptr<SnapshotSha256> hash_;
@@ -251,6 +283,6 @@ private:
     std::string digest_;
     uint64_t total_=0,written_=0;
     uint32_t chunks_=0,count_=0;
-    bool active_=false,committed_=false;
+    bool active_=false,committed_=false,resume_=false;
 };
 }
