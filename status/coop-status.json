@@ -509,12 +509,12 @@
       "group": "start-save-and-leave",
       "name": "Host leaves or crashes",
       "internal_status": "partial",
-      "note": "A failed host session shows its cause to everyone. A normal host leave is unchecked.",
+      "note": "A host crash or failure shows its cause to everyone. A normal host leave is unchecked.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.39",
         "game_build": "26719430",
-        "date": "2026-12-11",
-        "evidence": "lab chain host_failure_notice run 0f24d355 (local lab run, not in the repo), lab build"
+        "date": "2026-12-24",
+        "evidence": "lab chain lobby_tour run 422b895e (local lab run, not in the repo), 70 of 70"
       },
       "risk": null,
       "risk_family": null,
@@ -528,13 +528,13 @@
       "id": "client-leaves-midgame",
       "group": "start-save-and-leave",
       "name": "A friend leaves mid-game",
-      "internal_status": "implemented_untested",
+      "internal_status": "confirmed",
       "note": "The world reloads and goes on, also for a host who is left alone. The friend can join again.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.33",
+        "mod_version": "0.1.0-beta.39",
         "game_build": "26719430",
-        "date": "2026-12-11",
-        "evidence": "lab chain client_leave_clean run 85cb3d65 (local lab run, not in the repo), 5 of 5"
+        "date": "2026-12-24",
+        "evidence": "lab chain lobby_tour run 422b895e (local lab run, not in the repo), 70 of 70"
       },
       "risk": null,
       "risk_family": null,
@@ -548,13 +548,13 @@
       "id": "connection-lost",
       "group": "start-save-and-leave",
       "name": "Connection lost notice",
-      "internal_status": "implemented_untested",
-      "note": "Shows when the connection ends. Leaving while a world loads is not yet tried in game.",
+      "internal_status": "partial",
+      "note": "A lost host is named and leaving works. Leaving while a world loads is not yet tried.",
       "last_checked": {
-        "mod_version": "0.1.0-beta.32",
+        "mod_version": "0.1.0-beta.39",
         "game_build": "26719430",
-        "date": "2026-12-11",
-        "evidence": "lab chain host_kill_loading run 3e74e742 (local lab run, not in the repo)"
+        "date": "2026-12-24",
+        "evidence": "lab chain lobby_tour run 422b895e (local lab run, not in the repo), 70 of 70"
       },
       "risk": null,
       "risk_family": null,
@@ -587,9 +587,9 @@
     {
       "id": "lobby-locked-during-play",
       "group": "start-save-and-leave",
-      "name": "Lobby locked while playing",
+      "name": "Lobby locked while a world loads",
       "internal_status": "implemented_untested",
-      "note": "The lobby should close to new players while you play. Not yet tried.",
+      "note": "The lobby takes no new players while a world loads. Not yet tried.",
       "last_checked": null,
       "risk": null,
       "risk_family": null,

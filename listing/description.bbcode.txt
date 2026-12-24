@@ -13,11 +13,11 @@ Build one MMO world together over Steam. Early beta.
 
 <!-- status:status:begin -->
 [img]https://raw.githubusercontent.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/main/docs/images/coop-status.png[/img]
-[b]15% proven in co-op, 91% built.[/b] Proven means two players saw it work in game.
+[b]16% proven in co-op, 91% built.[/b] Proven means two players saw it work in game.
 [list]
-[*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Create a new world together, Receive the Host's world, Start together with matching worlds, Join a game that is already running and 8 more.
+[*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Load a saved world together, Create a new world together, Receive the Host's world, Start together with matching worlds, Join a game that is already running and 9 more.
 [*][color=#2A9D8F][b]Needs retest[/b][/color]: 5 features that worked in an earlier beta.
-[*][color=#E0A800][b]Partly works[/b][/color] 11, [color=#E07B00][b]Untested[/b][/color] 104, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
+[*][color=#E0A800][b]Partly works[/b][/color] 12, [color=#E07B00][b]Untested[/b][/color] 102, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
 [/list]
 [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op]Full list on GitHub[/url]
 
