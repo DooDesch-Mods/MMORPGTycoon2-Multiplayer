@@ -97,6 +97,7 @@ static json host_failure_notice=nullptr;
 static uint32_t outbound_queued_chunks=0;
 // Paces the chunks from the moment every receiver is ready until the last byte is acknowledged.
 static TransferRate outbound_rate;
+static TransferMeter transfer_meter;
 static bool outbound_paced=false;
 static clock::time_point outbound_started;
 constexpr int outbound_chunks_per_tick=16;
@@ -116,11 +117,12 @@ static uint32_t pace_outbound(clock::time_point now,uint32_t& acknowledged){
         for(const auto& [peer,state]:outbound_peers)held=std::min(held,state.held);
         if(held&&!outbound.skip(held,error))throw std::runtime_error(error);
         acknowledged=outbound_queued_chunks=held;
-        outbound_paced=true;outbound_started=now;
+        outbound_paced=true;outbound_started=now;transfer_meter.reset();
         outbound_rate.begin(now,outbound_expected_peers,outbound_bytes(held));session_wire::set_transfer_rate(outbound_rate.rate());
         LOG_NET_INFO("[SNAPSHOT] Transfer started id={} bytes={} held_bytes={} peers={} rate_bytes_s={}",outbound_id,outbound_bytes(outbound_chunks()),outbound_bytes(held),outbound_expected_peers,outbound_rate.rate());
     }
     const auto path=session_wire::transfer_path();const auto confirmed=outbound_bytes(acknowledged);
+    transfer_meter.add(now,confirmed);
     if(outbound_rate.update(now,confirmed,outbound_bytes(outbound_next())-confirmed,path.ping_ms)){
         session_wire::set_transfer_rate(outbound_rate.rate());
         LOG_NET_INFO("[SNAPSHOT] Transfer rate_bytes_s={} arrived_bytes_s={} ping_ms={} acknowledged_bytes={}",outbound_rate.rate(),outbound_rate.goodput(),path.ping_ms,confirmed);
@@ -391,7 +393,7 @@ static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length)
         if(snapshot_failed) LOG_NET_INFO("[SNAPSHOT] New transfer accepted after failure id={} discarded_events={}",id,discarded_after_failure);
         snapshot_failed=false; discarded_after_failure=0; snapshot_failure.clear();
         host_failure_notice=nullptr;
-        incoming_id=id; incoming_hash=hash; incoming_world_name=world_name; incoming_software=software; incoming_epoch=software_epoch(id); incoming_started=snapshot_now(); incoming_load={}; receiving=true; status="Snapshot wird empfangen";
+        incoming_id=id; incoming_hash=hash; incoming_world_name=world_name; incoming_software=software; incoming_epoch=software_epoch(id); incoming_started=snapshot_now(); incoming_load={}; receiving=true; transfer_meter.reset(); status="Snapshot wird empfangen";
         incoming_network=std::move(metadata); incoming_network_error.clear(); last_loaded_ack=nullptr;
         snapshot_world_valid=false;
         LOG_NET_INFO("[SNAPSHOT] Manifest accepted id={} bytes={} held_bytes={}",id,buffer.size(),buffer.written_bytes());
@@ -423,6 +425,7 @@ static void receive_chunk(uint64_t sender,const uint8_t* data,uint32_t length) {
             if(monster_buffer.complete()&&!monster_buffer.commit(error))throw std::runtime_error(error);
         }
         incoming_started=snapshot_now();
+        transfer_meter.add(incoming_started,buffer.written_bytes()+(incoming_monsters.is_null()?0:monster_buffer.written_bytes()));
         message({{"type","snapshot_chunk_ack"},{"id",id},{"next",buffer.received_count()+(incoming_monsters.is_null()?0:monster_buffer.received_count())}},1);
         if(!buffer.committed()||(!incoming_monsters.is_null()&&!monster_buffer.committed()))return;
         complete_receive();
@@ -696,7 +699,7 @@ nlohmann::json snapshot_progress() {
         else if(!last_loaded.empty()&&last_loaded==incoming_id) phase="active";
     }
     return {{"direction",host?"send":"receive"},{"id",host?outbound_id:incoming_id},{"phase",phase},{"state",status},
-        {"bytes_total",total},{"chunks_total",chunks},{"bytes_queued",host?byte_offset(outbound_queued_chunks):0},
+        {"bytes_total",total},{"bytes_per_second",(host?outbound_paced:receiving)?transfer_meter.per_second():0},{"chunks_total",chunks},{"bytes_queued",host?byte_offset(outbound_queued_chunks):0},
         {"initial_covered_witness",{{"attempted",ordered_covered_attempted},{"hashes",ordered_covered_hashes},{"ready_sha256",ordered_covered_ready_hash},{"evidence_path",ordered_covered_evidence_path},{"complete_world_state",false}}},
         {"last_ordered_retirement",ordered_last_retirement},{"chunks_queued",host?outbound_queued_chunks:0},{"bytes_written",host?0:buffer.written_bytes()+(companion.is_null()?0:monster_buffer.written_bytes())},{"chunks_received",host?0:buffer.received_count()+(companion.is_null()?0:monster_buffer.received_count())},
         {"acknowledged_min",host?acknowledged:0},{"bytes_acknowledged_min",host?byte_offset(acknowledged):0},
