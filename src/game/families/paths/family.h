@@ -10,7 +10,8 @@ inline bool evidence(const Request& r) {
 }
 inline constexpr ActionRow actions[]{{Action::PlacePath}, {Action::RemovePath}, {Action::PlaceWall}, {Action::PlacePass}, {Action::RemoveWorldPath},
     {Action::PlaceBridge}, {Action::PlaceRoute}};
-inline constexpr std::string_view hooks[]{"Path actions", "Wall/Pass path capture"};
+inline constexpr std::string_view hooks[]{"Path actions", "Wall/Pass path capture", "Travel route capture: flight route between two buildings",
+    "Travel route capture: teleporter route between two buildings", "Travel route capture: vehicle route between two buildings"};
 inline constexpr Family family{
     .name = "paths",
     .actions = actions,
