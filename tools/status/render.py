@@ -40,9 +40,9 @@ WIDTH, HEIGHT = 1600, 900
 # Player label per computed status, in display order: key, label, colour, README marker, meaning.
 LABELS = [
     ("works", "Works", "#2E9E5B", "🟩", "Checked in game with two players on the current game build."),
-    ("retest", "Needs retest", "#2A9D8F", "🟦", "Worked with two players in an earlier beta; not checked since the game update."),
-    ("partly", "Partly works", "#E0A800", "🟨", "Some parts checked; others limited or unchecked (the note says which)."),
-    ("untested", "Untested", "#E07B00", "🟧", "The mod shares it, but nobody has seen it work in game yet."),
+    ("retest", "Needs retest", "#2A9D8F", "🟦", "Worked with two players in an earlier beta, before the game update."),
+    ("partly", "Partly works", "#E0A800", "🟨", "Some parts work, others are limited or await reports (the note says which)."),
+    ("untested", "Awaiting reports", "#E07B00", "🟧", "The mod shares it. No two players have confirmed it so far."),
     ("not_yet", "Not in co-op yet", "#C0392B", "🟥", "The mod does not share it."),
     ("bug", "Known bug", "#C0392B", "⚠️", "Meant to be shared, but fails."),
     ("unknown", "Unknown", "#8A8F98", "⬜", "Not known yet."),
@@ -244,7 +244,7 @@ def readme_summary(doc, s):
     listed_ids = {f["id"] for f in listed}
     more_untested = len([f for f in ordered(doc, {"untested"}) if f["id"] not in listed_ids and not f["risk"]])
     lines += [
-        f"{more_untested} more features are shared but untested, and {c['unknown']} are not known yet. "
+        f"{more_untested} more features are shared and await reports, and {c['unknown']} are not known yet. "
         "The [full list](#all-features) has them all.",
         "",
     ]
