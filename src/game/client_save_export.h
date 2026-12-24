@@ -117,7 +117,9 @@ public:
         destination_=local_destination;private_profile::DirectoryPins pins;pins.verify(destination_.parent_path());
         require(local_staging.is_absolute()&&!private_profile::equal(local_staging,destination_.parent_path()),
             "export staging must be separate from the native save directory");pins.verify(local_staging);
-        verified_native_=local_staging/net::snapshot_world_path::utf8_path("export-"+expected.nonce+".vrz");
+        // The staging directory already carries the nonce. A second nonce in the file name takes long
+        // profile paths past the 259 characters that the Win32 file calls accept.
+        verified_native_=local_staging/L"export.vrz";
         auto native_partial=verified_native_;native_partial+=L".incoming";
         auto companion_target=sidecar(verified_native_),companion_partial=companion_target;companion_partial+=L".incoming";
         std::string error;require(native_.begin(offer_.native.bytes,uint32_t((offer_.native.bytes+net::snapshot_chunk_bytes-1)/net::snapshot_chunk_bytes),

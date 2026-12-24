@@ -24,7 +24,7 @@ public:
         files_[0].target=metadata(target);files_[1].target=sidecar(target);files_[2].target=target;
         for(size_t i=0;i<files_.size();++i){auto& file=files_[i];
             file.existed=selected_snapshot::regular(file.target,false);if(file.existed)file.old_file=hash(file.target);
-            file.backup=staging/net::snapshot_world_path::utf8_path("previous-"+nonce+"-"+std::to_string(i));
+            file.backup=staging/net::snapshot_world_path::utf8_path("previous-"+std::to_string(i));
             file.prepared=target.parent_path()/net::snapshot_world_path::utf8_path(".mt2-export-"+nonce+"-"+std::to_string(i));
             require(!selected_snapshot::regular(file.backup,false)&&!selected_snapshot::regular(file.prepared,false),"publication nonce was already used");
         }
