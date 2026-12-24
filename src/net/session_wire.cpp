@@ -272,8 +272,9 @@ void suspend_actions(){
 void set_local_build(const session_binding::Build& build){
     if(!session_binding::complete(build))throw std::runtime_error("Multiplayer build identity is incomplete");
     own_build=build;local_build_set=true;
-    LOG_NET_INFO("[SessionWire] Build identity multiplayer={} framework={} plugin={} framework_file={} game={}",
-        build.multiplayer,build.framework,build.plugin_sha256,build.framework_sha256,build.game_sha256);
+    LOG_NET_INFO("[SessionWire] Build identity multiplayer={} framework={} plugin={} framework_file={} game={} game_data={}",
+        build.multiplayer,build.framework,build.plugin_sha256,build.framework_sha256,build.game_sha256,
+        build.game_data_sha256.empty()?"unchanged":build.game_data_sha256);
 }
 const session_binding::Build& local_build(){return own_build;}
 void close_transport(){

@@ -558,6 +558,23 @@ def source_files(source, args, metagame=None):
     return files
 
 
+def mod_files(packages):
+    """Copy plan of further mods for one of the two games, by default none."""
+    files = {}
+    for package in packages or ():
+        package = checked_source(package)
+        identifier = read_json(safe_path(package / "mod.json", package)).get("id")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", identifier):
+            raise LaunchError(f"mod.json without a usable id: {package}")
+        if identifier in ("doodesch.multiplayer", "doodesch.profiler"):
+            raise LaunchError(f"{identifier} has its own launch option")
+        for path in package.rglob("*"):
+            safe_path(path, package)
+            if path.is_file():
+                files[f"profile/mods/{identifier}/{path.relative_to(package).as_posix()}"] = path
+    return files
+
+
 def copy_immutable_archive(source, destination, root, digest):
     store_root = root.parent if root.parent.name.lower() == "_mptest" else root
     store = safe_path(store_root / "immutable-archives", store_root)
@@ -774,15 +791,17 @@ def launch(args, processes):
     reject_pending(root, previous)
     metagame = load_metagame_fixture(getattr(args, "metagame_fixture", None))
     files = source_files(source, args, metagame) if metagame is not None else source_files(source, args)
+    host_mods, client_mods = (mod_files(getattr(args, name, None)) for name in ("host_mod", "client_mod"))
     archive_previous(root, previous)
     prune_runs(root, previous, getattr(args, "keep_runs", 3), processes)
     run_id = str(uuid.uuid4())
     runtimes = [root / "runs" / run_id / ("host" if peer == 1 else f"client-{peer - 1}") for peer in range(1, args.players + 1)]
     for runtime in runtimes:
+        planned = {**files, **(host_mods if runtime.name == "host" else client_mods)}
         if metagame is not None:
-            prepare_instance(runtime, root, files, metagame)
+            prepare_instance(runtime, root, planned, metagame)
         else:
-            prepare_instance(runtime, root, files)
+            prepare_instance(runtime, root, planned)
     reservations = reserve_ports([args.relay_port, *range(args.control_port, args.control_port + args.players)])
     session, token = secrets.randbits(64) or 1, uuid.uuid4().hex
     manifest = {"schema_version": 1, "run_id": run_id, "owner": {"kind": "MPTest", "run_id": run_id},
@@ -901,6 +920,8 @@ def parser():
     result.add_argument("--framework-runtime", type=Path)
     result.add_argument("--sidecar", type=Path)
     result.add_argument("--profiler-package", type=Path)
+    result.add_argument("--host-mod", type=Path, action="append", help="Folder of a further mod for the Host game only; repeatable")
+    result.add_argument("--client-mod", type=Path, action="append", help="Folder of a further mod for the Client game only; repeatable")
     result.add_argument("--metagame-fixture", type=Path, help="Explicit owned _MPTest metagame.vrt receipt; never imports a whole profile")
     result.add_argument("--stock-steam-sha256")
     result.add_argument("--transport", choices=("loopback", "steam"), default="loopback")

@@ -278,6 +278,17 @@ class FrameworkLauncherTests(unittest.TestCase):
                 self.assertEqual((Path(record["framework_profile"]) / "mods/doodesch.profiler/MT2Profiler.dll").read_bytes(), b"profiler")
                 self.assertEqual(set(record["installed_binary_sha256"]), set(launcher.MODULES))
 
+    def test_further_mods_reach_only_the_chosen_game(self):
+        package = self.home / "data-mod"
+        package.mkdir()
+        launcher.atomic_json(package / "mod.json", {"id": "example.data", "type": "lua", "entry": "main.lua"})
+        (package / "main.lua").write_bytes(b"-- data")
+        self.args.host_mod = [package]
+        _, manifest = self.launch()
+        installed = {Path(record["runtime_root"]).name: (Path(record["framework_profile"]) / "mods/example.data/main.lua").exists()
+                     for record in manifest["processes"] if record["role"] == "game"}
+        self.assertEqual(installed, {"host": True, "client-1": False})
+
     def test_second_run_is_fresh_retains_previous_profile_and_manifest(self):
         _, previous = self.launch()
         old_runtime = Path(next(r for r in previous["processes"] if r["role"] == "game")["runtime_root"])
