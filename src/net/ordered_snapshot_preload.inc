@@ -13,7 +13,7 @@ static bool ordered_owner(OrderedSnapshotIdentity& out,std::string& error){
     const auto before=session_wire::session_id();
     if(!before){error="info: awaiting explicit ordered session membership preparation";return false;}
     if(!session_wire::read_binding(out.members,out.lobby,out.local_peer,error,ordered_original_cohort))return false;
-    if(!session_wire::connected()||before!=session_wire::session_id()||(!ordered_original_cohort&&session_wire::membership_pending())||
+    if(!session_wire::connected()||before!=session_wire::session_id()||(!ordered_original_cohort&&session_wire::start_blocked())||
        !out.lobby||out.local_peer<1||out.local_peer>4||out.members[0]||!out.members[1]||!out.members[out.local_peer]){
         error="Ordered preload requires acknowledged stable physical session membership";return false;
     }

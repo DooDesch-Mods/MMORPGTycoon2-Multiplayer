@@ -1,6 +1,9 @@
 bool membership_pending(){
     return local()?local_membership_pending():bound&&!ended&&latched_pending;
 }
+bool start_blocked(){
+    return local()?local_membership_pending():bound&&!ended&&latched_start_blocked;
+}
 uint8_t membership_retirement_mask(){
     return local()?local_membership_retirement_mask():latched_retirement;
 }

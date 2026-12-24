@@ -325,7 +325,7 @@ bool retire_lobby(std::string& error){
     if(SteamMatchmaking::instance().in_lobby()){error="wire retirement requires confirmed lobby absence";return false;}
     const auto closed=stop_wire(true,true);
     if(closed)LOG_NET_INFO("[SessionWire] Steam sessions closed at lobby retirement count={}",closed);
-    lost_members.clear();joins={};own_join=0;followed_departed=0;epoch_connected=false;latched_pending=false;latched_retirement=0;
+    lost_members.clear();joins={};own_join=0;followed_departed=0;epoch_connected=false;latched_pending=latched_start_blocked=false;latched_retirement=0;
     handlers.erase(9);ids={};lobby=own=current_session=pending_session=last_refresh_session=0;mask=0;bound=ended=actions_suspended=false;
     refresh_allowed=restart_pending=false;observed_slots={};
     failure.clear();last_logged.clear();repeats=retiring_packets=0;error.clear();return true;

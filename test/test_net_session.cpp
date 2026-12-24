@@ -169,6 +169,27 @@ void unanswered_hello(){
     std::string error;const auto a=text("x");
     require(!silent_host.at(2).send(4,a.data(),1,0,error),"an ended session sends nothing");
 }
+void silent_third(){
+    World world(three);world.add(1);world.add(2);world.add(3);
+    world.start(1);world.start(2);
+    world.advance(19000);
+    require(world.at(1).state()==State::Handshaking&&world.at(2).state()==State::Handshaking,"both wait for the third player for 19 s");
+    world.advance(2000);
+    require(world.at(1).connected()&&world.at(1).departed()==0b100,"the Host goes on without the silent third player");
+    require(world.at(2).connected()&&world.at(2).departed()==0&&world.logs[2].has(LogLevel::Warn,"going on without them"),"a silent third player does not throw the Client out");
+    std::string error;const auto a=text("next epoch"),b=text("answer");
+    require(world.at(1).send(4,a.data(),uint32_t(a.size()),2,error)&&world.at(2).send(4,b.data(),uint32_t(b.size()),1,error),"Host and Client send without the third player");
+    world.advance(250);
+    const auto toClient=world.at(2).drain(10),toHost=world.at(1).drain(10);
+    require(toClient.size()==1&&toClient[0].payload==a&&toHost.size()==1&&toHost[0].payload==b,"their messages arrive");
+    world.advance(60000);
+    require(world.at(1).connected()&&world.at(2).connected(),"the pair stays connected");
+    World leaving(three);leaving.add(1);leaving.add(2);leaving.add(3);
+    leaving.start(1);leaving.start(2);leaving.advance(1000);
+    leaving.network.inject(2,3,raw_frame(lobby_id,session_id,103,102,1,link::control_channel,text("{\"type\":\"leave\",\"for_instance\":0}")));
+    leaving.advance(250);
+    require(leaving.at(2).connected()&&leaving.logs[2].has(LogLevel::Info,"left during the handshake"),"a Client does not wait for a player who left during the handshake");
+}
 void leave(){
     World idle(two);idle.add(1);idle.add(2);
     idle.at(1).leave(idle.now);
@@ -295,6 +316,6 @@ void optional_members(){
     require(world.at(1).state()==State::Ended&&world.at(1).failure().detail.find("unsequenced outside the control channel")!=std::string::npos,"an unsequenced application frame is a protocol error");
 }
 int main()try{
-    handshake();ordering();late_acknowledgement();build_identity();silence();unanswered_hello();leave();link_faults();packet_checks();stream_gap();restart();optional_members();
+    handshake();ordering();late_acknowledgement();build_identity();silence();unanswered_hello();silent_third();leave();link_faults();packet_checks();stream_gap();restart();optional_members();
     std::cout<<checks<<" net session cases passed\n";return 0;
 }catch(const std::exception& cause){std::cerr<<cause.what()<<" (check "<<checks<<")\n";return 1;}
