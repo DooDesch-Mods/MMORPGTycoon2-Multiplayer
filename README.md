@@ -6,6 +6,8 @@ Build one MMO world together over Steam.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
+**Code complete, untested:** Beta 38 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
 [Download on Nexus Mods](https://www.nexusmods.com/mmorpgtycoon2/mods/28) | [GitHub releases](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases) | [Changelog](CHANGELOG.md)

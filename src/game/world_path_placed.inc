@@ -178,7 +178,7 @@ uint32_t route(const Plan& plan,const Text* vehicle_name,const Point* points,int
         const auto graph=make(image,graph_bytes);
         call(image,0x5466b0,graph);
         destroy_on_undo(image,graph,path_object);
-        if(vehicle_name->size){
+        if(vehicle_name->length){
             receipt->stage="vehicle";
             receipt->vehicle=new_vehicle(image,vehicle_name,path_object);
             destroy_on_undo(image,graph,receipt->vehicle);
