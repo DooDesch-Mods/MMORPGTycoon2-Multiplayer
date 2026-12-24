@@ -53,8 +53,7 @@ struct Harness {
     Invite invite{[this](lobby::LogLevel, const std::string& text) { log.push_back(text); }};
     Clock::time_point now{std::chrono::seconds(500)};
     uint64_t id = 0;
-    std::string reason;
-    Result poll(Readiness readiness, bool idle = true) { return invite.poll(readiness, idle, now, id, reason); }
+    Result poll(Readiness readiness, bool idle = true, uint64_t current = 0) { return invite.poll(readiness, idle, current, now, id); }
     bool logged(const std::string& part) const {
         for (const auto& line : log) if (line.find(part) != std::string::npos) return true;
         return false;
@@ -65,7 +64,7 @@ void cold_start_waits_for_the_title() {
     Harness h;
     require(h.poll(Readiness::Title) == Result::Idle && !h.invite.pending(), "nothing offered");
     const auto id = lobby_of(77);
-    h.invite.offer(id, Source::CommandLine, h.now);
+    h.invite.offer(id, "", Source::CommandLine, h.now);
     require(h.invite.pending() && h.invite.source() == Source::CommandLine && h.logged("launch argument"), "offered from the launch argument");
     for (int i = 0; i < 5; ++i) {
         h.now += std::chrono::seconds(30);
@@ -76,35 +75,53 @@ void cold_start_waits_for_the_title() {
     require(h.poll(Readiness::Title) == Result::Idle, "handed out once");
 }
 
-void expiry_and_rejections() {
+void expiry_and_answers() {
     Harness h;
-    h.invite.offer(lobby_of(1), Source::CommandLine, h.now);
+    h.invite.offer(lobby_of(1), "", Source::CommandLine, h.now);
     h.now += wait_limit + std::chrono::seconds(1);
     require(h.poll(Readiness::Loading) == Result::Expired && !h.invite.pending() && h.logged("expired before the Title screen"), "a game that never reaches the Title drops the invite");
 
-    h.invite.offer(lobby_of(2), Source::Callback, h.now);
-    require(h.poll(Readiness::InGame) == Result::Rejected && h.reason.find("main menu") != std::string::npos && !h.invite.pending(), "a running world rejects the invite");
-    h.invite.offer(lobby_of(3), Source::Callback, h.now);
-    require(h.poll(Readiness::Title, false) == Result::Rejected && h.logged("pending admission"), "another lobby rejects the invite");
+    require(!h.invite.accept() && !h.invite.dismiss(), "nothing to answer");
+    h.invite.offer(lobby_of(2), "Anna", Source::Callback, h.now);
+    require(h.poll(Readiness::InGame) == Result::Held && h.invite.held() && h.invite.from() == "Anna", "a running world holds the invite");
+    h.now += wait_limit * 2;
+    require(h.poll(Readiness::InGame) == Result::Held && h.poll(Readiness::Loading) == Result::Held && h.poll(Readiness::Title) == Result::Held, "it waits for the player, not for a time");
+    require(h.invite.dismiss() && !h.invite.pending() && h.poll(Readiness::Title) == Result::Idle, "dismissed");
+    h.invite.offer(lobby_of(3), "", Source::Callback, h.now);
+    require(h.poll(Readiness::Title, false, lobby_of(9)) == Result::Held, "another lobby holds the invite");
+    require(h.invite.accept() && !h.invite.held() && h.invite.accepted(), "accepted");
+    h.now += wait_limit * 2;
+    require(h.poll(Readiness::InGame, false) == Result::Waiting && h.poll(Readiness::Title, false) == Result::Waiting && h.poll(Readiness::Loading) == Result::Waiting, "accepted waits for the idle Title");
+    require(h.poll(Readiness::Title) == Result::Ready && h.id == lobby_of(3) && !h.invite.pending(), "and joins there");
+    h.invite.offer(lobby_of(6), "", Source::Callback, h.now);
+    require(h.poll(Readiness::InGame, false, lobby_of(6)) == Result::Idle && !h.invite.pending(), "an invite to the own lobby has nothing to do");
+    h.invite.offer(lobby_of(7), "", Source::Callback, h.now);
+    require(h.poll(Readiness::InGame) == Result::Held && h.invite.accept(), "accepted once more");
+    h.invite.offer(lobby_of(10), "", Source::Callback, h.now);
+    require(h.poll(Readiness::InGame) == Result::Held && h.invite.held(), "a newer invite needs its own answer");
+    h.invite.dismiss();
 
-    h.invite.offer(0, Source::Callback, h.now);
+    h.invite.offer(0, "", Source::Callback, h.now);
     require(!h.invite.pending() && h.logged("lobby ID zero"), "zero lobby ID refused and logged");
-    h.invite.offer(lobby_of(4), Source::CommandLine, h.now);
-    h.invite.offer(lobby_of(5), Source::Callback, h.now);
+    h.invite.offer(lobby_of(4), "", Source::CommandLine, h.now);
+    h.invite.offer(lobby_of(5), "", Source::Callback, h.now);
     require(h.invite.lobby_id() == lobby_of(5) && h.logged("replaced by lobby"), "a newer invite replaces an unstarted one");
 }
 
 void duplicates() {
     Harness h;
     const auto id = lobby_of(8);
-    h.invite.offer(id, Source::CommandLine, h.now);
+    h.invite.offer(id, "", Source::CommandLine, h.now);
     require(h.poll(Readiness::Title) == Result::Ready, "first hand-out");
     h.now += std::chrono::seconds(5);
-    h.invite.offer(id, Source::Callback, h.now);
+    h.invite.offer(id, "", Source::Callback, h.now);
     require(!h.invite.pending() && h.logged("Duplicate"), "the callback for the same invite right after is a duplicate");
     h.now += repeat_window;
-    h.invite.offer(id, Source::Callback, h.now);
-    require(h.invite.pending(), "the same lobby later is a new invite");
+    h.invite.offer(id, "", Source::Callback, h.now);
+    require(h.poll(Readiness::Title) == Result::Ready, "the same lobby later is a new invite");
+    h.now += std::chrono::seconds(5);
+    h.invite.offer(id, "", Source::Callback, h.now);
+    require(h.poll(Readiness::Title) == Result::Ready, "the player who presses Join Game again after a failure is not ignored");
 }
 
 // The invite ends in the same Lobby::join as a typed lobby ID.
@@ -122,24 +139,24 @@ void cold_start_joins_through_the_lobby() {
     const auto steam_id = host.lobby_id();
 
     Invite invite([&](lobby::LogLevel, const std::string& text) { client_log.push_back(text); });
-    invite.offer(steam_id, Source::CommandLine, now);
+    invite.offer(steam_id, "", Source::CommandLine, now);
     uint64_t id = 0;
-    std::string reason;
-    require(invite.poll(Readiness::Loading, true, now, id, reason) == Result::Waiting && client.state() == lobby::State::Idle, "still loading, no join yet");
-    require(invite.poll(Readiness::Title, client.can(lobby::Action::Join), now, id, reason) == Result::Ready, "Title screen with an idle lobby");
+    require(invite.poll(Readiness::Loading, true, 0, now, id) == Result::Waiting && client.state() == lobby::State::Idle, "still loading, no join yet");
+    require(invite.poll(Readiness::Title, client.can(lobby::Action::Join), client.target(), now, id) == Result::Ready, "Title screen with an idle lobby");
     require(client.join(id, now, error) && client.state() == lobby::State::Open && client.role() == lobby::Role::Client, "joined like a typed ID");
     require(directory.lobbies.at(steam_id).members.size() == 2, "both players in the lobby");
 
-    // A second invite while the lobby is in use is rejected, not queued.
-    invite.offer(lobby_of(99), Source::Callback, now);
-    require(invite.poll(Readiness::Title, client.can(lobby::Action::Join), now, id, reason) == Result::Rejected, "invite next to an active lobby");
+    // A second invite while the lobby is in use waits for the player's answer.
+    invite.offer(lobby_of(99), "", Source::Callback, now);
+    require(invite.poll(Readiness::Title, client.can(lobby::Action::Join), client.target(), now, id) == Result::Held, "invite next to an active lobby");
+    require(invite.dismiss(), "answered");
 
     // A stale invite: the lobby is gone by the time the game reached the Title.
     client.leave(now);
     client.left();
     directory.drop(1);
-    invite.offer(steam_id, Source::CommandLine, now + std::chrono::seconds(60));
-    require(invite.poll(Readiness::Title, true, now + std::chrono::seconds(60), id, reason) == Result::Ready, "stale invite still hands out");
+    invite.offer(steam_id, "", Source::CommandLine, now + std::chrono::seconds(60));
+    require(invite.poll(Readiness::Title, true, 0, now + std::chrono::seconds(60), id) == Result::Ready, "stale invite still hands out");
     require(client.join(id, now, error) && client.state() == lobby::State::Failed && client.cause() == lobby::Cause::AdmissionFailed, "closed lobby fails admission");
     client.leave(now);
     client.left();
@@ -162,7 +179,7 @@ int main() {
     try {
         argument_parsing();
         cold_start_waits_for_the_title();
-        expiry_and_rejections();
+        expiry_and_answers();
         duplicates();
         cold_start_joins_through_the_lobby();
     } catch (const std::exception& cause) {

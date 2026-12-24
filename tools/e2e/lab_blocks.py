@@ -268,9 +268,11 @@ def refresh_worlds(ctx, name, peer):
     return {'refresh': wait_log(ctx, name, peer, r'Lobby action=MT2MPRefresh', 15).group(0)}
 
 
-@block('select_saved_world', 'Pick row N of the saved-world list; both peers enter ordered startup.', peer='host', row=0)
+@block('select_saved_world', 'Pick row N of the saved-world list and start it; both peers enter ordered startup.', peer='host', row=0)
 def select_saved_world(ctx, name, peer, row):
     app_widget(ctx, name, peer, f'list{row}')
+    wait_log(ctx, name, peer, r'World chosen path=', 15)
+    app_widget(ctx, name, peer, 'start')
     return {peer_name: wait_log(ctx, name, peer_name, r'\[OrderedStartup\] phase=selected', 30).group(0)
             for peer_name in ctx.peers}
 
@@ -408,18 +410,21 @@ def mcp_block(ctx, name, peer, tool, args, save):
 
 
 SAVE_COMPLETE = r'\[NativeSave\] Original file and companion complete after all acknowledgements'
+SAVE_COVERED = r'\[NativeSave\] Client periodic request satisfied by the completed Host periodic save'
 
 
 @block('autosave_now', 'Make the periodic autosave of one peer due now: the game opens its own autosave countdown '
        'on the next frame and runs the native save path (host save or client delegation). Waits until the host '
-       'reports the completed shared save. Replaces waiting for the autosave interval.',
-       peer='host', timeout=300)
-def autosave_now(ctx, name, peer, timeout):
+       'reports the completed shared save. A period writes one save, so the client request after a host autosave is '
+       'covered by it: covered=true then expects that report and no second save. Replaces waiting for the interval.',
+       peer='host', timeout=300, covered=False)
+def autosave_now(ctx, name, peer, timeout, covered):
     due = mcp(ctx, name, peer, 'game_native_autosave_due')
     if due.get('state') != 'autosave-timer-due':
         fail(name, 'action', f'{peer} autosave timer not set due: {due}')
-    line = wait_log(ctx, name, 'host', SAVE_COMPLETE, timeout, 'mark', r'\[OrderedStartup\] phase=failed').group(0)
-    return {'due': due, 'saved': line}
+    expected, forbidden = (SAVE_COVERED, SAVE_COMPLETE) if covered else (SAVE_COMPLETE, SAVE_COVERED)
+    line = wait_log(ctx, name, 'host', expected, timeout, 'mark', rf'\[OrderedStartup\] phase=failed|{forbidden}').group(0)
+    return {'due': due, 'covered' if covered else 'saved': line}
 
 
 @block('select_service','Select a service row of a building in the native service window.',

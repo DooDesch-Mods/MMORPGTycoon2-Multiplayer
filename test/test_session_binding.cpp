@@ -8,7 +8,8 @@ int main()try{
     Slots slots;std::string error;
     require(topology({55},55,slots,error)&&slots[1]==55&&mask(slots)==1,"solo Host topology rejected");
     require(topology({77,22,55},55,slots,error)&&slots==Slots{0,55,22,77,0},"physical slot mapping not canonical");
-    const Binding current{100,1000,slots};
+    const Slots joins{0,901,902,903,0};
+    const Binding current{100,1000,slots,joins};
     const Build build{"0.1.0-beta.33","0.6.3",std::string(64,'a'),std::string(64,'b'),std::string(64,'c')};
     auto raw=encode(current,build);Binding decoded;
     require(decode(raw.dump(),build,decoded,error)&&decoded==current,"binding roundtrip changed physical identity");
@@ -47,7 +48,7 @@ int main()try{
     require(reject(same_label)&&error==std::string(build_mismatch_prefix)+"Your Multiplayer files differ from the host's. Reinstall the same release.",
         "revision 3 Host with the same release label not refused");
     value=raw;value["revision"]=1;require(reject(value)&&error=="Steam binding protocol differs","old fixed-membership protocol admitted");
-    value=raw;value["revision"]=4.0;require(reject(value),"floating-point protocol revision admitted");
+    value=raw;value["revision"]=5.0;require(reject(value),"floating-point protocol revision admitted");
     require(build_difference(build,build,true).empty()&&build_mismatch(build,build,false).empty(),"equal builds reported a difference");
     auto client=build;client.game_sha256=std::string(64,'e');
     require(build_difference(build,client,false)=="Your game version differs from the other player's.","Client side text does not name the other player");
@@ -55,6 +56,11 @@ int main()try{
     value=raw;value["slots"][0]=1;require(reject(value),"reserved slot admitted");
     value=raw;value["slots"][2]=55;require(reject(value),"duplicate physical sender admitted");
     value=raw;value["host"]=22;require(reject(value),"metadata Host differs from physical Host slot");
+    value=raw;value["joins"][2]=0;require(reject(value),"member without its join number admitted");
+    value=raw;value["joins"][4]=904;require(reject(value),"join number of a free slot admitted");
+    value=raw;value["joins"]=nlohmann::json::array({0,901});require(reject(value),"short join list admitted");
+    value=raw;value.erase("joins");require(reject(value),"binding without joins admitted");
+    require(parse_join("18446744073709551615")==UINT64_MAX&&!parse_join("18446744073709551616")&&!parse_join("")&&!parse_join("12a")&&!parse_join("-1"),"join number parser");
     value=raw;value["extra"]=1;require(reject(value),"unknown binding field admitted");
     require(!decode(std::string(2049,'x'),build,decoded,error),"oversized metadata admitted");
     std::cout<<checks<<" actual membership/epoch codec cases passed\n";return 0;

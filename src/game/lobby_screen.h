@@ -126,6 +126,7 @@ private:
         bool busy = false;
         switch (now.screen) {
         case Screen::Entry:
+            if (now.in_game) detail = "Return to the main menu to host or join a game.";
             break;
         case Screen::Connecting:
             heading = host ? "Opening your lobby" : "Joining the lobby";
@@ -179,7 +180,7 @@ private:
         const bool invited = now.invite.lobby_id != 0;
         if (invited) {
             heading = now.invite.from.empty() ? "You are invited" : now.invite.from + " invites you";
-            detail = member_of(now) ? "Joining leaves your current lobby." : now.in_game ? "Joining leaves this world." : "Join their lobby?";
+            detail = member_of(now) ? "Joining leaves your current lobby." : now.in_game ? "You join after you return to the main menu." : "Join their lobby?";
         }
         show("invite_accept", invited);
         show("invite_dismiss", invited);

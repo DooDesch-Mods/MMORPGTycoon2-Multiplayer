@@ -50,4 +50,7 @@
 #include "initial_release/release_mode_bytes.h"
 #include "native_open_witness.h"
 #include "ordered_lobby_view.h"
+#include "lobby_messages.h"
+#include "lobby_screen.h"
+#include "lobby_sound.h"
 #include "native_lobby_framework.inc"

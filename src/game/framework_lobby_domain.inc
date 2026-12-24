@@ -1,7 +1,24 @@
-bool fail(const std::string& detail) {
+// A notice in a lobby disappears after this time; without a lobby it stays until the player acts.
+constexpr auto notice_time=std::chrono::seconds(12);
+void note(lobby_snapshot::Reason reason){
+    notice=lobby_messages::message(reason);notice_since=std::chrono::steady_clock::now();
+    if(notice)LOG_INFO("[NativeLobby] Notice: {}",notice.text);
+}
+// reason is what the player reads; without one a refused player action still says that it did not work.
+bool fail(const std::string& detail,lobby_snapshot::Reason reason) {
     ++command_failures;
     if(cause!=detail)LOG_ERROR("[NativeLobby] {}",detail);
-    cause=detail;ui_status="Session unavailable";return false;
+    cause=detail;ui_status="Session unavailable";
+    if(reason!=lobby_snapshot::Reason::None)note(reason);
+    else if(dispatching&&!notice)note(lobby_snapshot::Reason::ActionFailed);
+    return false;
+}
+bool fail(const std::string& detail){return fail(detail,lobby_snapshot::Reason::None);}
+// Steam knows no name for a player it has not met yet and answers with a placeholder or the ID.
+std::string steam_name(uint64_t id){
+    auto name=net::SteamNetworking::instance().get_persona_name(id);
+    if(name=="[unknown]"||name.find_first_not_of("0123456789")==std::string::npos)name.clear();
+    return name;
 }
 
 bool metadata_failure(const std::string& detail){publication_failed=true;publication_error=detail;return fail(detail);}
@@ -27,8 +44,8 @@ std::array<std::string,5> chat_speaker_names(const net::chat::Snapshot& snapshot
         if(net::session_wire::read_binding(ids,lobby,mine,error)&&
            snapshot.session==net::session_wire::session_id()&&mine==local){
             for(size_t peer=1;peer<names.size();++peer)if(peer!=local&&ids[peer]){
-                const auto name=net::SteamNetworking::instance().get_persona_name(ids[peer]);
-                if(!name.empty()&&name!=std::to_string(ids[peer]))names[peer]=name;
+                const auto name=steam_name(ids[peer]);
+                if(!name.empty())names[peer]=name;
             }
         }
     }
@@ -87,44 +104,20 @@ bool refused_action_notice(){
     refused_actions=refused;return GetTickCount64()<refused_notice_until;
 }
 
-bool render_chat(std::string& error){
+lobby_snapshot::Chat chat_view(){
     const auto snapshot=net::chat::Runtime::instance().snapshot();
-    const auto transcript=chat_transcript(snapshot);
-    const std::string state=snapshot.retired?"Chat ended":chat_draft_clear_failed?"Chat - message queued, draft not cleared":!chat_error.empty()?"Chat - message not sent":
-        refused_action_notice()?"Your last action was not applied":snapshot.connected?"Chat":admitted()?"Chat connecting":"Chat - join a lobby first";
-    if(last_chat_transcript!=transcript){
-        if(!label("chat_transcript",transcript)){error=cause;return false;}
-        last_chat_transcript=transcript;
-    }
-    if(last_chat_status!=state){if(!label("chat_status",state)){error=cause;return false;}last_chat_status=state;}
-    if(!disable("chat_send",!admitted()||!snapshot.connected)){error=cause;return false;}
-    return true;
+    lobby_snapshot::Chat chat;
+    chat.transcript=chat_transcript(snapshot);
+    chat.status=snapshot.retired?"Chat ended":chat_draft_clear_failed?"Chat - message queued, draft not cleared":!chat_error.empty()?"Chat - message not sent":
+        refused_action_notice()?"Your last action was not applied":snapshot.connected?"Chat":"Chat connecting";
+    chat.can_send=admitted()&&snapshot.connected;
+    return chat;
 }
 
 nlohmann::json panel_toggle_status(){
     return {{"requested",toggle_requested.load()},{"processed",toggle_processed},{"attempted",toggle_attempted},
         {"returned",toggle_returned},{"confirmed",toggle_confirmed},{"failed",toggle_failed},
         {"last_request",toggle_processed},{"last_error",toggle_error},{"first_error",toggle_first_error}};
-}
-
-bool close_playing_panel_once(bool ingame_active,const nlohmann::json& preparation,std::string& error){
-    if(!ingame_active||!preparation.value("playing",false)||playing_close_attempted)return true;
-    playing_close_attempted=true;
-    const auto exception=view_show(false,false);
-    const auto browser_exception=view_show(true,false);
-    if(exception||browser_exception){error="native playing panel close failed exception="+std::to_string(exception)+" browser_exception="+std::to_string(browser_exception);return fail(error);}
-    return true;
-}
-
-bool show_failed_panel_once(const nlohmann::json& preparation,std::string& error){
-    const auto detail=preparation.value("error",std::string{});
-    if(detail.empty()||preparation.value("leaving",false))return true;
-    cause=detail;ui_status="Session ended: sync error";
-    if(failure_notice_attempted==detail){error=failure_notice_error;if(!error.empty())cause=error;return error.empty();}
-    failure_notice_attempted=detail;failure_notice_error.clear();
-    const auto exception=view_show(false,true);
-    if(exception){error="native failed session panel show failed exception="+std::to_string(exception)+" original="+detail;failure_notice_error=error;return fail(error);}
-    LOG_ERROR("[NativeLobby] Session ended: {}",detail);return true;
 }
 
 bool refresh_saved_worlds(std::string& error) {
@@ -208,18 +201,16 @@ bool select_world(void* mode,const std::string& command) {
     String output{};bool returned=false;DWORD code=latest_save(mode,world.c_str(),&output,&returned);
     std::string stem;const bool valid=!code&&returned&&text(&output,stem,200);
     if(returned){const auto cleanup=dispose(&output);if(!code)code=cleanup;}
-    if(!valid||code||stem.empty()||stem.find_first_of("/\\\"\r\n\t")!=std::string::npos){list_status="Cannot read this save. Choose another world.";fail("native latest world save unavailable exception="+std::to_string(code));return true;}
+    if(!valid||code||stem.empty()||stem.find_first_of("/\\\"\r\n\t")!=std::string::npos){fail("native latest world save unavailable exception="+std::to_string(code),lobby_snapshot::Reason::WorldUnreadable);return true;}
     selected_world=world;selected_file="save/"+world+"/"+stem+".vrz";choosing=false;
-    std::string metadata_error;if(!Config::instance().local_test&&!net::SteamMatchmaking::instance().publish_lobby_data("game_name",world,metadata_error)){metadata_failure(metadata_error);return true;}
+    std::string metadata_error;if(steam_lobby()&&!publish_world_name(world,metadata_error)){metadata_failure(metadata_error);return true;}
     const auto hidden=view_show(true,false);
     if(hidden){fail("native world selection window close failed exception="+std::to_string(hidden));return true;}
     const auto shown=view_show(false,true);
     if(shown)fail("native lobby show after world selection failed exception="+std::to_string(shown));
     else {
         if(cause.starts_with("native save cache")||cause.starts_with("native latest world save unavailable"))cause.clear();
-        LOG_INFO("[NativeLobby] Shared world load selected path={}",selected_file);
-        std::string error;
-        if(!start_host_world(error))return true;
+        LOG_INFO("[NativeLobby] World chosen path={}; the Host starts it",selected_file);
     }
     return true;
 }
@@ -238,7 +229,11 @@ bool start_host_world(std::string& error){
     }
     // Pin the attempted source before a native request so observation cannot replay a failure.
     load_attempted=true;
-    if(!(current_host_world?lobby_prepare::prepare_current(error):lobby_prepare::prepare(selected_file,error)))return fail(error);
+    if(!(current_host_world?lobby_prepare::prepare_current(error):lobby_prepare::prepare(selected_file,error))){
+        // A refusal before the first step touched no world, so the Host may press Start again.
+        if(lobby_prepare::status().value("state",0)==0&&!current_host_world)load_attempted=false;
+        return fail(error);
+    }
     if(!lobby_prepare::start(error))return fail(error);
     ui_status="Preparing session";error.clear();return true;
 }
@@ -285,11 +280,12 @@ bool admit_local(bool host){
     if(!started)return fail(error);
     if(model->state()!=net::lobby::State::Open){
         error=model->detail();
+        const auto reason=lobby_messages::lobby_message(model->cause(),model->refusal(),error,host).reason;
         model->left();
-        return fail(error);
+        return fail(error,reason);
     }
     net::chat::Runtime::instance().set_lobby_admitted(true);chat_error.clear();chat_last_sequence=0;chat_draft_clear_failed=false;
-    local_admitted=true;Config::instance().is_host=peer==1;host_world_pick_requested=host&&selected_world.empty()&&!current_host_world;++generation;cause.clear();ui_status="Local lobby open";return true;
+    local_admitted=true;Config::instance().is_host=peer==1;host_world_pick_requested=host&&selected_world.empty()&&!current_host_world;++generation;cause.clear();notice={};ui_status="Local lobby open";return true;
 }
 
 bool adopt_local_shared_world(bool ingame_active,const nlohmann::json& preparation,const nlohmann::json& shared,std::string& error){
@@ -323,11 +319,7 @@ bool adopt_local_shared_world(bool ingame_active,const nlohmann::json& preparati
 }
 
 void update_avatars(){
-    if(!admitted()){
-        framework_avatar_paths.fill({});
-        for(size_t slot=0;slot<4;++slot)framework_widgets.at("avatar"+std::to_string(slot)).visible=false;
-        return;
-    }
+    if(!admitted()){framework_avatar_paths.fill({});framework_member_avatars.clear();return;}
     static auto next=std::chrono::steady_clock::time_point{};
     if(std::chrono::steady_clock::now()<next)return;
     next=std::chrono::steady_clock::now()+std::chrono::seconds(1);
@@ -362,11 +354,10 @@ void update_avatars(){
     if(!framework_avatar_error.empty()){LOG_INFO("[LobbyAvatars] Roster recovered");framework_avatar_error.clear();}
     for(size_t slot=0;slot<slots.size();++slot){
         const auto result=slots[slot]?framework_avatars.poll(slots[slot]):net::avatars::Result{};
-        auto& widget=framework_widgets.at("avatar"+std::to_string(slot));
         const auto path=result.state==net::avatars::State::Ready?result.relative_path:std::string{};
         if(path!=framework_avatar_paths[slot]&&!path.empty())LOG_INFO("[LobbyAvatars] Native image ready slot={} width={} height={}",slot+1,result.width,result.height);
         framework_avatar_paths[slot]=path;
-        widget.text=path.empty()?framework_assets.lookup("person").relative_path:path;widget.visible=admitted();
+        if(slots[slot])framework_member_avatars[Config::instance().local_test?slot+1:slots[slot]]=path;
         auto& previous=framework_avatar_errors[slot];
         const auto problem=result.state==net::avatars::State::Error?result.cause:std::string{};
         if(problem!=previous){
@@ -377,23 +368,29 @@ void update_avatars(){
     }
 }
 
-std::array<std::string,4> player_rows(){
-    std::array<std::string,4> rows;rows.fill("Open slot");
-    framework_host_name.clear();
-    if(Config::instance().local_test){
-        const auto mask=admitted()?net::session_wire::peer_mask():0;
-        if(mask&1)framework_host_name="Player 1";
-        for(size_t i=0;i<4;++i)if(mask&(1u<<i))rows[i]=(i==0?"Host":"Player "+std::to_string(i+1))+(net::session_wire::local_peer()==i+1?std::string(" (You)"):std::string{});
+std::vector<lobby_snapshot::Member> lobby_members(){
+    std::vector<lobby_snapshot::Member> members;
+    if(!admitted())return members;
+    const bool local=Config::instance().local_test;
+    const auto add=[&](uint64_t id,std::string name,bool host,bool self){
+        lobby_snapshot::Member member;
+        member.steam_id=id;member.name=std::move(name);member.host=host;member.self=self;
+        const auto status=self?own_status:lobby_progress::status(id);
+        member.ready=status.ready&&!host;member.load_phase=status.phase;member.load_percent=status.percent;
+        if(const auto avatar=framework_member_avatars.find(id);avatar!=framework_member_avatars.end())member.avatar_path=avatar->second;
+        members.push_back(std::move(member));
+    };
+    if(local){
+        const auto mask=net::session_wire::peer_mask();
+        for(uint64_t slot=1;slot<=4;++slot)if(mask&(1u<<(slot-1)))add(slot,"Player "+std::to_string(slot),slot==1,net::session_wire::local_peer()==slot);
     }else{
-        const auto members=lobby_ui::ordered_members(net::SteamMatchmaking::instance().get_lobby_members(),owner);
         const auto self=net::SteamNetworking::instance().local_steam_id();
-        for(size_t i=0;i<rows.size()&&i<members.size();++i){
-            const auto name=net::SteamNetworking::instance().get_persona_name(members[i]);
-            if(members[i]==owner)framework_host_name=name;
-            rows[i]=name+(members[i]==self?" (You)":"")+(members[i]==owner?"\nHost":"");
+        for(const auto id:lobby_ui::ordered_members(net::SteamMatchmaking::instance().get_lobby_members(),owner)){
+            const auto name=steam_name(id);
+            add(id,name.empty()?"Player":name,id==owner,id==self);
         }
     }
-    return rows;
+    return members;
 }
 
 bool open_world_picker(){
@@ -432,7 +429,7 @@ bool render_native_new_world(std::string& error){
         framework_last_action["handler_failed"]=action_failed;
         framework_last_action["callback_pending"]=false;
         framework_last_action["error"]=detail;
-        list_status="Could not open new world setup.";
+        note(lobby_snapshot::Reason::ActionFailed);
         // The recorded action failure is handled; only the render callback succeeds.
         error.clear();return action_failed;
     }
@@ -475,80 +472,111 @@ bool process_host_world_picker_request(bool title_active,std::string& error){
     return true;
 }
 
-void update_busy_picker(bool title_active,bool member,bool host,bool busy,const nlohmann::json& preparation){
-    const bool eligible=title_active&&ui_mode==2&&ui_owner&&member&&host&&choosing&&!pending&&!load_attempted&&
-        !current_host_world&&selected_world.empty()&&selected_file.empty()&&preparation.contains("state")&&preparation.contains("error")&&preparation.value("error",std::string{}).empty()&&
-        cause.empty()&&!framework_report&&!framework_creating_world&&framework_open&&framework_observed_open;
-    if(framework_picker_restore_owner&&(!eligible||ui_owner!=framework_picker_restore_owner||generation!=framework_picker_restore_generation)){
-        LOG_INFO("[NativeLobby] Suspended picker restoration cancelled eligible={} same_owner={} same_generation={}",eligible,ui_owner==framework_picker_restore_owner,generation==framework_picker_restore_generation);
-        framework_picker_restore_owner=nullptr;
+nlohmann::json player_names(){
+    auto names=nlohmann::json::array();
+    for(const auto& member:lobby_members())names.push_back(member.name+(member.self?" (You)":"")+(member.host?" - Host":""));
+    return names;
+}
+// The name the lobby shows for its world; empty while the Host has not chosen one.
+std::string lobby_world_name(){
+    if(!selected_world.empty())return selected_world;
+    if(!admitted()||lobby_host())return {};
+    if(Config::instance().local_test){
+        // The relay carries no lobby metadata between the two processes.
+        const auto phase=lobby_progress::remote_phase();
+        return framework_ordered_selected||(phase!=lobby_presentation::Phase::Choosing&&phase!=lobby_presentation::Phase::Creating)?"Shared world":"";
     }
-    if(member&&busy&&!framework_busy_notice&&!framework_report&&!(host&&framework_creating_world)){
-        const auto state=preparation.value("state",0);const bool reloading=preparation.value("reloading",false);
-        const bool suspend=eligible&&framework_browser&&lobby_prepare::status_is_handshake(preparation);
-        LOG_INFO("[NativeLobby] Busy picker transition suspend={} eligible={} browser={} preparation={} reloading={} member={} host={} title={} open={} observed={} choosing={} pending={} load_attempted={} report={}",suspend,eligible,framework_browser,state,reloading,member,host,title_active,framework_open,framework_observed_open,choosing,pending,load_attempted,framework_report);
-        if(suspend){framework_picker_restore_owner=ui_owner;framework_picker_restore_generation=generation;}
-        framework_open=true;framework_browser=false;
-    }else if(framework_busy_notice&&!busy&&framework_picker_restore_owner){
-        if(eligible&&preparation.value("state",0)==0){framework_browser=true;LOG_INFO("[NativeLobby] Suspended Host picker restored after transient handshake");}
-        else LOG_INFO("[NativeLobby] Suspended Host picker not restored eligible={} preparation={}",eligible,preparation.value("state",0));
-        framework_picker_restore_owner=nullptr;
-    }
-    framework_busy_notice=member&&busy;
+    const auto name=net::SteamMatchmaking::instance().get_lobby_data(net::lobby::key_world);
+    return world_selection::valid_name(name)&&name!=net::lobby::world_unselected?name:std::string{};
 }
 
-bool render_context(bool title_active,bool ingame_active,const nlohmann::json& preparation,const nlohmann::json& transfer,std::string& error){
-    const bool member=admitted(),host=lobby_host();
-    if(!label("build_version","v"+std::string(MOD_VERSION))){error=cause;return false;}
-    const auto lobby_id=net::SteamMatchmaking::instance().current_lobby_id();
-    if(!label("session_id",member&&!Config::instance().local_test&&lobby_id?"Lobby ID: "+std::to_string(lobby_id):std::string{})){error=cause;return false;}
-    const bool choose=title_active&&host&&!load_attempted;
-    std::string entry_notice;
-    if(!framework_runtime::locked_notice().empty())entry_notice=framework_runtime::locked_notice();
-    else if(pending)entry_notice=ui_status;
-    else if(ui_status=="Invalid lobby ID")entry_notice="Enter a valid lobby ID";
-    else if(!cause.empty()){
-        if(cause=="Steam lobby interface unavailable"||cause=="Steam discovery interface unavailable")entry_notice="Steam is unavailable.";
-        else if(last_command=="MT2MPHost"||last_command=="MT2MPHostPublic")entry_notice="Could not open the lobby.";
-        else if(last_command=="MT2MPJoin")entry_notice="Could not join the lobby.";
-        else if(last_command=="MT2MPSearch"||last_command=="MT2MPRefresh")entry_notice="Could not load games.";
-        else entry_notice="Could not complete the action.";
+lobby_snapshot::List list_view(){
+    using Kind=lobby_snapshot::List::Kind;
+    lobby_snapshot::List list;
+    if(!framework_browser)return list;
+    list.kind=choosing?Kind::Worlds:Kind::Lobbies;
+    list.page=list_page;list.pending=list_pending;list.status=list_status;
+    const auto count=choosing?saved_worlds.size():discovered.size();
+    list.previous=list_page>0;list.next=(list_page+1)*lobby_ui::page_size<count;
+    for(size_t index=list_page*lobby_ui::page_size;index<count&&list.rows.size()<lobby_ui::page_size;++index){
+        if(choosing){list.rows.push_back({saved_worlds[index],{},!list_pending});continue;}
+        const auto& row=discovered[index];
+        const char* state=row.state=="open"?"Open":row.state=="preparing"?"Starting":row.state=="playing"?"Playing":row.state=="leaving"?"Closing":"Unavailable";
+        const auto world=row.save_name==net::lobby::world_unselected||row.save_name.empty()?std::string("Choosing a world"):row.save_name;
+        list.rows.push_back({row.host_name.empty()?"Unknown host":row.host_name,
+            world+" - "+(row.state=="unavailable"?std::string{}:std::to_string(row.player_count)+"/"+std::to_string(row.max_players)+" players - ")+state,
+            !pending&&!admitted()&&!list_pending&&net::lobby::row_joinable(row.state,row.player_count,row.max_players)});
     }
-    if(!label("entry_state",entry_notice)){error=cause;return false;}
-    if(!set_pane_visible("invite",member&&!Config::instance().local_test&&!load_attempted)||
-       !disable("invite",pending||preparation.value("leaving",false))||
-       !set_pane_visible("pick",choose)||!set_pane_visible("start",false)||
-       !set_pane_visible("leave",member||!preparation.value("error",std::string{}).empty())||
-       !button_label("leave",ingame_active?"Leave game":"Leave lobby")){
-        error=cause;return false;
-    }
-    const auto local_phase=lobby_presentation::host_phase(preparation.value("state",0),false,!selected_world.empty(),transfer.value("phase",std::string{}),framework_creating_world);
-    const auto message=lobby_presentation::describe(host,member,pending,preparation.value("state",0),host?local_phase:lobby_progress::remote_phase(),
-        transfer.value("phase",std::string{}),transfer.value(host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),transfer.value("bytes_total",uint64_t{}),!cause.empty());
-    auto detail=message.detail;
-    if(preparation.value("playing",false)&&cause.empty()&&!preparation.value("leaving",false)){
-        detail=framework_host_name.empty()?std::string{}:"Host: "+framework_host_name;
-        const auto append_fact=[&](const std::string& value){if(!detail.empty())detail+='\n';detail+=value;};
-        if(Config::instance().local_test)append_fact("Connection: Local");
-        else {
-            if(host&&!framework_host_visibility.empty())append_fact(framework_host_visibility);
-        }
-    }
-    if(!label("load_status",message.heading)||!label("load_detail",detail)||
-       !label("browser_heading",choosing?"Choose a world":"Find a game")){
-        error=cause;return false;
-    }
-    size_t count=0;
-    if(Config::instance().local_test){const auto mask=member?net::session_wire::peer_mask():0;for(unsigned i=0;i<4;++i)if(mask&(1u<<i))++count;}
-    else if(member)count=net::SteamMatchmaking::instance().get_lobby_members().size();
-    if(!label("players_heading","Player "+std::to_string(count)+"/4")){error=cause;return false;}
-    update_busy_picker(title_active,member,host,message.busy,preparation);
-    if(member&&!host&&title_active&&preparation.value("state",0)==0&&cause.empty())ui_status=message.heading;
-    error.clear();return true;
+    return list;
 }
 
-bool ready_for_start() {
-    return lobby_prepare::status().value("ready",false);
+// What the two update paths know about this frame; everything else comes from the lobby itself.
+struct Frame {
+    lobby_snapshot::Screen screen=lobby_snapshot::Screen::Entry;
+    lobby_snapshot::Message failure;
+    lobby_snapshot::Transfer transfer;
+    bool title=false,in_game=false;
+    bool settled=false;  // no world is prepared and no member is being admitted
+    bool can_leave=false;
+};
+
+// Opens the window for something the player has to see and closes it once when the shared world runs.
+void follow_frame(const Frame& frame){
+    using lobby_snapshot::Screen;
+    static Screen screen=Screen::Entry;
+    static lobby_snapshot::Reason failure=lobby_snapshot::Reason::None;
+    static uint64_t invite=0;
+    if(frame.screen!=screen){
+        LOG_INFO("[NativeLobby] Screen {} to {}",int(screen),int(frame.screen));
+        if(frame.screen==Screen::Loading||frame.screen==Screen::Failed){framework_open=true;framework_browser=choosing=false;}
+        if(frame.screen==Screen::Playing){framework_open=framework_browser=choosing=false;}
+        screen=frame.screen;
+    }
+    if(frame.failure.reason!=failure){
+        failure=frame.failure.reason;
+        if(frame.failure){framework_open=true;LOG_ERROR("[NativeLobby] Session ended: {}",frame.failure.text);}
+    }
+    const auto held=steam_invite.held()?steam_invite.lobby_id():0;
+    if(held!=invite){invite=held;if(held){framework_open=true;framework_browser=choosing=false;}}
+}
+
+void show_lobby(const Frame& frame){
+    using lobby_snapshot::Screen;
+    auto& mm=net::SteamMatchmaking::instance();
+    const bool local=Config::instance().local_test,member=admitted(),host=lobby_host();
+    if(frame.screen!=Screen::Lobby)own_ready=false;
+    follow_frame(frame);
+    if(notice&&lobby_snapshot::in_lobby(frame.screen)&&std::chrono::steady_clock::now()-notice_since>notice_time)notice={};
+    update_avatars();
+    lobby_snapshot::Snapshot view;
+    view.screen=frame.screen;
+    view.role=pending?(admission_host?lobby_snapshot::Role::Host:lobby_snapshot::Role::Client):!member?lobby_snapshot::Role::None:
+        host?lobby_snapshot::Role::Host:lobby_snapshot::Role::Client;
+    view.visibility=host?framework_visibility:lobby_snapshot::Visibility::Unknown;
+    view.in_game=frame.in_game;view.local_test=local;
+    view.build_version=MOD_VERSION;view.locked_notice=framework_runtime::locked_notice();
+    view.lobby_id=!member?0:local?net::relay_lobby_id:mm.current_lobby_id();
+    view.members=lobby_members();
+    for(const auto& entry:view.members)if(entry.host)view.host_name=entry.name;
+    view.world_name=member?lobby_world_name():std::string{};
+    view.failure=frame.failure;view.notice=notice;view.transfer=frame.transfer;
+    if(steam_invite.held())view.invite={steam_invite.lobby_id(),steam_invite.from()};
+    if(frame.screen==Screen::Entry||frame.screen==Screen::Lobby)view.list=list_view();
+    view.chat=chat_view();
+    auto& can=view.actions;
+    const bool idle=frame.screen==Screen::Entry&&frame.title&&view.locked_notice.empty();
+    can.host=can.host_public=can.join=idle;
+    can.search=idle&&!local&&!list_pending;
+    const bool lobby=frame.screen==Screen::Lobby&&member&&frame.settled;
+    can.choose_world=can.new_world=lobby&&host&&frame.title&&!load_attempted&&!framework_creating_world&&!framework_new_world_requested;
+    can.start=lobby&&host&&!load_attempted&&!publication_failed&&(current_host_world||!selected_file.empty());
+    can.ready=frame.screen==Screen::Lobby&&member&&!host&&!view.world_name.empty();
+    const auto* model=lobby_model();
+    can.invite=steam_lobby()&&model&&model->can(net::lobby::Action::Invite);
+    can.leave=frame.can_leave;
+    can.cancel=pending;
+    lobby_view=std::move(view);
+    render_snapshot();
 }
 
 void dispatch_action(void* mode,std::string cmd);
@@ -569,16 +597,17 @@ void sync_steam_lobby(){
         receipt["callback_pending"]=false;receipt["callback_completed"]=true;receipt["backend_confirmed"]=joined&&id!=0;receipt["steam_lobby_id"]=id;
     }
     if(!joined){
-        const auto detail=model->detail();
-        fail(detail);
-        if(cause_kind==Cause::BuildMismatch)ui_status=ordered_failure_text(detail,{});
+        fail(model->detail());
+        notice=lobby_messages::lobby_message(cause_kind,model->refusal(),model->detail(),admission_host);
+        framework_open=true;ui_status=notice.text;
         // No session exists yet, so the lobby returns to Idle and the player can try again.
         model->left();
         return;
     }
+    cause.clear();notice={};
     Config::instance().is_host=admission_host;owner=net::SteamMatchmaking::instance().host_steam_id();ui_status="Lobby open";
     net::chat::Runtime::instance().set_lobby_admitted(true);chat_error.clear();chat_last_sequence=0;chat_draft_clear_failed=false;
-    if(admission_host)framework_host_visibility=admission_public?"Public":"Friends only";
+    if(admission_host)framework_visibility=admission_public?lobby_snapshot::Visibility::Public:lobby_snapshot::Visibility::Friends;
     if(cause_kind==Cause::MetadataFailed){metadata_failure(model->detail());return;}
     if(admission_host)host_world_pick_requested=ui_mode==2&&selected_world.empty()&&!current_host_world;
 }
@@ -595,48 +624,129 @@ void update_lobby_model(const net::lobby::Progress& progress,bool leaving){
     if(model->cause()==net::lobby::Cause::MetadataFailed&&!publication_failed)metadata_failure(model->detail());
 }
 
-// A game that is still loading keeps the invite; the Title screen hands it to the normal Join action.
-void process_steam_invite(bool title_active,bool ingame_active){
+// Starts a create or join on Steam. The result arrives through sync_steam_lobby().
+void begin_admission(bool host,bool public_lobby,uint64_t lobby_id){
+    auto& mm=net::SteamMatchmaking::instance();
+    auto& steam=net::SteamNetworking::instance();
+    if(!steam.init()||!mm.init()){fail("Steam lobby interface unavailable",lobby_snapshot::Reason::SteamUnavailable);return;}
+    auto* model=lobby_model();
+    if(!model){fail("Multiplayer build identity unavailable; Steam session refused");return;}
+    // A lobby that failed or finished leaving without its game-side confirmation must not block a new one.
+    if(model->state()!=net::lobby::State::Idle&&!mm.in_lobby())model->left();
+    cause.clear();notice={};ui_status="Connecting";admission_generation=++generation;
+    framework_browser=choosing=false;
+    const auto now=std::chrono::steady_clock::now();
+    std::string refusal;
+    if(!(host?model->host(public_lobby,steam.get_persona_name(steam.local_steam_id()),now,refusal):model->join(lobby_id,now,refusal))){fail(refusal);return;}
+    admission_running=true;admission_host=host;admission_public=public_lobby;
+    sync_steam_lobby();
+}
+
+// One invite per frame. The Title screen hands it to the normal admission; next to a running world or
+// another lobby the player answers it first.
+void process_steam_invite(bool title,bool in_game){
     using net::launch_invite::Readiness;using net::launch_invite::Result;
-    uint64_t target=0;std::string reason;
-    const auto readiness=title_active?Readiness::Title:ingame_active?Readiness::InGame:Readiness::Loading;
-    const auto result=steam_invite.poll(readiness,!pending&&!admitted(),std::chrono::steady_clock::now(),target,reason);
-    if(result==Result::Rejected||result==Result::Ready){framework_open=true;framework_browser=false;last_command="MT2MPJoin";}
-    if(result==Result::Rejected)fail(reason);
-    else if(result==Result::Ready&&label("lobby_id",std::to_string(target)))dispatch_action(ui_owner,"MT2MPJoin");
+    const auto readiness=title?Readiness::Title:in_game?Readiness::InGame:Readiness::Loading;
+    const auto* model=lobby_model();
+    uint64_t target=0;
+    const bool idle=!pending&&!admitted()&&!framework_ordered_selected&&!lobby_prepare::leaving();
+    const auto result=steam_invite.poll(readiness,idle,model?model->target():0,std::chrono::steady_clock::now(),target);
+    if(result==Result::Expired){note(lobby_snapshot::Reason::InviteExpired);framework_open=true;}
+    if(result!=Result::Ready)return;
+    framework_open=true;last_command="MT2MPJoin";++command_count;
+    if(!framework_runtime::locked_notice().empty()){LOG_WARN("[NativeLobby] Steam invite refused in locked mode: {}",framework_runtime::locked_notice());return;}
+    LOG_INFO("[NativeLobby] Joining lobby {} from a Steam invite",target);
+    begin_admission(false,false,target);
+}
+
+// Steam work that both update paths need every frame, also while the shared world runs.
+void steam_service(bool playing,bool preparing,bool unavailable){
+    auto& mm=net::SteamMatchmaking::instance();
+    using net::launch_invite::Source;
+    if(steam_lobby()&&!steam_invite_handler_bound){
+        mm.set_invite_handler([](uint64_t lobby_id,uint64_t friend_id){
+            steam_invite.offer(lobby_id,friend_id&&net::SteamNetworking::instance().init()?steam_name(friend_id):std::string{},Source::Callback,std::chrono::steady_clock::now());
+        });
+        steam_invite_handler_bound=true;
+        // Steam starts a closed game with "+connect_lobby <lobby ID>" for an accepted invite.
+        uint64_t launch_lobby=0;std::string launch_error;
+        if(!net::launch_invite::parse(GetCommandLineW(),launch_lobby,launch_argument_found,launch_error))LOG_ERROR("[LaunchInvite] Launch argument ignored: {}",launch_error);
+        else if(launch_argument_found)steam_invite.offer(launch_lobby,{},Source::CommandLine,std::chrono::steady_clock::now());
+    }
+    mm.poll();
+    if(!steam_lobby())return;
+    // A launcher between Steam and the game can drop the argument; Steam still knows it.
+    if(!launch_argument_found&&!launch_parameters_read&&net::SteamNetworking::instance().local_steam_id()){
+        launch_parameters_read=true;
+        const auto parameters=mm.launch_parameters();
+        uint64_t launch_lobby=0;bool found=false;std::string launch_error;
+        if(!net::launch_invite::parse(std::wstring(parameters.begin(),parameters.end()),launch_lobby,found,launch_error))LOG_ERROR("[LaunchInvite] Steam launch parameters ignored: {}",launch_error);
+        else if(found)steam_invite.offer(launch_lobby,{},Source::CommandLine,std::chrono::steady_clock::now());
+    }
+    if(mm.in_lobby()&&!owner){owner=mm.host_steam_id();Config::instance().is_host=owner!=0&&owner==net::SteamNetworking::instance().local_steam_id();}
+    mm.update_rich_presence(true,playing,preparing,unavailable,owner);
+}
+
+void open_invite_dialog(){
+    using lobby_snapshot::Reason;
+    auto& mm=net::SteamMatchmaking::instance();
+    const auto* model=lobby_model();
+    if(!mm.in_lobby()||!mm.current_lobby_id()||!model||!model->can(net::lobby::Action::Invite)){fail("Steam invite dialog rejected: the lobby takes no new player now",Reason::InviteUnavailable);return;}
+    using Access=void*(*)();using Enabled=bool(*)(void*);using Invite=void(*)(void*,uint64_t);
+    const auto steam=net::steam_module();
+    const auto symbol=[&](const char* name){
+        const auto found=steam?GetProcAddress(steam,name):nullptr;
+        if(!found)LOG_ERROR("[NativeLobby] Steam invite dialog: missing export {}",name);
+        return found;
+    };
+    const auto friends=reinterpret_cast<Access>(symbol("SteamAPI_SteamFriends_v018"));
+    const auto utils=reinterpret_cast<Access>(symbol("SteamAPI_SteamUtils_v010"));
+    const auto enabled=reinterpret_cast<Enabled>(symbol("SteamAPI_ISteamUtils_IsOverlayEnabled"));
+    const auto invite=reinterpret_cast<Invite>(symbol("SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog"));
+    auto* f=friends?friends():nullptr;auto* u=utils?utils():nullptr;
+    if(!f||!u||!enabled||!invite){fail("Steam invite dialog unavailable: Steam interface incomplete",Reason::InviteUnavailable);return;}
+    if(!enabled(u)){fail("Steam invite dialog unavailable: overlay disabled",Reason::OverlayDisabled);return;}
+    invite(f,mm.current_lobby_id());cause.clear();ui_status="Steam invite dialog requested";
+    LOG_INFO("[NativeLobby] Steam invite dialog requested; recipient selection and delivery not confirmed");
+}
+
+void leave_session(){
+    std::string error;
+    if(!lobby_prepare::leave(error)){fail("native Leave failed: "+error,lobby_snapshot::Reason::LeaveWaits);return;}
+    ++generation;pending=false;choosing=framework_browser=false;ui_status="Leaving session";
 }
 
 void dispatch_action(void* mode,std::string cmd) {
+    using lobby_snapshot::Reason;
     if(GetCurrentThreadId()!=thread||mode!=ui_owner){fail("Framework lobby action outside bound mode/thread");return;}
     ++command_count;last_command=cmd;
-    if(cmd=="MT2MPJoin"||cmd=="MT2MPSearch"||cmd=="MT2MPRefresh"||cmd=="MT2MPInvite")
-        LOG_INFO("[NativeLobby] Lobby action={} mode={} pending={} admitted={}",cmd,ui_mode,pending,admitted());
+    LOG_INFO("[NativeLobby] Lobby action={} mode={} pending={} admitted={}",cmd,ui_mode,pending,admitted());
+    if(cmd!="MT2MPChatSend")notice={};
+    struct Scope{Scope(){dispatching=true;}~Scope(){dispatching=false;}}scope;
     auto& mm=net::SteamMatchmaking::instance();
     // Locked mode keeps navigation and closes every path into a lobby, Steam invites included.
-    if(!framework_runtime::locked_notice().empty()&&cmd!="MT2MPLeave"&&cmd!="MT2MPOpen"&&cmd!="MT2MPListBack"&&
-       cmd!="MT2MPListPrevious"&&cmd!="MT2MPListNext"){
+    if(!framework_runtime::locked_notice().empty()&&cmd!="MT2MPLeave"&&cmd!="MT2MPListBack"&&cmd!="MT2MPListPrevious"&&cmd!="MT2MPListNext"&&cmd!="MT2MPDismissInvite"){
         LOG_WARN("[NativeLobby] Lobby action={} refused in locked mode: {}",cmd,framework_runtime::locked_notice());return;
     }
-    if(publication_failed&&cmd!="MT2MPLeave"&&cmd!="MT2MPOpen"&&cmd!="MT2MPChatSend"){fail("Host metadata unavailable: "+publication_error);return;}
-    if(cmd=="MT2MPChatSend"){const auto failed=command_failures;if(!send_chat()&&command_failures==failed)++command_failures;return;}
-    if(cmd=="MT2MPOpen"){framework_open=true;framework_browser=false;return;}
-    if(cmd=="MT2MPRefresh"&&choosing){
-        begin_save_cache_refresh();return;
+    if(publication_failed&&cmd!="MT2MPLeave"&&cmd!="MT2MPChatSend"&&cmd!="MT2MPAcceptInvite"&&cmd!="MT2MPDismissInvite"){
+        fail("Host metadata unavailable: "+publication_error,Reason::LobbyDataRejected);return;
     }
+    if(cmd=="MT2MPChatSend"){const auto failed=command_failures;if(!send_chat()&&command_failures==failed)++command_failures;return;}
+    if(cmd=="MT2MPRefresh"&&choosing){begin_save_cache_refresh();return;}
     if(cmd=="MT2MPSearch"||cmd=="MT2MPRefresh"){
         if(ui_mode!=2||pending||admitted()||list_pending){fail("native discovery requires idle Title and no pending request");return;}
-        if(!net::SteamNetworking::instance().init()||!mm.init()){fail("Steam discovery interface unavailable");return;}
-        if(view_show(false,false)||view_show(true,true)){fail("native discovery window visibility failed");return;}
+        if(!net::SteamNetworking::instance().init()||!mm.init()){fail("Steam discovery interface unavailable",Reason::SteamUnavailable);return;}
+        framework_open=framework_browser=true;choosing=false;
         list_pending=true;list_callback_completed=list_callback_ok=false;cause.clear();list_page=0;selected_lobby=0;discovered.clear();list_status="Looking for lobbies";const auto current=++list_generation;
         mm.request_lobby_list([current](bool okay,const std::vector<net::LobbyInfo>& rows){
             if(current!=list_generation){LOG_WARN("[NativeLobby] Stale discovery callback discarded generation={}",current);return;}
             list_pending=false;list_callback_completed=true;list_callback_ok=okay;discovered=rows;list_page=0;
-            list_status=okay?(rows.empty()?"No public lobbies found":"Public lobbies: "+std::to_string(rows.size())):"Lobby search failed";
-            if(!okay)LOG_ERROR("[NativeLobby] Steam discovery callback failed; see SDK callback/timeout cause");
+            list_status=okay?(rows.empty()?"No public lobbies right now":"Public lobbies: "+std::to_string(rows.size())):"";
+            if(!okay){LOG_ERROR("[NativeLobby] Steam discovery callback failed; see SDK callback/timeout cause");note(Reason::SearchFailed);}
             for(auto& [token,receipt]:route_receipts)if(receipt.value("discovery_generation",uint64_t{})==current){receipt["callback_pending"]=false;receipt["callback_completed"]=true;receipt["backend_confirmed"]=okay;receipt["lobby_count"]=rows.size();}
         });return;
     }
-    if(cmd=="MT2MPListBack"){choosing=false;if(view_show(true,false)||view_show(false,true))fail("native discovery Back visibility failed");return;}
+    if(cmd=="MT2MPListBack"){choosing=framework_browser=false;return;}
     if(cmd=="MT2MPListPrevious"||cmd=="MT2MPListNext"){
         if(list_pending){fail("native discovery page awaits callback");return;}
         if(cmd=="MT2MPListPrevious"){if(list_page) --list_page;}
@@ -651,80 +761,53 @@ void dispatch_action(void* mode,std::string cmd) {
         if(ui_mode!=2||pending||admitted()){fail("lobby row Join requires idle Title and no pending admission or active lobby");return;}
         if(list_pending||index>=discovered.size()){fail("native selected lobby is not in completed current discovery");return;}
         const auto& row=discovered[index];
-        if(!net::lobby::row_joinable(row.state,row.player_count,row.max_players)){fail("native selected lobby is not ready to join or has no free slot");return;}
+        if(!net::lobby::row_joinable(row.state,row.player_count,row.max_players)){
+            fail("native selected lobby is not ready to join or has no free slot",net::lobby::joinable_state(row.state)?Reason::LobbyFull:Reason::LobbyClosed);return;
+        }
         selected_lobby=row.lobby_id;
-        if(!label("lobby_id",std::to_string(selected_lobby))||view_show(true,false)||view_show(false,true)){fail("native selected lobby field/visibility failed");return;}
-        // Continue through the same callback-confirmed admission path as manual Join.
-        cmd="MT2MPJoin";
+        begin_admission(false,false,selected_lobby);return;
     }
     if(cmd=="MT2MPPickWorld") {open_world_picker();return;}
     if(cmd=="MT2MPNewWorld") {open_native_new_world();return;}
     if(cmd=="MT2MPHost"||cmd=="MT2MPHostPublic"||cmd=="MT2MPJoin") {
         if(ui_mode!=2||pending||admitted()){fail("lobby admission rejected: idle Title and no active lobby required");return;}
         if(Config::instance().local_test){admit_local(cmd!="MT2MPJoin");return;}
-        if(!net::SteamNetworking::instance().init()||!mm.init()){fail("Steam lobby interface unavailable");return;}
-        auto* model=lobby_model();
-        if(!model){fail("Multiplayer build identity unavailable; Steam session refused");return;}
-        // A lobby that failed or finished leaving without its game-side confirmation must not block a new one.
-        if(model->state()!=net::lobby::State::Idle&&!mm.in_lobby())model->left();
-        const bool host=cmd!="MT2MPJoin";const bool public_lobby=cmd=="MT2MPHostPublic";
-        uint64_t number=0;
-        if(!host){
-            std::string id;
-            if(!input_text("lobby_id",id,20)){fail("native lobby ID field unreadable");return;}
-            auto parse=std::from_chars(id.data(),id.data()+id.size(),number);
-            if(parse.ec!=std::errc{}||parse.ptr!=id.data()+id.size()||!number){ui_status="Invalid lobby ID";return;}
+        if(cmd!="MT2MPJoin"){begin_admission(true,cmd=="MT2MPHostPublic",0);return;}
+        std::string id;uint64_t number=0;
+        if(!input_text("lobby_id",id,20)){fail("native lobby ID field unreadable");return;}
+        // A copied ID often brings a space along.
+        id.erase(std::remove_if(id.begin(),id.end(),[](unsigned char ch){return ch==' '||ch=='\t'||ch=='\r'||ch=='\n';}),id.end());
+        const auto parse=std::from_chars(id.data(),id.data()+id.size(),number);
+        if(parse.ec!=std::errc{}||parse.ptr!=id.data()+id.size()||!net::launch_invite::is_lobby_id(number)){
+            note(Reason::InvalidLobbyId);ui_status="Invalid lobby ID";LOG_WARN("[NativeLobby] Typed lobby ID is not a Steam lobby ID length={}",id.size());return;
         }
-        cause.clear();ui_status="Connecting";admission_generation=++generation;
-        const auto now=std::chrono::steady_clock::now();
-        std::string refusal;
-        const bool started=host?model->host(public_lobby,net::SteamNetworking::instance().get_persona_name(net::SteamNetworking::instance().local_steam_id()),now,refusal):
-            model->join(number,now,refusal);
-        if(!started){fail(refusal);return;}
-        admission_running=true;admission_host=host;admission_public=public_lobby;
-        sync_steam_lobby();
+        begin_admission(false,false,number);return;
+    }
+    if(cmd=="MT2MPStart"||cmd=="MT2MPPrepare") {std::string error;start_host_world(error);return;}
+    if(cmd=="MT2MPReady") {
+        if(!admitted()||lobby_host()||lobby_view.screen!=lobby_snapshot::Screen::Lobby){fail("Ready requires a joined Client in an open lobby");return;}
+        own_ready=!own_ready;LOG_INFO("[NativeLobby] Ready={}",own_ready);return;
+    }
+    if(cmd=="MT2MPCancel"||(cmd=="MT2MPLeave"&&pending)) {
+        if(!pending){LOG_INFO("[NativeLobby] Cancel came after the admission had finished");return;}
+        // Steam answers a cancelled admission later; the matchmaking then leaves that lobby again.
+        if(auto* model=lobby_model())model->leave(std::chrono::steady_clock::now());
+        ++generation;admission_running=false;pending=false;ui_status="Multiplayer";
+        for(auto& [token,receipt]:route_receipts)if(receipt.value("admission_generation",uint64_t{})==admission_generation){
+            receipt["callback_pending"]=false;receipt["callback_completed"]=true;receipt["backend_confirmed"]=false;
+        }
         return;
     }
-    if(cmd=="MT2MPStart"||cmd=="MT2MPPrepare") {
-        std::string error;if(!start_host_world(error))return;
+    if(cmd=="MT2MPLeave") {leave_session();return;}
+    if(cmd=="MT2MPAcceptInvite") {
+        if(!steam_invite.accept()){fail("no Steam invite waits for an answer");return;}
+        // The Title screen joins the accepted lobby by itself as soon as this one is left.
+        if(admitted()||framework_ordered_selected)leave_session();
+        // A solo world stays open: closing it here could lose what the player has not saved.
+        else if(ui_mode==3)note(Reason::InviteWaits);
         return;
     }
-    if(cmd=="MT2MPLeave") {
-        if(pending){
-            // The model cancels the admission; Steam answers a late completion by leaving the lobby again.
-            if(auto* model=lobby_model())model->leave(std::chrono::steady_clock::now());
-            ++generation;admission_running=false;pending=false;ui_status="Leaving session";
-            for(auto& [token,receipt]:route_receipts)if(receipt.value("admission_generation",uint64_t{})==admission_generation){
-                receipt["callback_pending"]=false;receipt["callback_completed"]=true;receipt["backend_confirmed"]=false;
-            }
-            return;
-        }
-        std::string error;if(!lobby_prepare::leave(error)){fail("native Leave failed: "+error);return;}
-        ++generation;pending=false;choosing=false;ui_status="Leaving session";return;
-    }
-    if(cmd=="MT2MPInvite") {
-        const auto reject_invite=[](const char* detail,const char* status){fail(detail);ui_status=status;};
-        if(!mm.in_lobby()){reject_invite("Steam invite dialog rejected: no active lobby","No Steam lobby");return;}
-        const auto lobby_id=mm.current_lobby_id();
-        if(!lobby_id){reject_invite("Steam invite dialog rejected: active lobby ID is zero","Steam lobby ID missing");return;}
-        const auto steam=mt2mp::net::steam_module();
-        if(!steam){reject_invite("Steam invite dialog unavailable: selected Steam module unavailable","Steam library unavailable");return;}
-        using Access=void*(*)();using Enabled=bool(*)(void*);using Invite=void(*)(void*,uint64_t);
-        auto friends=reinterpret_cast<Access>(GetProcAddress(steam,"SteamAPI_SteamFriends_v018"));
-        auto utils=reinterpret_cast<Access>(GetProcAddress(steam,"SteamAPI_SteamUtils_v010"));
-        auto enabled=reinterpret_cast<Enabled>(GetProcAddress(steam,"SteamAPI_ISteamUtils_IsOverlayEnabled"));
-        auto invite=reinterpret_cast<Invite>(GetProcAddress(steam,"SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog"));
-        if(!friends){reject_invite("Steam invite dialog unavailable: missing export SteamAPI_SteamFriends_v018","Steam friends interface missing");return;}
-        if(!utils){reject_invite("Steam invite dialog unavailable: missing export SteamAPI_SteamUtils_v010","Steam services interface missing");return;}
-        if(!enabled){reject_invite("Steam invite dialog unavailable: missing export SteamAPI_ISteamUtils_IsOverlayEnabled","Steam overlay check unavailable");return;}
-        if(!invite){reject_invite("Steam invite dialog unavailable: missing export SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog","Steam invite function missing");return;}
-        auto* f=friends();
-        if(!f){reject_invite("Steam invite dialog unavailable: SteamFriends interface is null","Steam friends interface not ready");return;}
-        auto* u=utils();
-        if(!u){reject_invite("Steam invite dialog unavailable: SteamUtils interface is null","Steam services interface not ready");return;}
-        if(!enabled(u)){reject_invite("Steam invite dialog unavailable: overlay disabled","Steam overlay disabled");return;}
-        invite(f,lobby_id);cause.clear();ui_status="Steam invite dialog requested";
-        LOG_INFO("[NativeLobby] Steam invite dialog requested; recipient selection and delivery not confirmed");return;
-    }
+    if(cmd=="MT2MPDismissInvite") {if(!steam_invite.dismiss())fail("no Steam invite waits for an answer");return;}
+    if(cmd=="MT2MPInvite") {open_invite_dialog();return;}
     fail("unknown native lobby command "+cmd);
 }

@@ -23,9 +23,9 @@ enum class Reason : uint8_t {
     SteamUnavailable, SteamOffline, CreateFailed, LobbyGone, LobbyFull, LobbyClosed, JoinRefused, JoinBlocked, RateLimited,
     AccountLimited, TimedOut, NotMultiplayer, BuildMismatch, InvalidLobbyId, SearchFailed, InviteExpired, WorldUnreadable,
     // Lobby and session
-    HostLeft, HostLost, LobbyLost, LobbyDataRejected, PlayerNotConnected, TransferFailed, LoadFailed, WorldsDiffer, SessionError,
+    HostLeft, HostLost, LobbyLost, LobbyDataRejected, PlayerNotConnected, PlayerNotAdded, TransferFailed, LoadFailed, WorldsDiffer, SessionError,
     // Actions
-    OverlayDisabled, InviteUnavailable, LeaveWaits, ActionFailed
+    OverlayDisabled, InviteUnavailable, InviteWaits, LeaveWaits, ActionFailed
 };
 
 // text is a finished English player text; empty exactly when reason is None.

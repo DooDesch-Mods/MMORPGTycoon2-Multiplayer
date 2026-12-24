@@ -38,6 +38,7 @@ inline std::string_view text(Reason reason) {
     case Reason::LobbyLost: return "The connection to the Steam lobby was lost.";
     case Reason::LobbyDataRejected: return "Steam did not accept the lobby data. Leave and host again.";
     case Reason::PlayerNotConnected: return "The connection to the other players was lost.";
+    case Reason::PlayerNotAdded: return "The new player could not be added to the shared world.";
     case Reason::TransferFailed: return "The shared world could not be transferred.";
     case Reason::LoadFailed: return "Loading the shared world failed.";
     case Reason::WorldsDiffer: return "The shared worlds did not match.";

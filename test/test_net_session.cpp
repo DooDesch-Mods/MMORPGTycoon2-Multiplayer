@@ -157,11 +157,17 @@ void unanswered_hello(){
     world.advance(19000);
     require(world.at(1).state()==State::Handshaking,"handshake still open after 19 s");
     world.advance(2000);
-    require(world.at(1).state()==State::Ended&&world.at(1).failure().cause==Cause::HandshakeTimeout,"handshake ends after 20 s");
-    require(world.at(1).failure().detail.find("ACK mask=1 required=3")!=std::string::npos&&world.logs[1].has(LogLevel::Error,"Ended"),"timeout names the missing acknowledgements");
-    require(world.at(1).service(world.now)==State::Ended,"an ended session stays ended");
+    require(world.at(1).connected()&&world.at(1).departed()==0b10,"the Host goes on without a Client that never answered");
+    World silent_host(two);silent_host.add(1);silent_host.add(2);
+    silent_host.start(2);
+    silent_host.advance(19000);
+    require(silent_host.at(2).state()==State::Handshaking,"Client handshake still open after 19 s");
+    silent_host.advance(2000);
+    require(silent_host.at(2).state()==State::Ended&&silent_host.at(2).failure().cause==Cause::HandshakeTimeout,"the Client handshake ends after 20 s");
+    require(silent_host.at(2).failure().detail.find("required=3")!=std::string::npos&&silent_host.logs[2].has(LogLevel::Error,"Ended"),"timeout names the missing acknowledgements");
+    require(silent_host.at(2).service(silent_host.now)==State::Ended,"an ended session stays ended");
     std::string error;const auto a=text("x");
-    require(!world.at(1).send(4,a.data(),1,0,error),"an ended session sends nothing");
+    require(!silent_host.at(2).send(4,a.data(),1,0,error),"an ended session sends nothing");
 }
 void leave(){
     World idle(two);idle.add(1);idle.add(2);

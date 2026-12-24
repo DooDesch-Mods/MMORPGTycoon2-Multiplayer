@@ -28,10 +28,12 @@ If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folde
 ## Play
 
 1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
-2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
-3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
-4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
+2. Host: choose **Host for friends** and click **Invite Steam friends**, or give your friend the lobby ID.
+3. Join: accept the Steam invite, choose **Join Game** on your friend in the Steam friends list, or enter the lobby ID and choose **Join**. Steam starts the game first when it is closed. Your friend needs the mod installed too.
+4. The host picks a saved world and chooses **Start together**, or chooses **Create a new world**. Wait until everyone is in the world before you build.
 5. Choose **Leave game** to end the session.
+
+An invite that arrives while you play waits in the Multiplayer window until you answer it.
 
 ## Limits
 
@@ -117,7 +119,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 - **Host a friends-only lobby** (Partly works) - Hosting works with two games on one PC. Real Steam friends are untried.
 - **Join by Lobby ID** (Partly works) - The Join button works on one PC. Typing a Lobby ID over Steam is untried.
-- **Join through a Steam invite** (Untested) - Not yet tried with two Steam accounts. Refused while you are already in a lobby.
+- **Join through a Steam invite** (Untested) - Not yet tried with two Steam accounts. While you play, the invite waits for your answer.
 - **Invite friends** (Untested) - Needs the Steam overlay. The mod cannot see whether your friend got the invite.
 - **See who is in the lobby** (Partly works) - The list shows both players. Steam names and avatars are unchecked.
 - **Matching mod and game version required** (Untested) - Players with another version should be refused. The message they see is unchecked.
@@ -186,7 +188,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Host a public lobby | 🟧 Untested | Not yet tried in game. | - |
 | Find a public game | 🟧 Untested | Shows up to 50 games. The search gives up after 20 seconds. | - |
 | Join by Lobby ID | 🟨 Partly works | The Join button works on one PC. Typing a Lobby ID over Steam is untried. | Beta 33, game build 26719430 |
-| Join through a Steam invite | 🟧 Untested | Not yet tried with two Steam accounts. Refused while you are already in a lobby. | - |
+| Join through a Steam invite | 🟧 Untested | Not yet tried with two Steam accounts. While you play, the invite waits for your answer. | - |
 | Invite friends | 🟧 Untested | Needs the Steam overlay. The mod cannot see whether your friend got the invite. | - |
 | See who is in the lobby | 🟨 Partly works | The list shows both players. Steam names and avatars are unchecked. | Beta 33, game build 26719430 |
 | Matching mod and game version required | 🟧 Untested | Players with another version should be refused. The message they see is unchecked. | - |

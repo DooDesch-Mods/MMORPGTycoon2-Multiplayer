@@ -120,8 +120,8 @@
       "risk_family": null,
       "test_priority": 1,
       "dev": {
-        "route": "src/game/framework_lobby_domain.inc:560-585 (MT2MPHost/HostPublic dispatch), :257-264 (admit_local); src/net/steam_matchmaking.cpp:280-304 (create_lobby), :376-400 (poll create result); src/game/framework_ordered_lobby.inc:6-20 (ordered publication lobby_state/joinable); src/game/ordered_lobby_admission.h:8-24; src/game/native_lobby_framework.inc:332; src/game/lobby_layout.h:63-64 (host buttons).",
-        "unit_tests": "test/test_lobby_presentation.cpp (ci/lobby_presentation_checks.cmake); no unit test found for OrderedPublication or Steam create_lobby."
+        "route": "src/game/framework_lobby_domain.inc (dispatch_action, begin_admission, admit_local, sync_steam_lobby); include/mt2mp/net/lobby_admission.h (Admission); src/net/lobby.cpp; src/net/steam_matchmaking.cpp; src/game/framework_ordered_lobby.inc (ordered_render); src/game/lobby_layout.h (host).",
+        "unit_tests": "test/test_net_lobby.cpp, test/test_net_lobby_admission.cpp (late, cancelled and refused Steam calls), test/test_lobby_presentation.cpp, test/test_lobby_screen.cpp"
       }
     },
     {
@@ -135,8 +135,8 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "src/game/lobby_layout.h:64 (host_public button); src/game/framework_lobby_domain.inc:560-585; src/net/steam_matchmaking.cpp:280-304; src/game/framework_ordered_lobby.inc:6-20; src/game/ordered_lobby_admission.h:8-24.",
-        "unit_tests": "none specific (test/test_lobby_layout.cpp only checks layout)"
+        "route": "src/game/framework_lobby_domain.inc (dispatch_action, begin_admission); include/mt2mp/net/lobby_admission.h; src/net/lobby.cpp; src/game/lobby_layout.h (host_public).",
+        "unit_tests": "test/test_net_lobby.cpp, test/test_net_lobby_admission.cpp"
       }
     },
     {
@@ -150,8 +150,8 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "src/game/lobby_layout.h:65 (search), :97-110 (list rows, refresh, previous, next); src/game/framework_lobby_domain.inc:521-556; src/net/steam_matchmaking.cpp:404-436, 531-545; src/game/ordered_lobby_admission.h.",
-        "unit_tests": "test/test_lobby_layout.cpp (page_size == 2, ids); test/mcp/test_framework_acceptance.py checks the MCP contract only"
+        "route": "src/game/framework_lobby_domain.inc (dispatch_action MT2MPSearch, list_view); src/net/steam_matchmaking.cpp (request_lobby_list); src/net/lobby.cpp (row_joinable); src/game/lobby_layout.h (search, list rows).",
+        "unit_tests": "test/test_net_lobby.cpp (row_joinable), test/test_lobby_layout.cpp, test/test_lobby_screen.cpp"
       }
     },
     {
@@ -170,8 +170,8 @@
       "risk_family": null,
       "test_priority": 1,
       "dev": {
-        "route": "src/game/lobby_layout.h:68-70 (lobby_id input, join); src/game/framework_lobby_domain.inc:583-604, :476-488; src/net/steam_matchmaking.cpp:459-516; src/game/framework_ordered_lobby.inc:46.",
-        "unit_tests": "none for the ID parse or the Steam join"
+        "route": "src/game/framework_lobby_domain.inc (dispatch_action MT2MPJoin, begin_admission); src/net/launch_invite.cpp (is_lobby_id); src/net/lobby.cpp (join); include/mt2mp/net/lobby_admission.h.",
+        "unit_tests": "test/test_net_launch_invite.cpp (lobby ID shape), test/test_net_lobby.cpp (join_paths), test/test_net_lobby_admission.cpp"
       }
     },
     {
@@ -179,14 +179,14 @@
       "group": "lobby-and-invites",
       "name": "Join through a Steam invite",
       "internal_status": "implemented_untested",
-      "note": "Not yet tried with two Steam accounts. Refused while you are already in a lobby.",
+      "note": "Not yet tried with two Steam accounts. While you play, the invite waits for your answer.",
       "last_checked": null,
       "risk": null,
       "risk_family": null,
       "test_priority": 1,
       "dev": {
-        "route": "src/net/steam_matchmaking.cpp:243-262 (register), :355-368 (poll), :237-245; src/game/native_lobby_framework.inc:233-236; src/game/framework_lobby_domain.inc:521-526 (process_steam_invite).",
-        "unit_tests": "none found for the invite callback or process_steam_invite"
+        "route": "src/net/launch_invite.cpp (Invite); src/game/framework_lobby_domain.inc (steam_service, process_steam_invite, dispatch_action MT2MPAcceptInvite); src/net/steam_matchmaking.cpp (GameLobbyJoinRequested callback, launch_parameters).",
+        "unit_tests": "test/test_net_launch_invite.cpp"
       }
     },
     {
@@ -200,8 +200,8 @@
       "risk_family": null,
       "test_priority": 1,
       "dev": {
-        "route": "src/game/framework_lobby_domain.inc:469, :612-635; src/game/framework_ordered_lobby.inc:6-20, :47; src/game/ordered_lobby_view.h (ordered_action_allowed); src/game/lobby_layout.h:62.",
-        "unit_tests": "none"
+        "route": "src/game/framework_lobby_domain.inc (open_invite_dialog); src/net/lobby.cpp (can Invite); src/game/ordered_lobby_view.h (ordered_action_allowed); src/game/lobby_layout.h (invite, slot_invite0-3).",
+        "unit_tests": "test/test_net_lobby.cpp (Invite policy), test/test_lobby_screen.cpp"
       }
     },
     {
@@ -220,8 +220,8 @@
       "risk_family": null,
       "test_priority": 1,
       "dev": {
-        "route": "src/game/lobby_layout.h:57-60 (avatar0-3, player0-3, players_heading); src/game/framework_lobby_domain.inc:290-372 (update_avatars, player_rows); src/net/steam_avatars.cpp; src/game/framework_ordered_lobby.inc:52-57.",
-        "unit_tests": "test/test_steam_avatars.cpp (ci/steam_avatar_checks.cmake, steam_avatar_provider and steam_avatar_png_decode via test/check_avatar_png.py); test/test_lobby_assets.cpp; test/test_lobby_layout.cpp (ordered_members host first, ci/lobby_layout_checks.cmake)"
+        "route": "src/game/framework_lobby_domain.inc (lobby_members, update_avatars); src/game/lobby_progress.cpp (publish_status, status); src/game/lobby_screen.h; src/net/steam_avatars.cpp.",
+        "unit_tests": "test/test_steam_avatars.cpp, test/test_lobby_presentation.cpp (member status text), test/test_lobby_screen.cpp, test/test_lobby_layout.cpp"
       }
     },
     {
@@ -250,8 +250,8 @@
       "risk_family": null,
       "test_priority": null,
       "dev": {
-        "route": "src/game/ordered_lobby_admission.h:8-24; src/game/framework_ordered_lobby.inc:6-20; src/game/framework_lobby_domain.inc:520-523, :556, :570-573; src/net/steam_matchmaking.cpp:427-429, 472-488.",
-        "unit_tests": "none specific (grep of test/ and ci/ finds no reference to ordered_lobby_admission.h)"
+        "route": "src/net/lobby.cpp (refusal, row_joinable); include/mt2mp/net/lobby_admission.h (join_refusal); src/game/lobby_messages.h; src/game/framework_lobby_domain.inc (sync_steam_lobby).",
+        "unit_tests": "test/test_net_lobby.cpp, test/test_net_lobby_admission.cpp, test/test_lobby_messages.cpp"
       }
     },
     {

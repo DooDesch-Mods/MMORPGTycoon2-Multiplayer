@@ -20,10 +20,12 @@ If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folde
 ## Play
 
 1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
-2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
-3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
-4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
+2. Host: choose **Host for friends** and click **Invite Steam friends**, or give your friend the lobby ID.
+3. Join: accept the Steam invite, choose **Join Game** on your friend in the Steam friends list, or enter the lobby ID and choose **Join**. Steam starts the game first when it is closed. Your friend needs the mod installed too.
+4. The host picks a saved world and chooses **Start together**, or chooses **Create a new world**. Wait until everyone is in the world before you build.
 5. Choose **Leave game** to end the session.
+
+An invite that arrives while you play waits in the Multiplayer window until you answer it.
 
 ## Limits
 

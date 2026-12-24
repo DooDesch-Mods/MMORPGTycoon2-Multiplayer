@@ -61,7 +61,7 @@ parameters. The lab runs the same DLL as players. The MCP mailbox, probe
 operations and synthetic input open only in a profile that
 `tools/framework_local_test.py` started with its test configuration; in any
 other profile only the Framework and log blocks work (`open_app`, `host_lobby`,
-`join_lobby`, `refresh_worlds`, `select_saved_world`, `wait_for_phase`,
+`join_lobby`, `refresh_worlds`, `select_saved_world` (chooses the save and starts it), `wait_for_phase`,
 `leave`, `kill_peer`, `expect_log`).
 
 Chain format:
