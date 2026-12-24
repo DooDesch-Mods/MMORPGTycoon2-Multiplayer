@@ -43,8 +43,9 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 [size=5][b]Good to know[/b][/size]
 [list]
 [*]Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
-[*]Four players are untested.
-[*]A world of about 120 MB needs about 4 GB of memory per game.
+[*]Lobbies with three or more players are untested.
+[*]Loading a very large world (about 120 MB) together is untested. It needs about 5.5 GB of memory per game.
+[*]Framework Runtime 0.8.0 or newer is recommended. With it, the lobby also notices when a mod adds different objects.
 [*]Saves from 2023 versions of the game do not load.
 [*]The host sometimes stalls after Create. Restarting the game helps.
 [/list]
