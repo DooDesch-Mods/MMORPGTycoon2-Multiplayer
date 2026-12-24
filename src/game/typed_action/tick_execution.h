@@ -10,6 +10,8 @@ struct ExecutionReceipt {
     Assigned command;
     Outcome outcome=Outcome::Pending;
     bool native_attempted=false;
+    // The gameplay command failed while session and world binding still hold: the next command may run.
+    bool contained=false;
     std::shared_ptr<const Evidence> evidence;
     std::optional<game::time_session::Clock> clock_before,clock_after;
     std::string cause;

@@ -51,6 +51,14 @@ struct CommandEvidence {
     std::string sha256;
     bool operator==(const CommandEvidence&)const=default;
 };
+// A gameplay command that did not take effect as ordered. RejectedNoEffect: the peer refused it
+// before any write, which is a harmless no-op when every peer refuses the same order. Unknown:
+// the native call failed part way, so this peer's world needs the Host's resync.
+struct CommandFault {
+    uint64_t order=0;
+    Outcome outcome=Outcome::RejectedNoEffect;
+    bool operator==(const CommandFault&)const=default;
+};
 inline bool evidence_digest(const std::string& value){
     return value.size()==64&&std::all_of(value.begin(),value.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});
 }
@@ -62,6 +70,8 @@ struct Receipt {
     bool tick_attempted=false,tick_completed=false;
     std::string cause;
     std::vector<CommandEvidence> command_evidence;
+    // Counted in completed_commands; such a command binds no evidence.
+    std::vector<CommandFault> faults;
     // World state after this tick. The Host compares it with its own.
     state_digest::Digest digest;
     bool operator==(const Receipt&)const=default;
@@ -70,6 +80,7 @@ struct CompletedAction {
     std::string action_uuid,snapshot_uuid;
     uint64_t session=0,order=0,tick=0,peer=0,sequence=0;
     uint8_t required_mask=0,ack_mask=0;
+    Outcome outcome=Outcome::Confirmed;
 };
 
 enum class Admission { Accepted,Duplicate,Rejected };
@@ -93,6 +104,13 @@ struct Divergence {
     state_digest::Digest local,remote;
     bool operator==(const Divergence&)const=default;
 };
+// The latest local command that did not take effect, for status and the player notice.
+struct FaultReport {
+    uint64_t tick=0,order=0,peer=0;
+    Action action{};
+    Outcome outcome=Outcome::RejectedNoEffect;
+    std::string cause;
+};
 struct State {
     bool locked=false,consuming=false;
     uint64_t next_tick=0,next_assignment_tick=0,assigned_order=0,sealed_order=0,completed_order=0;
@@ -106,6 +124,8 @@ struct State {
     state_digest::Digest digest;
     std::string digest_mismatch,digest_report;
     std::optional<Divergence> divergence;
+    std::optional<FaultReport> fault;
+    uint64_t refused_commands=0,unknown_commands=0;
 };
 inline nlohmann::json divergence_json(const Divergence& value){
     return {{"tick",value.tick},{"peer",value.peer},{"mismatch",value.mismatch},
@@ -138,6 +158,9 @@ public:
     bool consume(uint64_t boundary_tick,const Current&,const Execute&,const Advance&,Receipt&,std::string&);
     bool acknowledge(uint64_t authenticated_peer,const Receipt&,std::string&);
     bool bind_evidence(const Assigned&,const std::string& sha256,std::string&);
+    // Keeps the session running after a gameplay command without its ordered effect. False when the
+    // active command cannot be contained: an Unknown outcome needs a resync that may still run.
+    bool bind_fault(const Assigned&,Outcome,const std::string& fault,std::string&);
     State state()const;
     std::string retirement_diagnostic()const;
     bool can_retire_recovery(uint64_t completed_tick)const;

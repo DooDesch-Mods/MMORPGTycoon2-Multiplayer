@@ -43,7 +43,7 @@ struct T:Transport {
     bool send(uint64_t peer,const std::vector<uint8_t>& bytes,std::string& cause)override{packets.push_back({peer,bytes});if(failed){cause="retained transport failure";return false;}return true;}
 };
 struct Peer {
-    S session;E engine;T transport;Controller controller;int commands=0,steps=0;bool fail_command=false,reenter=false;
+    S session;E engine;T transport;Controller controller;int commands=0,steps=0;bool fail_command=false,refuse_command=false,reenter=false;
     explicit Peer(uint64_t id):session(id),controller(session,engine,transport,{},1000){}
     bool start(std::string& cause){return controller.start_ordered({session.context},[](const tc::Input&,std::string&){return true;},
         [&](tc::Queue& queue,const tc::Assigned& command,std::string& error){
@@ -53,6 +53,7 @@ struct Peer {
             need(status.pending&&status.host_revision==command.order,"real executing order absent from status");
             if(const auto* r=std::get_if<Request>(&command.input.command))need(status.action_uuid==r->action_uuid&&r->host_revision==0,"executing UUID or observed revision changed");
             if(fail_command){error="original native interrupted";return Outcome::Unknown;}
+            if(refuse_command)return queue.bind_fault(command,Outcome::RejectedNoEffect,"target is gone",error)?Outcome::Confirmed:Outcome::Unknown;
             if(reenter){std::string nested;controller.tick(20,nested);}
             return Outcome::Confirmed;
         },[&](uint64_t,std::string&){++steps;return Outcome::Confirmed;},0,cause);}
@@ -114,6 +115,17 @@ void failures(){
     auto stale=std::make_unique<Peer>(1);need(stale->start(cause),"world start");
     need(stale->controller.submit_logo(uuid,logo(),1,cause)&&stale->controller.ordered_seal(b,2,cause),"world admission");stale->engine.changed=true;
     need(!stale->controller.ordered_consume(1,r,3,cause)&&stale->commands==0,"changed native binding executed");
+}
+void refused(){
+    auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;tc::Batch b;tc::Receipt r;
+    need(host->start(cause)&&client->start(cause)&&client->controller.submit_logo(uuid,logo(),1,cause)&&client->deliver(*host,0,cause),"refused admission");
+    host->refuse_command=client->refuse_command=true;
+    need(host->controller.ordered_seal(b,2,cause)&&host->deliver(*client,0,cause),"refused batch");
+    need(host->controller.ordered_consume(1,r,3,cause)&&client->controller.ordered_consume(1,r,3,cause)&&client->deliver(*host,1,cause),"a refused command ended the session");
+    const auto status=client->controller.status();
+    need(!status.locked&&!status.pending&&status.outcome==Outcome::RejectedNoEffect&&status.cause=="target is gone"&&!status.confirmed,"the origin peer does not learn that its command was refused");
+    client->refuse_command=host->refuse_command=false;
+    need(client->controller.submit_ordered_time(ts::Intent::Fast,4,cause)&&!host->controller.status().locked,"no input after a refusal");
 }
 void backpressure(){
     auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;tc::Batch a,b;
@@ -178,4 +190,4 @@ void unshared(){
         need(!tc::ordered_building_family(probe,nullptr,nullptr,why),"unshared action reached an ordered Building family");
     }
 }
-int main(){try{pair();periodic_pair();failures();backpressure();host_ack();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
+int main(){try{pair();periodic_pair();failures();refused();backpressure();host_ack();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

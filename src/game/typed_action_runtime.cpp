@@ -1313,7 +1313,7 @@ json ordered_completed_actions() {
     for(const auto& c:r->controller.ordered_completed_actions())result[c.action_uuid]={
         {"action_uuid",c.action_uuid},{"snapshot_uuid",c.snapshot_uuid},{"session",c.session},
         {"order",c.order},{"tick",c.tick},{"peer",c.peer},{"sequence",c.sequence},
-        {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",1},{"confirmed",true}};
+        {"required_mask",c.required_mask},{"ack_mask",c.ack_mask},{"outcome",int(c.outcome)},{"confirmed",c.outcome==action::Outcome::Confirmed}};
     return result;
 }
 json status() {
