@@ -582,6 +582,8 @@ def check(doc, s):
     summary = SUMMARY.read_text(encoding="utf-8").strip()
     if len(summary) > 240:
         errors.append(f"listing/summary.txt has {len(summary)} characters, Nexus cuts at 240")
+    if doc["framework_runtime"] not in summary:
+        errors.append(f"listing/summary.txt does not name framework_runtime {doc['framework_runtime']}")
     return errors
 
 

@@ -1,1 +1,1 @@
-Build one MMO world together over Steam. Early beta: many tools are new in co-op, so keep a copy of your save. Needs MT2 Mod Framework 0.6.7.
+Build one MMO world together over Steam. Early beta: many tools are new in co-op, so keep a copy of your save. Needs MT2 Mod Framework 0.8.5.
