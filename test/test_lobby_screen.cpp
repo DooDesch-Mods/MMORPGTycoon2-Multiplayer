@@ -112,6 +112,8 @@ void check_host_lobby() {
     screen.apply(value, "all ready");
     require(screen.text("start") == "Start together (2/2 ready)" && shown(screen.widgets, "glow"), "A full party does not light the start button");
     require(screen.text("a_card2") == "assets/lobby/card_flash_0.png", "A player who got ready does not light up");
+    require(screen.presenter.take_cues() == std::vector{mt2mp::game::lobby_ui::Cue::EveryoneReady} &&
+            screen.presenter.take_cues().empty(), "The last ready does not sound once");
     screen.time += 400ms;
     screen.apply(value, "after flash");
     require(screen.text("a_card2") == "assets/lobby/card_ready.png", "The flash does not end");
@@ -128,6 +130,7 @@ void check_join_and_client() {
     screen.apply(value, "join");
     require(screen.text("load_detail") == "Cleo joined." && screen.text("a_card2") == "assets/lobby/card_flash_0.png",
             "A join is not announced");
+    require(screen.presenter.take_cues() == std::vector{mt2mp::game::lobby_ui::Cue::Joined}, "A join is silent");
     screen.time += 5s;
     screen.apply(value, "news over");
     require(screen.text("load_detail") != "Cleo joined.", "The join line stays forever");

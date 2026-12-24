@@ -1,9 +1,12 @@
 #pragma once
+#include "lobby_cue.h"
 #include "lobby_layout.h"
 #include "lobby_snapshot.h"
 
 #include <chrono>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 // Turns one lobby snapshot into the widgets of the Multiplayer window: texts, visibility, button states
 // and the sprite frames that animate them. It reads the snapshot only and knows no game, Steam or Framework.
@@ -13,6 +16,9 @@ class Presenter {
 public:
     using Clock = std::chrono::steady_clock;
     using Widgets = std::map<std::string, Widget>;
+
+    // The sounds the last frames asked for, each once.
+    std::vector<Cue> take_cues() { return std::exchange(cues_, {}); }
 
     // person is the image path of the empty avatar.
     void apply(const lobby_snapshot::Snapshot& now, Widgets& widgets, const std::string& person, Clock::time_point time) {
@@ -77,14 +83,28 @@ private:
                 flashes_[event.steam_id] = time;
                 news_ = name + " joined.";
                 news_until_ = time + notice_time;
+                cue(Cue::Joined);
             } else if (event.kind == EventKind::MemberLeft) {
                 news_ = name + " left.";
                 news_until_ = time + notice_time;
+                cue(Cue::Left);
             } else if (event.kind == EventKind::ReadyChanged && event.ready) {
                 flashes_[event.steam_id] = time;
+                size_t others = 0;
+                cue(ready_count(now, others) == others && others ? Cue::EveryoneReady : Cue::Ready);
+            } else if (event.kind == EventKind::StartTriggered) {
+                cue(Cue::Starting);
+            } else if (event.kind == EventKind::InviteReceived) {
+                cue(Cue::Invited);
+            } else if (event.kind == EventKind::ConnectionLost || event.kind == EventKind::HostLeft) {
+                cue(Cue::Failed);
             }
         }
         if (time >= news_until_) news_.clear();
+    }
+
+    void cue(Cue value) {
+        if (std::find(cues_.begin(), cues_.end(), value) == cues_.end()) cues_.push_back(value);
     }
 
     static size_t ready_count(const lobby_snapshot::Snapshot& now, size_t& others) {
@@ -349,6 +369,7 @@ private:
     Widgets* widgets_ = nullptr;
     bool started_ = false;
     uint64_t handled_ = 0;
+    std::vector<Cue> cues_;
     std::map<uint64_t, Clock::time_point> flashes_;
     std::string news_;
     Clock::time_point news_until_{}, progress_time_{};
