@@ -14,7 +14,8 @@ inline std::string canonical(uintptr_t pointer,uintptr_t root_shard,const mixed_
     for(const auto& region:census.regions)if(region.object==pointer)return "region:"+std::to_string(region.id);
     for(const auto& path:census.paths)if(path.member.object==pointer){const auto found=keys.find(path.member.uid);return found==keys.end()?std::string{}:found->second;}
     for(const auto& node:census.nodes)if(node.member.object==pointer){const auto found=keys.find(node.member.uid);return found==keys.end()?std::string{}:found->second;}
-    return {};
+    // The building that owns a travel node, or another object outside the path graph. Its own actions prove it.
+    return "foreign";
 }
 template<class NativeMemory>struct Memory final:records::Memory {
     NativeMemory& native;

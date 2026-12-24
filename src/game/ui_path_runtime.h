@@ -11,6 +11,11 @@ action_session::Outcome perform_history(const action_session::Binding&,const act
 bool observe_history(const action_session::Binding&,const action_session::Request&,action_session::Evidence&,std::string&);
 bool retire_history(const action_session::Binding&,const action_session::Request&,std::string&);
 bool unresolved();
+// Every peer names the World's paths and nodes before the first ordered action and after actions that place buildings.
+bool seed_path_identity(const std::string& snapshot,std::string&);
+bool adopt_path_identity(const std::string& action_uuid,std::string&);
+// True when the price request came from a flight, teleporter or vehicle tool; the caller answers it with "no".
+bool travel_building_purchase(uintptr_t caller,const void* type,const void* position);
 bool world_path_pending();
 void retire_world();
 void tick();

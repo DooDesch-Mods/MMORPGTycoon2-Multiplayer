@@ -89,8 +89,8 @@ bool enable(std::string& error){
     MT2FW_MT2_RouteReceipt receipt{sizeof receipt};if(!quest_list::read_route(state.image+ui_code.rva,receipt,error))return false;generation=receipt.generation;if(!code(memory,error))return false;ready=true;return true;
 }
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
-    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){fault=true;reject(error.empty()?"Dungeon light captured world changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_light(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){reject(error.empty()?"Dungeon light captured world changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_light(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::SetDungeonLighting){error="Dungeon light edit runtime unavailable";return a::Outcome::RejectedNoEffect;}

@@ -12,7 +12,7 @@ ManagementState initial(){ManagementState s;s.game_masters=2;s.release_funds=100
 Ledger money(){Ledger l;l.record_present=1;l.cash=l.record_cash=20000;return l;}
 void policy(){
     auto b=initial(),a=b;ManagementIntent i;i.op=ManagementOp::HireGameMaster;++a.game_masters;need(management_transition(i,b,a),"GM hire");
-    need(ordered_management(i),"GM hire missing ordered admission");i.op=ManagementOp::FireGameMaster;need(ordered_management(i),"GM fire missing ordered admission");i.op=ManagementOp::SpendStatistics;need(!ordered_management(i),"unrelated Management operation admitted");i.op=ManagementOp::HireGameMaster;
+    need(ordered_management(i),"GM hire missing ordered admission");i.op=ManagementOp::FireGameMaster;need(ordered_management(i),"GM fire missing ordered admission");for(const auto op:{ManagementOp::SpendStatistics,ManagementOp::ToggleReleaseKind}){i.op=op;need(ordered_management(i),"Management operation missing ordered admission");}i.op=ManagementOp::PurchaseStatistic;need(!ordered_management(i),"statistic purchase bypasses GeneralProject");i.op=ManagementOp::HireGameMaster;
     ++a.statistics[0];need(!management_transition(i,b,a),"unrelated statistics drift accepted");
     i.op=ManagementOp::FireGameMaster;a=b;--a.game_masters;need(management_transition(i,b,a),"GM fire");
     i.op=ManagementOp::AllocateReleaseFunds;i.value=500;a=b;a.release_funds=500;need(management_transition(i,b,a),"release allocate");

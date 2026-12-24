@@ -94,8 +94,8 @@ a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Requ
     uintptr_t view=0,editor=0,outer=0;
     if(!import_route(memory,error)||!ability_edit::view_route(memory,error)||!character_rename::window(memory,0,view,editor,outer,error))return a::Outcome::RejectedNoEffect;
     character_import_view::State saved;if(!import_view(memory,view,saved,error))return a::Outcome::RejectedNoEffect;
-    const auto local=local_views.find(request.action_uuid);const bool preserve=local==local_views.end();
-    if(!preserve&&(local->second!=view||saved.selected!=before.selected)){error="Character image import initiating selection changed before ordered execution";return a::Outcome::RejectedNoEffect;}
+    // The peer that imported sees the result; an editor that shows something else keeps its content.
+    const auto local=local_views.find(request.action_uuid);const bool preserve=local==local_views.end()||local->second!=view||saved.selected!=before.selected;
     ValueMemory values(memory);character_import_native::Image image;character_import_native::Receipt input;
     const bool created=character_import_native::create(state.image,values,request.character_membership.compressed_record,image,input,error);
     if(!created){const auto original_error=error;std::string cleanup;const bool cleaned=character_import_native::discard(state.image,image,input,cleanup);
@@ -108,7 +108,7 @@ a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Requ
     op.seed_attempted=true;const auto random=before.value.global_random;
     const auto seeded=action_runtime::seed(state.image,random);
     if(seeded){error="Character image import Host RNG adoption SEH="+std::to_string(seeded);cleanup();return unknown(error);}
-    if(!sample(memory,binding,request.snapshot_uuid,request.character_membership,op.before,error,nullptr,&request)||op.before.value.global_random!=random||
+    if(!sample(memory,binding,request.snapshot_uuid,request.character_membership,op.before,error)||op.before.value.global_random!=random||
        op.before.value.manager_sha!=request.character_membership.before_sha){if(error.empty())error="Character image import prepared ownership/RNG differs";cleanup();return unknown(error);}
     op.evidence.before=op.before.money;op.evidence.character_membership_before=op.before.value;
     ImportCalls calls{memory,view,image};character_import_view::Receipt presentation;executing=true;
@@ -116,7 +116,7 @@ a::Outcome perform_import(Memory& memory,const a::Binding& binding,const a::Requ
     executing=false;op.attempted=calls.calls!=0;op.calls=calls.calls;op.returned=calls.original_returned;
     const bool cleaned=cleanup();
     if(!returned||!cleaned)return unknown(error);
-    if(!sample(memory,binding,request.snapshot_uuid,request.character_membership,op.after,error,&op.before,&request)||
+    if(!sample(memory,binding,request.snapshot_uuid,request.character_membership,op.after,error,&op.before)||
        !import_same_local(op.before,op.after,error)||!a::character_membership_transition(request.character_membership,op.before.value,op.after.value))
         return unknown(error.empty()?"Character image import original complete definition/Art/Actor/Quest readback differs":error);
     op.evidence.after=op.after.money;op.evidence.character_membership_after=op.after.value;

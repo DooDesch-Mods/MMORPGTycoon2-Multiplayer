@@ -13,8 +13,8 @@ int main()try{
         invalid([](auto& m){m.request.canonical_record_key="character:1:1";});invalid([](auto& m){m.request.target_action_uuid=action_id;});
         invalid([](auto& m){m.evidence.character_membership_after.manager_sha=m.evidence.character_membership_before.manager_sha;});
         invalid([](auto& m){m.evidence.character_membership_after.users_sha="bad";});invalid([](auto& m){m.evidence.character_membership_after.quests_sha="bad";});
-        invalid([](auto& m){m.evidence.character_membership_after.economy_sha="bad";});invalid([](auto& m){m.evidence.character_membership_after.bosses_sha="bad";});
-        invalid([](auto& m){m.evidence.character_membership_after.monsters_sha="bad";});invalid([](auto& m){m.evidence.character_membership_after.counts[0]++;});
+        invalid([](auto& m){m.evidence.character_membership_after.bosses_sha="bad";});
+        invalid([](auto& m){m.evidence.character_membership_after.counts[0]++;});
         invalid([](auto& m){m.evidence.character_membership_before.first_deleted[1]=m.evidence.character_membership_before.counts[1];});
         invalid([](auto& m){m.evidence.character_membership_after.selected.name="foreign";});invalid([](auto& m){m.evidence.undo_confirmed=true;});
         invalid([](auto& m){m.evidence.character_membership_before.retired_definitions={0};});

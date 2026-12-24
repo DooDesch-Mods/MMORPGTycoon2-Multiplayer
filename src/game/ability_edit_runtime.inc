@@ -204,9 +204,9 @@ bool enable(std::string& error){
     if(!install_apply_routes(error)||!code(memory,error)||!view_route(memory,error))return false;ready=true;return true;
 }
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
-    if(!ready||fault||!current_capture(saved,binding,error)){fault=true;reject(error.empty()?"Ability captured Runtime unavailable":error);return;}
-    const auto id=action_runtime::uuid(error);if(!id.empty()&&saved.intent.adjustment&&!saved.context)adjustment_views.emplace(id,saved.view);if(id.empty()||!typed_action_runtime::submit_ability_edit(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
-    if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){fault=true;reject(error);}
+    if(!ready||fault||!current_capture(saved,binding,error)){reject(error.empty()?"Ability captured Runtime unavailable":error);return;}
+    const auto id=action_runtime::uuid(error);if(!id.empty()&&saved.intent.adjustment&&!saved.context)adjustment_views.emplace(id,saved.view);if(id.empty()||!typed_action_runtime::submit_ability_edit(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
+    if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){reject(error);}
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterAbility){error="Ability edit runtime unavailable";return a::Outcome::RejectedNoEffect;}

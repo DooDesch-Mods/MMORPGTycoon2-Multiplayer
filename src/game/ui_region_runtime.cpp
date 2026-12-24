@@ -193,7 +193,7 @@ bool styles_capture(Runtime& r,const LocalView& view,const action::RegionIntent&
 }
 bool styles_scope(const action::Binding& binding,const action::Request& request,std::string& e) {
     action::Context context;
-    if(request.action!=action::Action::SetRegionStyles)return fail(e,"Ordered Region scope requires SetRegionStyles");
+    if(request.action!=action::Action::SetRegionStyles&&request.action!=action::Action::SetRegionPreset)return fail(e,"Ordered Region scope requires a styles or preset request");
     if(!action::selected_session().current(context,e))return false;
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(e,"Ordered Region styles actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,e);
@@ -236,7 +236,7 @@ void preset_entry(void* region,const void* value) {
     if(GetCurrentThreadId()!=r->thread||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||r->pending||property_pending()){rejected(*r,"region UI requires idle bound Controller");return;}
     action::RegionIntent intent;LocalView view;
     if(!at(*r,uintptr_t(region),0x834,intent.id,e)||!text(*r,uintptr_t(value),intent.preset,e)||!identity(*r,intent.id,uintptr_t(region),view,e)){rejected(*r,e);return;}
-    r->pending=intent;r->pending_snapshot=net::current_snapshot_id();r->pending_binding={view.world.origin.world_epoch,view.world.origin.generation};++r->captured;
+    if(!styles_capture(*r,view,intent,e))rejected(*r,e);
 }
 json state_json(const action::RegionState& s){return {{"id",s.id},{"preset",s.preset},{"styles",s.styles},{"random",s.random},{"scenery_count",s.scenery_count},{"scenery_sha256",s.scenery_sha256},{"grid_sha256",s.grid_sha256}};}
 uint32_t select_ui(uintptr_t image,uintptr_t manager,uintptr_t widget) {

@@ -312,8 +312,9 @@ void release_entry(void* receiver,void* cursor,const float* point)try{
 
 bool enable(std::string& e){
     if(state.ready){
-        if(GetCurrentThreadId()!=state.thread||state.pending||state.fault||!state.ui_token.empty())return fail(e,"Monster previous capture/Mainthread/Unknown unresolved");
-        for(const auto& [id,op]:state.operations)if(!op.retired)return fail(e,"Monster previous action unretired="+id);
+        // The previous session's world has ended, so nothing it left open can still apply.
+        if(GetCurrentThreadId()!=state.thread)return fail(e,"Monster runtime requires its bound Mainthread");
+        state.pending.reset();state.fault=state.replaying=false;state.ui_token.clear();
         Memory m;if(!code(m,true,e)||!move_reset(e)||!remove_reset(e)||!monster_history_reset(e))return false;state.operations.clear();state.ui_jobs.clear();state.cause.clear();return true;
     }
     if(state.installed)return fail(e,"Monster capture previous installation failed: "+state.cause);
@@ -334,7 +335,7 @@ bool enable(std::string& e){
 }
 void tick(){
     if(ordered_mode()){bool inside=false;std::string e;
-        if(!typed_action_runtime::original_go_admission(inside,e)){state.fault=true;reject(e);return;}
+        if(!typed_action_runtime::original_go_admission(inside,e)){reject(e);return;}
         if(inside)return;
     }
     const auto controller=typed_action_runtime::controller_status();
@@ -343,7 +344,7 @@ void tick(){
             job["terminal"]=true;job["outcome"]=controller.value("outcome",0);job["confirmed"]=controller.value("outcome",0)==int(a::Outcome::Confirmed);
             job["unknown"]=controller.value("outcome",0)==int(a::Outcome::Unknown);job["cause"]=controller.value("cause",std::string{});}}
     if(!state.pending)return;const auto pending=*state.pending;state.pending.reset();std::string e;a::Binding binding;
-    const auto failed=[&](const std::string& cause){state.fault=true;reject(cause);if(!pending.token.empty()){
+    const auto failed=[&](const std::string& cause){reject(cause);if(!pending.token.empty()){
         auto& job=state.ui_jobs.at(pending.token);job["unknown"]=true;job["terminal"]=true;job["cause"]=cause;}};
     if(!state.ready||state.fault||GetCurrentThreadId()!=state.thread||pending.snapshot!=net::current_snapshot_id()||
        !capture_binding(pending.snapshot,binding,e)||binding!=pending.binding||!current_capture(pending.context,pending.snapshot,binding,e)){failed(e.empty()?"Monster pending capture world/Mainthread changed":e);return;}

@@ -40,9 +40,9 @@ bool code(Memory& memory,std::string& error){
     for(const auto& pin:dungeon_cells_codes::helpers){std::string bytes(pin.bytes,'\0');
         if(!memory.copy(state.image+pin.rva,bytes.data(),bytes.size(),error))return false;
         if(!hooks::framework::verify_original_hash(state.image+pin.rva,bytes.data(),bytes.size(),pin.sha,error))return fail(error,"Dungeon cell original explicit-owner helper differs RVA="+std::to_string(pin.rva)+" original="+error);}
-    for(const auto& pin:dungeon_cells_codes::graph_helpers){std::string bytes(pin.bytes,'\0'),hash;
-        if(!memory.copy(state.image+pin.rva,bytes.data(),bytes.size(),error)||!quest_bridge::sha256(bytes,hash,error))return false;
-        if(hash!=pin.sha)return fail(error,"Dungeon original history helper differs RVA="+std::to_string(pin.rva));}
+    for(const auto& pin:dungeon_cells_codes::graph_helpers){std::string bytes(pin.bytes,'\0');
+        if(!memory.copy(state.image+pin.rva,bytes.data(),bytes.size(),error))return false;
+        if(!hooks::framework::verify_original_hash(state.image+pin.rva,bytes.data(),bytes.size(),pin.sha,error))return fail(error,"Dungeon original history helper differs RVA="+std::to_string(pin.rva)+" original="+error);}
     return true;
 }
 uintptr_t create_entry(void* receiver,const calls::Text& type,const calls::Text& variant,const void* transform){
@@ -137,8 +137,8 @@ bool enable(std::string& error){
     drag_generation=drag.generation;release_generation=release.generation;create_generation=create.generation;if(!code(memory,error))return false;ready=true;return true;
 }
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
-    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){fault=true;reject(error.empty()?"Dungeon cell captured world changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_palette(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+    if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){reject(error.empty()?"Dungeon cell captured world changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_palette(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
 }
 bool retire_lobby(std::string& error){
     if(!ready){error.clear();return true;}native::WorldStatus world;

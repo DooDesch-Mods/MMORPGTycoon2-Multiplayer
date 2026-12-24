@@ -86,24 +86,22 @@ inline constexpr Family scenery_stroke_family{
     .identity = "scenery-stroke:<action uuid>; created props carry their own keys",
 };
 
-inline constexpr ActionRow group_object_actions[]{{Action::MoveGroup, no_executor}, {Action::RemoveGroup, no_executor}};
+inline constexpr ActionRow group_object_actions[]{{Action::MoveGroup}, {Action::RemoveGroup}};
 inline constexpr Family group_object_family{
     .name = "group_object",
     .actions = group_object_actions,
     .history = group_object_history,
-    .history_unshared = no_history,
     .executor = Executor::PrivateTool,
     .effects = Cash | Undo,
     .identity = "group-object:<action uuid>; members keep their own keys",
 };
 
-inline constexpr ActionRow modular_actions[]{{Action::EditModularBuilding, no_executor}};
+inline constexpr ActionRow modular_actions[]{{Action::EditModularBuilding}};
 inline constexpr std::string_view modular_hooks[]{"Modular building input capture"};
 inline constexpr Family modular_family{
     .name = "modular",
     .actions = modular_actions,
     .history = modular_history,
-    .history_unshared = no_history,
     .hooks = modular_hooks,
     .executor = Executor::PrivateTool,
     .effects = Cash | Undo | IdCounters,

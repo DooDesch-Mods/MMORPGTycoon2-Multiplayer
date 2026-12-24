@@ -76,7 +76,21 @@ nlohmann::json region_property_observation(const RegionPropertyState&);
 constexpr uint8_t channel=9;
 constexpr size_t max_payload=60000, max_transport_payload=65536, history_limit=64;
 enum class Role:uint8_t { Host,Client };
-enum class Action:uint8_t { RemoveSnapshotBuilding=1,PlaceBuilding,MoveBuilding,SetRegionPreset,TerrainStroke,SetRegionStyles=6,PlacePath=7,PlaceNetworkNode=8,PlaceNetworkPipe=9,UndoBuilding=10,RedoBuilding=11,EditRegionProperty=12,RemovePath=13,SetPrices=14,PlaceNPC=15,RemoveNPC=16,MoveNPC=17,CommitStartingpoint=18,StartStartingpoint=19,SetStartingpointWorkers=20,HireDeveloper=21,FireDeveloper=22,PlaceMonsterZone=23,SetBugFix=24,StartResearch=25,SetResearchWorkers=26,CommitResearch=27,PlaceMonster=28,MoveMonster=29,RemoveMonster=30,SetNpcQuestDestination=31,EditNpcProperty=40,EditPropText=41,ReorderBossPhase=42,EditServiceMembership=43,MoveSelection=44,EditDistrictText=45,MoveDistrictTitle=46,EditGroup=47,DuplicateSelection=48,SceneryBrushStroke=49,SceneryEraseStroke=50,MoveGroup=51,RemoveGroup=52,PlaceBoss=53,PlaceWall=54,PlacePass=55,RemoveWorldPath=56,DungeonInput=66,EditDistrict=57,EditZone=58,DistrictStroke=60,EditModularBuilding=59,ManagementCommand=128,RemoveNetworkObject=129,SetLogo=130,GeneralProject=133,TutorialAcknowledge=139,ReleaseEdit=134,ReleaseCycle=135,GmPolicy=136,GameRules=137,Intervention=138,SetNpcQuestList=32,EditNpcQuest=33,RenameCharacter=80,SetCharacterHealth=81,SetCharacterMana=82,SetCharacterRage=83,SetCharacterSpeed=84,EditCharacterAbility=85,EditCharacterCostume=86,EditCharacterMembership=87,EditAbilityMembership=88,SetBuildingStatus=100,ConfigureDungeonInstances=101,SetDungeonAtmosphere=103,SetDungeonPalette=104,EditDungeonGizmo=105,SetDungeonLighting=102 };
+enum class Action:uint8_t { RemoveSnapshotBuilding=1,PlaceBuilding,MoveBuilding,SetRegionPreset,TerrainStroke,SetRegionStyles=6,PlacePath=7,PlaceNetworkNode=8,PlaceNetworkPipe=9,UndoBuilding=10,RedoBuilding=11,EditRegionProperty=12,RemovePath=13,SetPrices=14,PlaceNPC=15,RemoveNPC=16,MoveNPC=17,CommitStartingpoint=18,StartStartingpoint=19,SetStartingpointWorkers=20,HireDeveloper=21,FireDeveloper=22,PlaceMonsterZone=23,SetBugFix=24,StartResearch=25,SetResearchWorkers=26,CommitResearch=27,PlaceMonster=28,MoveMonster=29,RemoveMonster=30,SetNpcQuestDestination=31,EditNpcProperty=40,EditPropText=41,ReorderBossPhase=42,EditServiceMembership=43,MoveSelection=44,EditDistrictText=45,MoveDistrictTitle=46,EditGroup=47,DuplicateSelection=48,SceneryBrushStroke=49,SceneryEraseStroke=50,MoveGroup=51,RemoveGroup=52,PlaceBoss=53,PlaceWall=54,PlacePass=55,RemoveWorldPath=56,PlaceBridge=61,PlaceRoute=62,DungeonInput=66,EditDistrict=57,EditZone=58,DistrictStroke=60,EditModularBuilding=59,ManagementCommand=128,RemoveNetworkObject=129,SetLogo=130,GeneralProject=133,TutorialAcknowledge=139,ReleaseEdit=134,ReleaseCycle=135,GmPolicy=136,GameRules=137,Intervention=138,SetNpcQuestList=32,EditNpcQuest=33,RenameCharacter=80,SetCharacterHealth=81,SetCharacterMana=82,SetCharacterRage=83,SetCharacterSpeed=84,EditCharacterAbility=85,EditCharacterCostume=86,EditCharacterMembership=87,EditAbilityMembership=88,SetBuildingStatus=100,ConfigureDungeonInstances=101,SetDungeonAtmosphere=103,SetDungeonPalette=104,EditDungeonGizmo=105,SetDungeonLighting=102 };
+inline constexpr Action world_path_action_for(WorldPathKind kind){
+    switch(kind){
+    case WorldPathKind::Wall:return Action::PlaceWall;
+    case WorldPathKind::Pass:return Action::PlacePass;
+    case WorldPathKind::Remove:return Action::RemoveWorldPath;
+    case WorldPathKind::Bridge:return Action::PlaceBridge;
+    case WorldPathKind::Route:return Action::PlaceRoute;
+    }
+    return Action::PlaceWall;
+}
+inline constexpr bool world_path_action(Action action){
+    return action==Action::PlaceWall||action==Action::PlacePass||action==Action::RemoveWorldPath||
+        action==Action::PlaceBridge||action==Action::PlaceRoute;
+}
 // Envelope kinds of the strict action codec. Ordered commands travel on the tick wire; this codec
 // only fixes the canonical evidence digest (HostResult) and the receipt size budgets (ApplyAck,
 // Completion) that admission checks before a native effect.

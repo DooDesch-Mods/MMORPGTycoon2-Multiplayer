@@ -15,6 +15,7 @@
 #include "scenery_kiss/ui_native_gate.h"
 #include "placement_kiss/native_build.h"
 #include "typed_action_runtime.h"
+#include "ui_path_runtime.h"
 #include "session_provider.h"
 #include "scenery_stroke_runtime.h"
 #include "building_history_slice/native_bridge.h"
@@ -149,6 +150,8 @@ bool purchase_entry(const void* type,const void* position) {
     auto* runtime=published.load(std::memory_order_acquire);
     auto* scope=runtime->thread==GetCurrentThreadId()?runtime->scope:nullptr;
     if(building_purchase_gate(*runtime,uintptr_t(_ReturnAddress()),type,position))return false;
+    if(!scope&&!runtime->replaying&&runtime->thread==GetCurrentThreadId()&&
+       ui_path_runtime::travel_building_purchase(uintptr_t(_ReturnAddress()),type,position))return false;
     if(scope&&!scope->scenery) {
         ++scope->purchase_attempted;uint32_t exception=0;
         if(!read_cost(runtime->image,type,scope->cost,exception))

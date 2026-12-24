@@ -93,6 +93,21 @@ int main(){try{
          registry.keys().at(12)=="action:"+action+":path:5:0"&&
          registry.keys().at(23)=="action:"+action+":node:0:0",error);++cases;
     need(!registry.births(action,before,census,births,error),"duplicate action Birth accepted");++cases;
+    {
+        // A building brings a node that no Path action has named.
+        mixed_path_identity::Registry placed;const auto known=census;auto grown=census;
+        need(placed.seed(snapshot,known,error),error);
+        auto extra=known.nodes.front();extra.member.uid=987654;extra.member.object+=0x100000;extra.member.ref.index+=1000;
+        grown.nodes.push_back(extra);
+        const auto unchanged=placed.keys().at(known.nodes.front().member.uid);
+        need(placed.adopt(action,grown,error)&&placed.keys().size()==known.paths.size()+known.nodes.size()+1&&
+             placed.keys().at(987654).rfind("action:"+action+":node:",0)==0&&
+             placed.keys().at(known.nodes.front().member.uid)==unchanged,"building node was not named: "+error);
+        const auto named=placed.keys();
+        need(placed.adopt(action,grown,error)&&placed.keys()==named,"repeated adoption renamed a node");
+        mixed_path_identity::Registry unseeded;
+        need(!unseeded.adopt(action,grown,error),"adoption without a seeded World accepted");++cases;
+    }
     Snapshot history_source;need(build(census,registry.keys(),history_source,error),error);++cases;
     auto restored=census;
     std::swap(restored.nodes[0],restored.nodes[1]);

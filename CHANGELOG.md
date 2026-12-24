@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.0-beta.38
+
+The code for the whole Multiplayer is written with this release: every tool that was blocked or changed only your own game is now shared. **Most of it has not been tried in the game yet.** Expect bugs, keep a copy of your save, and please report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Added
+
+- Bridges, flight points, teleporters and vehicles with their routes.
+- Releases: title and notes, release kind, and launching a release.
+- Modular buildings, moving and removing whole groups, and switching a building on or off.
+- Painting, editing, renaming and deleting districts; a region's landscape type; monster zone edits.
+- Dungeon editing: layout, floors, doors, keys, treasure, monsters, gizmos, lighting, sound, colours and names.
+- Characters: create, copy, delete and import a type, health, mana, rage and speed, costume parts, poses and colours, abilities, bosses and boss phases.
+- GM powers: heal, kill, warn, ban and respawn actors, and take control of a character.
+- Management: statistics points, buying a statistic, game features such as parties and PvP, fixing a bug, the bug fixing policy, and characters in a building service.
+- The Multiplayer window shows "Your last action was not applied" for 15 seconds when the session refuses one of your actions.
+
+### Changed
+
+- An action that cannot be applied no longer ends the co-op session. Every game skips it. If only one game could not apply it, the host reloads the shared state and the session goes on, up to 3 times within 30 minutes.
+
+### Known issues
+
+- Worlds of Titans still ends the co-op session right after loading: the two games load it with small differences.
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Joining from the lobby list or from a Steam invite, and leaving during a join, were checked with local test games only, not with two Steam accounts.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 38 and MT2 Mod Framework Runtime 0.6.7 on game build 26719430. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
+This release was built and its automatic tests passed. It was not started in the game before publishing.
+
 ## 0.1.0-beta.37
 
 ### Fixed

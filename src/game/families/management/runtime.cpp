@@ -19,7 +19,6 @@
 #include "../../game_rules_native.h"
 #include "../../game_rules_event_observer.h"
 #include "../../intervention_census.h"
-#include "../../intervention_records.h"
 #include "../../intervention_native.h"
 #include "../../intervention_actor_live.h"
 #include "../../intervention_actor_native.h"
@@ -416,6 +415,7 @@ bool retire_lobby(std::string& e){
 }
 void tick_rules_pending(){auto* r=published.load(std::memory_order_acquire);if(r)rules_tick(*r);}
 void tick_policy_pending(){auto* r=published.load(std::memory_order_acquire);if(r)policy_tick(*r);}
+void tick_intervention_pending(){auto* r=published.load(std::memory_order_acquire);if(r)intervention_tick(*r);}
 void tick_pending(){auto* r=published.load(std::memory_order_acquire);if(!r||!r->pending)return;const auto pending=*r->pending;r->pending.reset();std::string e;
     a::Context c;a::Binding b;bool ordered=false;if(!a::selected_session().current(c,e)||c!=pending.context||!typed_action_runtime::network_binding_with_mode(c.snapshot_uuid,b,e,&ordered)||b!=pending.binding||ordered!=pending.ordered||(ordered&&!a::ordered_management(pending.intent))||!typed_action_runtime::submit_management(pending.id,pending.intent,e)){reject(*r,e.empty()?"Management captured native binding changed":e);return;}++r->submitted;
 }

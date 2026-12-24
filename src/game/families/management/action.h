@@ -45,7 +45,8 @@ struct ManagementIntent {
     int32_t service_ordinal=-1,currency=-1;
     bool operator==(const ManagementIntent&)const=default;
 };
-inline bool ordered_management(const ManagementIntent& intent){return intent.op==ManagementOp::HireGameMaster||intent.op==ManagementOp::FireGameMaster||intent.op==ManagementOp::AllocateReleaseFunds||intent.op==ManagementOp::TakeLoan||intent.op==ManagementOp::RepayLoan||intent.op==ManagementOp::StartCampaign||intent.op==ManagementOp::SetServiceSync||intent.op==ManagementOp::SetServicePrice;}
+// GeneralProject runs the statistic purchase of the Development window.
+inline bool ordered_management(const ManagementIntent& intent){return intent.op!=ManagementOp::PurchaseStatistic;}
 struct ManagementLoan {std::array<std::string,3> text{};std::array<int32_t,4> amounts{};bool operator==(const ManagementLoan&)const=default;};
 struct ManagementOffer {std::array<std::string,3> text{};std::array<int32_t,3> amounts{};int32_t eligibility=0;bool available=false;bool operator==(const ManagementOffer&)const=default;};
 struct ManagementService {int32_t type=0;std::string config_key;std::array<int32_t,2> price{};bool synced=false,allow_sync=false;bool operator==(const ManagementService&)const=default;};

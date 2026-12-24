@@ -16,7 +16,6 @@ const ur::Replay* remove_replay=nullptr;
 std::string remove_ui_token;
 bool remove_reset(std::string& e){
     if(remove_replay)return fail(e,"Monster Remove private replay remains active");
-    for(const auto& [id,op]:removals)if(!op.retired)return fail(e,"Monster Remove action remains unretired="+id);
     removals.clear();last_remove_quest_preflight=nullptr;return true;
 }
 bool remove_code(Memory& m,std::string& e){

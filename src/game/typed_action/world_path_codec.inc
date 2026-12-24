@@ -1,4 +1,3 @@
-bool world_path_action(Action action){return action==Action::PlaceWall||action==Action::PlacePass||action==Action::RemoveWorldPath;}
 bool world_path_history(const Request& request){
     return (request.action==Action::UndoBuilding||request.action==Action::RedoBuilding)&&
            request.canonical_record_key=="path:"+request.target_action_uuid;
@@ -13,7 +12,7 @@ json world_path_json(const WorldPathIntent& value){
 WorldPathIntent world_path_read(const json& value){
     if(!value.is_array()||(value.size()!=17&&value.size()!=18))throw std::runtime_error("Wall/Pass semantic intent width differs");
     WorldPathIntent out;
-    const auto kind=u64(value.at(0));if(kind<1||kind>3)throw std::runtime_error("Wall/Pass kind differs");
+    const auto kind=u64(value.at(0));if(kind<1||kind>5)throw std::runtime_error("Wall/Pass kind differs");
     out.kind=WorldPathKind(kind);
     if(value.size()!=(kind==3?18u:17u))throw std::runtime_error("mixed Path kind/intent width differs");
     if(kind==3)out.target_path=value.at(17).get<std::string>();
@@ -58,8 +57,7 @@ bool world_path_effect(const Request& request,const Evidence& evidence){
     if(before.complete_sha256==after.complete_sha256||before.paths==after.paths&&before.nodes==after.nodes)return false;
     if(world_path_action(request.action)){
         if(!world_path_valid(request.world_path)||before.complete_sha256!=request.world_path.graph_before_sha256||
-            (request.action==Action::PlaceWall)!=(request.world_path.kind==WorldPathKind::Wall)||
-            (request.action==Action::RemoveWorldPath)!=(request.world_path.kind==WorldPathKind::Remove))return false;
+            request.action!=world_path_action_for(request.world_path.kind))return false;
         if(request.action==Action::RemoveWorldPath){
              if(after.paths+1!=before.paths||after.nodes>before.nodes||before.nodes-after.nodes>2||
                 after.world_effect_sha256!=before.world_effect_sha256)return false;

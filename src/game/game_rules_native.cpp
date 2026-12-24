@@ -26,6 +26,9 @@ Receipt change(uintptr_t image,const Pin& pin,const Intent& intent)noexcept{
         const String name{"seconds",7,{}};reinterpret_cast<void(*)(void*,const void*)>(image+0xb6f890)(reinterpret_cast<void*>(pin.design+0x1c0),&name);break;}
     case Command::RespawnDelay:{out.attempted=true;if(uint8_t(_InterlockedCompareExchange8(reinterpret_cast<volatile char*>(pin.design+0x1dc),char(intent.after.respawn_delay),char(intent.before.respawn_delay)))!=uint8_t(intent.before.respawn_delay)){out.exception=ERROR_INVALID_DATA;return out;}++out.stores;
         const String name{"delayForToons",13,{}};reinterpret_cast<void(*)(void*,const void*)>(image+0xb6f890)(reinterpret_cast<void*>(pin.design+0x1c0),&name);break;}
+    case Command::BugPolicy:{const auto slot=bug_policy_change(intent.before,intent.after);if(slot<0||!pin.lounge){out.exception=ERROR_INVALID_PARAMETER;return out;}
+        out.attempted=true;if(uint8_t(_InterlockedCompareExchange8(reinterpret_cast<volatile char*>(pin.lounge+0x50+size_t(slot)),char(intent.after.bug_policy[size_t(slot)]),char(intent.before.bug_policy[size_t(slot)])))!=intent.before.bug_policy[size_t(slot)]){out.exception=ERROR_INVALID_DATA;return out;}++out.stores;
+        const auto* text=bug_policy_names[size_t(slot)];const String name{text,std::strlen(text),{}};reinterpret_cast<void(*)(void*,const void*)>(image+0xb6f890)(reinterpret_cast<void*>(pin.lounge+0x38),&name);break;}
     case Command::Features:
         for(int32_t i=0;i<2;++i)if(intent.before.available[size_t(i)]){out.attempted=true;reinterpret_cast<void(*)(void*,int32_t,bool)>(image+0x474be0)(reinterpret_cast<void*>(pin.features),i,intent.after.features[size_t(i)]!=0);out.feature_calls|=uint8_t(1u<<i);if(!intent.before.features[size_t(i)])++out.feature_events;}break;
     }out.returned=true;return out;}__except(EXCEPTION_EXECUTE_HANDLER){out.exception=GetExceptionCode();return out;}

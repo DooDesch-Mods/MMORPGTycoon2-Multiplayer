@@ -73,6 +73,7 @@ public:
         else if(intent.operation==Operation::Input){auto& lease=*leases_[peer-1];lease.input_sequence=intent.input_sequence;lease.jump_sequence=intent.jump_sequence;lease.input=intent.input;lease.selected=intent.selected;lease.sample_time=now;lease.expired=false;}
         return true;
     }
+    void drop(uint64_t peer){if(find(peer))leases_[peer-1].reset();}
     void unknown(const StepReceipt& receipt){locked_=true;cause_=receipt.stage+": "+receipt.cause;}
     template<class Port>
     bool step(Port& port,uint64_t peer,uint64_t frame,uint64_t now,float dt,StepReceipt& receipt,std::string& error){

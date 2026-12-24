@@ -24,7 +24,7 @@ struct CharacterMembershipState {
     std::array<int32_t,5> first_deleted{-1,-1,-1,-1,-1};CharacterMembershipRow selected;
     std::optional<CharacterMembershipRow> created;
     std::vector<int32_t> retired_definitions;
-    std::string manager_sha,family_sha,others_sha,users_sha,quests_sha,economy_sha,monsters_sha,bosses_sha,import_art_sha,import_release_sha;
+    std::string manager_sha,family_sha,others_sha,users_sha,quests_sha,bosses_sha,import_art_sha,import_release_sha;
     std::array<uint64_t,4> global_random{};uint64_t undo_count=0;std::array<int32_t,8> release_edits{};
     bool operator==(const CharacterMembershipState&)const=default;
 };

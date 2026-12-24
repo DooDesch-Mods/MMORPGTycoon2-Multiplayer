@@ -38,7 +38,7 @@ int main(){try{
     std::string e;policy::Receipt out;auto r=request();auto p=port();policy::Fixture fixture;
     const nlohmann::json running={{"initialized",true},{"started",true},{"locked",false},
         {"pending",false},{"lobby_retiring",false},{"cause",""}};
-    need(!policy::ready_controller(running,e)&&e=="Bug-C policy UI requires active live authority","session without live authority accepted");
+    need(policy::ready_controller(running,e)&&e.empty(),"idle started Controller rejected");
     for(const auto* field:{"initialized","started","locked","pending","lobby_retiring"}){
         auto unavailable=running;unavailable[field]=!unavailable[field].get<bool>();
         need(!policy::ready_controller(unavailable,e)&&e.find("idle unlocked")!=std::string::npos,"unavailable Controller accepted");

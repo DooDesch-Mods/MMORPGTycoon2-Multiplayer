@@ -89,12 +89,27 @@ bool prepare(uintptr_t draft,const a::CostumeRecord& record,std::string& error){
     costume_native_view::Borrowed input;uint32_t failure=0;auto build=[&](void* object,const a::CostumePose& pose){if(!failure)failure=transform(object,pose);};input.build(state.image,record,build);
     if(failure)return fail(error,"Costume original transform preparation SEH="+std::to_string(failure));const auto seh=assign(draft,input.costume.data());return !seh||fail(error,"Costume original owned draft assignment/rebuild SEH="+std::to_string(seh));
 }
+struct NativeApply {bool changed=false,returned=false;uint32_t seh=0;};
+uint32_t draft_open(uintptr_t live,uintptr_t& draft)noexcept{__try{
+    draft=reinterpret_cast<uintptr_t(*)(size_t)>(state.image+0xa0d230)(0xc8);
+    reinterpret_cast<void(*)(void*,const void*)>(state.image+0x2cb10)(reinterpret_cast<void*>(draft),reinterpret_cast<const void*>(live));return 0;
+}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
+uint32_t draft_close(uintptr_t draft)noexcept{__try{
+    (*reinterpret_cast<void(***)(void*)>(draft))[1](reinterpret_cast<void*>(draft));return 0;
+}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
+// The editor's Apply marks its owner edited, assigns the draft and announces the new costume.
+NativeApply apply_draft(uintptr_t owner,uintptr_t live,uintptr_t draft)noexcept{NativeApply out;__try{
+    out.changed=true;
+    reinterpret_cast<void(*)(void*)>(state.image+0x95870)(reinterpret_cast<void*>(owner));
+    reinterpret_cast<void*(*)(void*,const void*)>(state.image+0x2a0e0)(reinterpret_cast<void*>(live),reinterpret_cast<const void*>(draft));
+    reinterpret_cast<void(*)(void*)>(state.image+0x958c0)(reinterpret_cast<void*>(owner));out.returned=true;
+}__except(EXCEPTION_EXECUTE_HANDLER){out.seh=GetExceptionCode();}return out;}
 bool same_local(const Sample& before,const Sample& after){return character_rename::same_local(before.character,after.character)&&before.costume==after.costume&&before.local==after.local;}
 bool same_menu_identity(const Sample& before,const Sample& after){return same_local(before,after);}
 bool ordered_mode(){return typed_action_runtime::controller_status().value("ordered",false);}
 bool ordered_scope(const a::Binding& binding,const a::Request& request,std::string& error){
     if(request.action!=a::Action::EditCharacterCostume||!a::ordered_costume_edit(request.costume_edit))
-        return fail(error,"Ordered Costume weapon scope requires an original category checkbox intent");
+        return fail(error,"Ordered Costume scope requires a complete costume or a weapon category");
     a::Context context;if(!a::selected_session().current(context,error))return false;
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Costume weapon actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,error);
@@ -162,9 +177,9 @@ bool enable(std::string& error){
     MT2FW_MT2_RouteReceipt receipt{sizeof receipt};if(!quest_list::read_route(state.image+ui_code.rva,receipt,error))return false;generation=receipt.generation;if(!code(memory,error))return false;ready=true;return true;
 }
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
-    if(!ready||fault||!current_capture(saved,binding,error)){fault=true;reject(error.empty()?"Costume captured world changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_costume_edit(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
-    if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){fault=true;reject(error);}
+    if(!ready||fault||!current_capture(saved,binding,error)){reject(error.empty()?"Costume captured world changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_costume_edit(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
+    if(!saved.diagnostic_token.empty()&&!character_rename::native_edit_submitted(saved.diagnostic_token,id,error)){reject(error);}
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditCharacterCostume){error="Costume edit runtime unavailable";return a::Outcome::RejectedNoEffect;}
@@ -180,7 +195,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     auto& op=operations.try_emplace(request.action_uuid).first->second;op.binding=binding;op.request=request;op.ordered=ordered;
     const auto unknown=[&](const std::string& why){replaying=false;replay_receiver=0;error=op.cause=why.empty()?"Costume edit failed without cause":why;return a::Outcome::Unknown;};
     uintptr_t outer=0;
-    if(!intent.weapon_category){
+    if(!intent.weapon_category&&!ordered){
     uintptr_t live=0,draft=0,owner=0;if(!window(memory,outer,live,draft,owner,error))return unknown(error);
     op.prepared=true;auto seh=setup(outer,before.costume,before.character.selected);if(seh)return unknown("Costume original owned draft ReloadCostume SEH="+std::to_string(seh));
     if(!window(memory,outer,live,draft,owner,error)||live!=before.costume||owner!=before.character.selected||!draft)return unknown(error.empty()?"Costume original prepared owner/draft differs":error);
@@ -188,7 +203,7 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     a::CostumeRecord actual;if(!read_record(memory,draft,actual,error)||actual!=intent.record)return unknown(error.empty()?"Costume prepared actual owned draft differs":error);
     Sample prepared;if(!sample(memory,binding,request.snapshot_uuid,intent,prepared,error))return unknown(error);auto portable=prepared.value;portable.owner.global_random=before.value.owner.global_random;
     if(!same_menu_identity(before,prepared)||portable!=before.value)return unknown("Costume owned UI preparation changed live gameplay");
-    }else if(intent.record!=before.value.record)return unknown("Costume weapon intent changed an unrelated live Costume");
+    }else if(intent.weapon_category&&intent.record!=before.value.record)return unknown("Costume weapon intent changed an unrelated live Costume");
     const auto desired_rng=before.value.owner.global_random;if(!ordered){op.seed_attempted=true;const auto seed=action_runtime::seed(state.image,desired_rng);if(seed)return unknown("Costume Host RNG adoption SEH="+std::to_string(seed));}
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.before,error)||op.before.value.owner.global_random!=desired_rng)return unknown(error.empty()?"Costume Host RNG readback differs":error);
     if(ordered&&!ordered_protected(op.before,op.before,error))return unknown(error);
@@ -196,14 +211,30 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     if(intent.weapon_category){op.attempted=true;
         const auto native=weapon_original(op.before.character.selected,*intent.weapon_category,op.calls,op.returned);
         if(native||!op.returned||op.calls!=1)return unknown("Costume weapon original category setter did not return once SEH="+std::to_string(native));
+    }else if(ordered){
+        uintptr_t draft=0;const auto opened=draft_open(op.before.costume,draft);
+        if(opened||!draft)return unknown("Costume private draft construction SEH="+std::to_string(opened));
+        op.prepared=true;a::CostumeRecord actual;std::string cause;
+        const bool prepared=prepare(draft,intent.record,cause)&&read_record(memory,draft,actual,cause)&&actual==intent.record;
+        NativeApply native;if(prepared){op.attempted=true;++op.calls;native=apply_draft(op.before.character.selected,op.before.costume,draft);op.returned=native.returned;}
+        const auto closed=draft_close(draft);
+        if(!prepared)return unknown(cause.empty()?"Costume private draft differs from the ordered record":cause);
+        if(native.seh||!native.returned||closed)return unknown("Costume original Apply SEH="+std::to_string(native.seh)+" draft SEH="+std::to_string(closed));
     }else{
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=outer;if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label="Apply";
     a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=outer;original_calls=0;const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Costume original transaction lacks exact once/cleanup receipt":error);
     }
     if(!sample(memory,binding,request.snapshot_uuid,intent,op.after,error)||!same_local(op.before,op.after)||!a::costume_edit_transition(intent,op.before.value,op.after.value)||
-       (ordered?!ordered_protected(op.before,op.after,error):(intent.weapon_category&&op.before.value.owner!=op.after.value.owner)))return unknown(error.empty()?"Costume original effect/owner/census/ledger/Undo differs":error);
+       (ordered?(intent.weapon_category?!ordered_protected(op.before,op.after,error):op.before.character.money!=op.after.character.money):(intent.weapon_category&&op.before.value.owner!=op.after.value.owner)))return unknown(error.empty()?"Costume original effect/owner/census/ledger/Undo differs":error);
     op.evidence.after=op.after.character.money;op.evidence.costume_edit_after=op.after.value;
+    a::Context session;
+    if(ordered&&!intent.weapon_category&&a::selected_session().current(session,error)&&session.local_peer==request.peer){
+        // The initiating editor reloads its draft as the original Apply does; other editors keep theirs.
+        uintptr_t live=0,draft=0,owner=0;std::string ui_error;const character_rename::SharedRandom random;
+        if(!window(memory,outer,live,draft,owner,ui_error))LOG_WARN("[CostumeEdit] Editor was not refreshed after Apply: {}",ui_error);
+        else if(live==op.before.costume){const auto reloaded=setup(outer,live,owner);if(reloaded)LOG_WARN("[CostumeEdit] Editor refresh after Apply SEH={}",reloaded);}
+    }
     op.confirmed=true;return a::Outcome::Confirmed;
 }catch(const std::exception& exception){replaying=false;replay_receiver=0;error=std::string("Costume perform boundary: ")+exception.what();return a::Outcome::Unknown;}catch(...){replaying=false;replay_receiver=0;error="Costume perform non-standard exception";return a::Outcome::Unknown;}
 bool observe(const a::Binding& binding,const a::Request& request,a::Evidence& result,std::string& error){const auto found=operations.find(request.action_uuid);

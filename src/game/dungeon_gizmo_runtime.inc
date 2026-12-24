@@ -168,8 +168,8 @@ bool enable(std::string& error){
     auto result=MH_CreateHook(reinterpret_cast<void*>(state.image+ui_code.rva),reinterpret_cast<void*>(&entry),reinterpret_cast<void**>(&original));if(result!=MH_OK||!original)return fail(error,"Gizmo hook prepare failed status="+std::to_string(result)+" cause="+mt2mp::hooks::framework::process_backend().error());
     result=MH_EnableHook(reinterpret_cast<void*>(state.image+ui_code.rva));if(result!=MH_OK)return fail(error,"Gizmo hook enable failed status="+std::to_string(result));MT2FW_MT2_RouteReceipt receipt{sizeof receipt};if(!quest_list::read_route(state.image+ui_code.rva,receipt,error))return false;generation=receipt.generation;if(!code(memory,error))return false;ready=true;return true;
 }
-void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){fault=true;reject(error.empty()?"Gizmo captured world changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_gizmo(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
+void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;if(!ready||fault||saved.snapshot!=net::current_snapshot_id()||!typed_action_runtime::network_binding(saved.snapshot,binding,error)||binding!=saved.binding){reject(error.empty()?"Gizmo captured world changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_dungeon_gizmo(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||request.action!=a::Action::EditDungeonGizmo){error="Gizmo runtime unavailable";return a::Outcome::RejectedNoEffect;}

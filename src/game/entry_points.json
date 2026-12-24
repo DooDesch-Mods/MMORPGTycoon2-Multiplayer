@@ -564,9 +564,11 @@
   },
   "mmoCursorBehaviourBridge": {
    "class": "shared_world",
-   "actions": [],
+   "actions": [
+    "PlaceBridge",
+    "RemoveWorldPath"
+   ],
    "preview_ids": "none_found",
-   "reason": "no shared action yet; the tool still changes the world on this peer",
    "basis": "name"
   },
   "mmoCursorBehaviourTown": {
@@ -751,23 +753,32 @@
   },
   "mmoCursorBehaviourVehicle": {
    "class": "shared_world",
-   "actions": [],
+   "actions": [
+    "PlaceBuilding",
+    "PlaceRoute"
+   ],
    "preview_ids": "redirected",
-   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5ed2e0).",
+   "reason": "Hover builds a blueprint preview (0x5ed2e0).",
    "basis": "name"
   },
   "mmoCursorBehaviourFlightPath": {
    "class": "shared_world",
-   "actions": [],
+   "actions": [
+    "PlaceBuilding",
+    "PlaceRoute"
+   ],
    "preview_ids": "redirected",
-   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5bbc10).",
+   "reason": "Hover builds a blueprint preview (0x5bbc10).",
    "basis": "name"
   },
   "mmoCursorBehaviourTeleporter": {
    "class": "shared_world",
-   "actions": [],
+   "actions": [
+    "PlaceBuilding",
+    "PlaceRoute"
+   ],
    "preview_ids": "redirected",
-   "reason": "no shared action yet; the tool still changes the world on this peer; hover builds a blueprint preview (0x5e58d0).",
+   "reason": "Hover builds a blueprint preview (0x5e58d0).",
    "basis": "name"
   },
   "mmoCursorBehaviourPathfind": {

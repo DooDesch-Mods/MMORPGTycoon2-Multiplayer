@@ -129,7 +129,7 @@ bool external_owners(Memory& memory,const a::Binding& binding,const std::string&
     return true;
 }
 bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::CharacterMembershipIntent& intent,
-    Sample& out,std::string& error,const Sample* previous=nullptr,const a::Request* request=nullptr,bool read_only=false){
+    Sample& out,std::string& error,const Sample* previous=nullptr,bool read_only=false){
     out={};host::NativeOrigin origin;if(!host::resolve_lookup(memory.process,state.image,exe_sha,out.api,error))return false;
     host::Reader reader(memory.process,origin,state.image,state.thread,out.api);
     if(!reader.current(out.world,true,error)||!action_runtime::bound(out.world,binding,snapshot,error))return false;
@@ -222,8 +222,6 @@ bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot
     if(!quest_bridge::sha256(family_rows.dump(),out.value.family_sha,error)||!quest_bridge::sha256(other_rows.dump(),out.value.others_sha,error)||
        !quest_bridge::sha256(user_rows.dump(),out.value.users_sha,error)||!quest_bridge::sha256(boss_rows.dump(),out.value.bosses_sha,error)||
        !quest_bridge::sha256(json{{"global",quest_rows},{"completed",out.quests.completed},{"active",out.references.rows}}.dump(),out.value.quests_sha,error))return false;
-    // Actor values of a pending authoring request came from the removed state-copy providers.
-    if(request){error="Character membership current actor read requires active bound native providers and Frame lineage";return false;}
     native::SimulationState money;uintptr_t random=0,release_manager=0,release=0,ap=0;
     if(!native::read_simulation_state(money,error)||!undo_probe::read_undo(memory.process,state.image,out.undo,error))return false;
     if(out.undo.active_graph)return fail(error,"Character membership current native Undo graph is still active");

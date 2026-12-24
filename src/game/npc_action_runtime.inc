@@ -252,9 +252,8 @@ bool enable(std::string& error) {
     if(state.thread!=GetCurrentThreadId())return fail(error,"NPC Release hook requires bound Mainthread");
     if(state.ready){
         if(!history::reset(error))return false;
-        if(!state.release||state.pending)return fail(error,"NPC ready Release trampoline/pending state invalid");
-        for(const auto& [id,op]:state.operations)if(!op.retired)
-            return fail(error,"NPC previous session has unretired action="+id);
+        if(!state.release)return fail(error,"NPC ready Release trampoline is absent");
+        state.pending.reset();
         state.operations.clear();state.ui_jobs.clear();state.move_ui_token.clear();state.move_context.reset();state.capture_failed=false;
         state.cause.clear();state.last_action.clear();error.clear();return property_enable(error);
     }

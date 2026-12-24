@@ -1,9 +1,4 @@
 namespace {
-bool queue_release(Runtime& r,std::string& error){const auto* lease=r.leases.find(r.context.local_peer);if(!lease)return fail(error,"Control local release lease absent");
-    for(const auto& row:r.queue)if(row.intent.command==intervention::Command::ControlRelease)return true;
-    a::InterventionIntent intent;intent.target=lease->actor;intent.command=intervention::Command::ControlRelease;intent.control=intervention::Control{};intent.control->lease=lease->id;
-    return enqueue(r,std::move(intent),error);
-}
 void take_entry(void* player,void* actor){auto* r=published.load(std::memory_order_acquire);const auto original=reinterpret_cast<Pair>(r->routes[1].original);
     if(!active(*r)||r->presenting){original(player,actor);return;}std::string error;PresentationBinding local;
     if(!presentation(*r,uintptr_t(actor),local,error)||uintptr_t(player)!=local.player||!capture_acquire(uintptr_t(actor),error))rejected(*r,error.empty()?"Control TakeControl real Player differs":error);
@@ -24,7 +19,8 @@ void time_entry(void* clock,float value){auto* r=published.load(std::memory_orde
     reinterpret_cast<Update>(r->routes[6].original)(clock,value);
 }
 void target_entry(void* actor,void* target){auto* r=published.load(std::memory_order_acquire);
-    if(!active(*r)){reinterpret_cast<Pair>(r->routes[3].original)(actor,target);return;}
+    // Every ordered peer runs the same original target change.
+    if(!active(*r)||game::typed_action_runtime::controller_status().value("ordered",false)){reinterpret_cast<Pair>(r->routes[3].original)(actor,target);return;}
     uint8_t controlled{};std::string error;if(!at(*r,uintptr_t(actor),0x6c1,controlled,error)){lock_runtime(*r,error);return;}
     if(controlled){Target canonical;if(!owner(*r,uintptr_t(actor),canonical,error)){lock_runtime(*r,error);return;}
         for(const auto& lease:r->leases.values())if(lease&&lease->actor==canonical&&lease->peer!=r->context.local_peer){
@@ -46,7 +42,7 @@ void item_entry(size_t route,void* item,uintptr_t caller){auto* r=published.load
     int32_t ordinal=-1;for(int32_t i=0;i<count;++i){uintptr_t candidate{};if(!at(*r,data,size_t(i)*8,candidate,error)){rejected(*r,error);return;}if(candidate==uintptr_t(item)){if(ordinal>=0){rejected(*r,"Control manual ability duplicated in owner set");return;}ordinal=i;}}
     if(ordinal<0){rejected(*r,"Control manual ability absent from current actor set");return;}
     a::InterventionIntent intent;intent.target=actor;intent.command=route==7?intervention::Command::ControlActivate:intervention::Command::ControlDeactivate;intent.control=intervention::Control{};intent.control->lease=lease->id;intent.control->ability=ordinal;intent.control->prototype=prototype->second;
-    if(r->context.role==a::Role::Client&&r->sample){
+    if(r->sample){
         if(r->queue.size()>2||r->local_sequence==UINT64_MAX){rejected(*r,"Control manual ability waits for input queue capacity");return;}
         a::InterventionIntent input;input.target=actor;input.command=intervention::Command::ControlInput;input.control=*r->sample;input.control->sequence=++r->local_sequence;
         input.control->jump=std::min(input.control->jump,lease->jump_sequence+(lease->jump_sequence!=UINT64_MAX));
@@ -56,36 +52,49 @@ void item_entry(size_t route,void* item,uintptr_t caller){auto* r=published.load
 }
 void activate_entry(void* item){item_entry(7,item,uintptr_t(_ReturnAddress()));}
 void deactivate_entry(void* item){item_entry(8,item,uintptr_t(_ReturnAddress()));}
-void update_entry(void* player,float dt){auto* r=published.load(std::memory_order_acquire);const auto original=reinterpret_cast<Update>(r->routes[0].original);
-    if(!active(*r)){original(player,dt);return;}
-    std::string error;const auto* local=r->leases.find(r->context.local_peer);
-    if(r->context.role==a::Role::Client&&local){
-        if(r->locked)return;NativePort native(r->context,r->binding,true);ActorState actor;PresentationBinding view;
-        if(!current(*r,r->context,r->binding,error)||!native.read(local->actor,actor,error)||!presentation(*r,actor.pointer,view,error)||view.player!=uintptr_t(player)){lock_runtime(*r,error.empty()?"Control Client update actual Player differs":error);return;}
-        if(actor.dead||!actor.on_map){if(!queue_release(*r,error))rejected(*r,error);return;}
-        uint32_t exception=present_local_native(view);LocalInput input;if(!exception)exception=capture_local_native(view,input);
-        if(exception){lock_runtime(*r,"Control Client local input/presentation failed SEH="+std::to_string(exception));return;}
-        intervention::Control captured;captured.lease=local->id;captured.input=input.motion;captured.input.jump_pressed=false;
-        if(input.motion.jump_pressed){if(r->local_jump==UINT64_MAX){lock_runtime(*r,"Control jump sequence exhausted");return;}++r->local_jump;}captured.jump=r->local_jump;
-        if(input.selected){Target target;if(owner(*r,input.selected,target,error))captured.selected=target;else{
-            // Native Player dynamic_cast returns null for non-Character selection.
-            intervention::Census census;if(!intervention::census(r->context,r->binding,census,error)){lock_runtime(*r,error);return;}
-            if(std::any_of(census.actors.begin(),census.actors.end(),[&](const auto& row){return row.object==input.selected;})){lock_runtime(*r,error);return;}
-        }}
-        r->sample=std::move(captured);
-    }else original(player,dt);
-    if(r->context.role!=a::Role::Host||r->locked)return;
-    if(!current(*r,r->context,r->binding,error)){lock_runtime(*r,error);return;}
-    if(r->frame==UINT64_MAX){lock_runtime(*r,"Control native frame sequence exhausted");return;}++r->frame;
-    for(uint64_t peer=1;peer<=4;++peer){auto* lease=r->leases.find(peer);if(!lease||peer==r->context.local_peer)continue;
-        NativePort port(r->context,r->binding);ActorState actor;
-        if(!port.read(lease->actor,actor,error)){rejected(*r,error);continue;}
-        if(actor.dead||!actor.on_map||!(r->context.peer_mask&(1u<<(peer-1)))){
-            if(game::typed_action_runtime::controller_status().value("pending",true))continue;
-            StepReceipt release;if(!port.controlled(lease->actor,false,release,error)||!r->leases.retire_disconnected(peer,release,error)){lock_runtime(*r,error);return;}continue;
-        }
-        StepReceipt step;if(!r->leases.step(port,peer,r->frame,GetTickCount64(),dt,step,error)){if(step.unknown){lock_runtime(*r,error);return;}rejected(*r,error);}
+// Reads the owner's keys and moves only the owner's camera. The character itself moves in step_leases.
+bool capture_local(Runtime& r,const Lease& lease,uintptr_t player,std::string& error){
+    NativePort native(r.context,r.binding,true);ActorState actor;PresentationBinding view;
+    if(!native.read(lease.actor,actor,error)||!presentation(r,actor.pointer,view,error))return false;
+    if(view.player!=player)return fail(error,"Control update actual Player differs");
+    if(actor.dead||!actor.on_map)return true;
+    uint32_t exception=present_local_native(view);LocalInput input;if(!exception)exception=capture_local_native(view,input);
+    if(exception)return fail(error,"Control local input/presentation failed SEH="+std::to_string(exception));
+    intervention::Control captured;captured.lease=lease.id;captured.input=input.motion;captured.input.jump_pressed=false;
+    // One jump waits for its ordered input before the next press counts.
+    if(input.motion.jump_pressed&&r.local_jump==lease.jump_sequence&&r.local_jump!=UINT64_MAX)++r.local_jump;
+    captured.jump=r.local_jump;
+    if(input.selected){Target target;std::string foreign;
+        // The native Player ignores a selection that is not a Character.
+        if(owner(r,input.selected,target,foreign))captured.selected=target;}
+    r.sample=std::move(captured);error.clear();return true;
+}
+void end_lease(Runtime& r,uint64_t peer,const Target& actor,bool release){
+    std::string error;StepReceipt receipt;NativePort port(r.context,r.binding,true);
+    if(release&&!port.controlled(actor,false,receipt,error))LOG_ERROR("[Control] Release of an unavailable character failed peer={} cause={}",peer,error);
+    if(release&&peer==r.context.local_peer&&!present(r,actor,false,error))LOG_ERROR("[Control] Local view release failed cause={}",error);
+    r.leases.drop(peer);if(peer==r.context.local_peer){r.sample.reset();r.sent.reset();r.queue.clear();}
+    LOG_INFO("[Control] Lease ended peer={} actor={} released={}",peer,actor.key,receipt.confirmed);
+}
+// Runs in the shared simulation step, so every peer moves every controlled character from the same ordered input.
+void step_leases(Runtime& r,float dt){
+    if(r.frame==UINT64_MAX){lock_runtime(r,"Control native frame sequence exhausted");return;}++r.frame;
+    for(uint64_t peer=1;peer<=4;++peer){auto* lease=r.leases.find(peer);if(!lease)continue;
+        const auto target=lease->actor;std::string error;NativePort port(r.context,r.binding,true);ActorState actor;
+        if(!port.read(target,actor,error)){LOG_WARN("[Control] Controlled character is gone peer={} cause={}",peer,error);end_lease(r,peer,target,false);continue;}
+        if(actor.dead||!actor.on_map){end_lease(r,peer,target,true);continue;}
+        // Ordered input stays valid until the next one arrives; a wall-clock timeout would differ between peers.
+        StepReceipt step;if(r.leases.step(port,peer,r.frame,lease->sample_time,dt,step,error))continue;
+        if(step.unknown){lock_runtime(r,error);return;}rejected(r,error);
     }
+}
+void update_entry(void* player,float dt){auto* r=published.load(std::memory_order_acquire);const auto original=reinterpret_cast<Update>(r->routes[0].original);
+    if(!active(*r)||r->locked){original(player,dt);return;}
+    std::string error;
+    if(const auto* local=r->leases.find(r->context.local_peer)){if(!capture_local(*r,*local,uintptr_t(player),error))rejected(*r,error);}
+    else original(player,dt);
+    bool inside=false;if(!game::typed_action_runtime::original_go_admission(inside,error)){rejected(*r,error);return;}
+    if(inside)step_leases(*r,dt);
 }
 }
 bool enable(std::string& error){
@@ -115,7 +124,9 @@ bool suspend(std::string& error){auto* r=published.load();if(!r)return true;if(r
         if(!r->leases.retire_disconnected(peer,receipt,error)){lock_runtime(*r,error);return false;}}
     r->queue.clear();r->after_release.reset();r->sample.reset();r->suspended=true;error.clear();return true;
 }
-bool retire_lobby(std::string& error){auto* r=published.load();if(!r)return true;for(const auto& lease:r->leases.values())if(lease)return fail(error,"Control lobby retirement retains native lease");r->bound=false;r->suspended=true;r->queue.clear();r->sample.reset();r->after_release.reset();r->receipts.clear();r->last_frame.clear();error.clear();return true;}
+bool retire_lobby(std::string& error){auto* r=published.load();if(!r)return true;
+    // The Title has no actors left, so the leases end here without a native release.
+    r->leases={};r->bound=false;r->suspended=true;r->locked=false;r->cause.clear();r->queue.clear();r->sample.reset();r->sent.reset();r->after_release.reset();r->receipts.clear();r->last_frame.clear();error.clear();return true;}
 bool capture(const a::Context& context,const a::Binding& binding,ReplicaState& out,std::string& error){out.clear();auto* r=published.load();if(!r||!current(*r,context,binding,error)||context.role!=a::Role::Host)return false;
     for(const auto& lease:r->leases.values())if(lease){intervention::Proof actual;if(!proof(*r,lease->actor,actual,error))return false;out.push_back({lease->actor,*actual.control});}return valid(out,error);
 }

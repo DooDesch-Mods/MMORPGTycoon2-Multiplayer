@@ -30,8 +30,7 @@ bool history_code(Memory& memory,std::string& error){
     return true;
 }
 bool reset(std::string& error){
-    for(const auto& [id,op]:operations)if(!op.retired)return fail(error,"Monster history retains an unretired operation="+id);
-    operations.clear();retained.clear();placed_sources.clear();return true;
+    operations.clear();retained.clear();placed_sources.clear();error.clear();return true;
 }
 bool graph(Memory& memory,uintptr_t pointer,uint64_t uid,bool moving,Graph& out,std::string& error){
     out={};undo_probe::GraphWitness witness;

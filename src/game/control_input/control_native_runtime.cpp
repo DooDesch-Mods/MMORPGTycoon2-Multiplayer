@@ -33,11 +33,16 @@ bool NativePort::code(std::string& error){
         if(mt2mp::sha256(bytes)!=pin.sha)return fail(error,"Control original leaf fingerprint differs RVA="+std::to_string(pin.rva));}
     return true;
 }
+bool NativePort::census(std::string& error){
+    if(census_)return true;
+    game::interventions::Census value;if(!game::interventions::census(context_,binding_,value,error))return false;
+    census_=std::move(value);return true;
+}
 bool NativePort::resolve(const Target& target,LocalBinding& out,uint64_t& uid,std::string& error){
     action_session::Context current;uint32_t thread{};std::string sha;
     if(!action_session::selected_session().current(current,error)||current!=context_||(!replica_&&context_.role!=action_session::Role::Host)||
        !game::native::read_resolver_receipt(image_,thread,sha,error)||thread!=GetCurrentThreadId()||sha!="7efd8ee7b97f78362e7a2f8116b327fa6b756bdce23114b68143c4c9d2dd50eb")return fail(error,error.empty()?"Control requires current Host/Mainthread/exact executable":error);
-    game::interventions::Census census;if(!game::interventions::census(context_,binding_,census,error))return false;
+    if(!this->census(error))return false;const auto& census=*census_;
     const auto found=std::find_if(census.actors.begin(),census.actors.end(),[&](const auto& row){return row.target==target;});
     if(found==census.actors.end())return fail(error,"Control canonical actor is absent from current census key="+target.key);
     const auto actor=found->object;uintptr_t registered{};
@@ -63,7 +68,7 @@ bool NativePort::read(const Target& target,ActorState& out,std::string& error){
        !::mt2mp::control_input::read(memory_,local.actor,0x4ac,dead,error)||dead>1||
        !::mt2mp::control_input::read(memory_,local.actor,0x368,on_map,error)||on_map>1)return fail(error,error.empty()?"Control original actor boolean outside domain":error);
     const auto exception=read_target_native(local,live_target);if(!checked(exception,"target read",error))return false;
-    if(live_target){game::interventions::Census census;if(!game::interventions::census(context_,binding_,census,error))return false;
+    if(live_target){if(!this->census(error))return false;const auto& census=*census_;
         const auto found=std::find_if(census.actors.begin(),census.actors.end(),[&](const auto& row){return row.object==live_target;});
         if(found==census.actors.end())return fail(error,"Control live target lacks current canonical identity");out.target=found->target;}
     out.controlled=controlled;out.moving=moving;out.dead=dead;out.on_map=on_map;
@@ -71,7 +76,6 @@ bool NativePort::read(const Target& target,ActorState& out,std::string& error){
 }
 bool NativePort::target_exists(const Target& target,std::string& error){LocalBinding local;uint64_t uid{};return resolve(target,local,uid,error);}
 bool NativePort::scaled_dt(float frame_dt,float& out,std::string& error){
-    if(context_.role!=action_session::Role::Host)return fail(error,"Control movement requires Host Clock authority");
     game::live_host_state::NativePort port(context_,binding_,nullptr);game::live_host_state::Pin pin;
     if(!port.read(pin,error))return false;float first{},second{};
     if(!::mt2mp::control_input::read(memory_,pin.clock,0x5c,first,error)||!::mt2mp::control_input::read(memory_,pin.clock,0x58,second,error))return false;
@@ -141,11 +145,11 @@ bool ability_binding(::native_memory::ProcessMemory& memory,uintptr_t image,cons
 }
 bool NativePort::ability(const Target& target,int32_t ordinal,const std::string& prototype,bool activate,StepReceipt& receipt,std::string& error){
     receipt={};LocalBinding local;uint64_t uid{};if(!resolve(target,local,uid,error))return false;
-    game::interventions::Census census;if(!game::interventions::census(context_,binding_,census,error))return false;
-    AbilityBinding before;if(!ability_binding(memory_,image_,census,local,uid,ordinal,prototype,before,error))return false;
+    if(!census(error))return false;
+    AbilityBinding before;if(!ability_binding(memory_,image_,*census_,local,uid,ordinal,prototype,before,error))return false;
     receipt.attempted=true;receipt.exception=invoke_item(image_,before.item,activate);
-    if(!checked(receipt.exception,"ability activation",error)||!resolve(target,local,uid,error)||!game::interventions::census(context_,binding_,census,error)){receipt.unknown=true;receipt.cause=error;return false;}
-    AbilityBinding after;if(!ability_binding(memory_,image_,census,local,uid,ordinal,prototype,after,error)||before.actor!=after.actor||before.actor_uid!=after.actor_uid||before.data!=after.data||before.count!=after.count||before.capacity!=after.capacity||before.item!=after.item||before.item_uid!=after.item_uid||before.type!=after.type||before.proxy!=after.proxy){receipt.unknown=true;receipt.cause=error.empty()?"Control original ability complete identity/readback differs":error;error=receipt.cause;return false;}
+    if(!checked(receipt.exception,"ability activation",error)||!resolve(target,local,uid,error)||(census_.reset(),!census(error))){receipt.unknown=true;receipt.cause=error;return false;}
+    AbilityBinding after;if(!ability_binding(memory_,image_,*census_,local,uid,ordinal,prototype,after,error)||before.actor!=after.actor||before.actor_uid!=after.actor_uid||before.data!=after.data||before.count!=after.count||before.capacity!=after.capacity||before.item!=after.item||before.item_uid!=after.item_uid||before.type!=after.type||before.proxy!=after.proxy){receipt.unknown=true;receipt.cause=error.empty()?"Control original ability complete identity/readback differs":error;error=receipt.cause;return false;}
     receipt.confirmed=true;error.clear();return true;
 }
 }

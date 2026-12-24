@@ -16,9 +16,6 @@ namespace mt2mp::game::families {
 using action_session::Action;
 using action_session::Request;
 
-inline constexpr std::string_view no_executor = "no deterministic ordered executor yet; the Controller refuses it before ordering";
-inline constexpr std::string_view no_history = "its Undo/Redo has no deterministic ordered executor yet";
-
 enum class Executor : uint8_t {
     // Runs on the old per-action chains in typed_action_runtime.cpp until the family moves into its folder.
     Legacy,
@@ -35,9 +32,7 @@ enum Effect : uint8_t { Cash = 1, Undo = 2, Random = 4, IdCounters = 8, Region =
 
 struct ActionRow {
     Action action;
-    // Empty when the action is shared. Otherwise the reason the Controller refuses it before ordering: a request
-    // the ordered executor rejects after ordering locks the tick executor for the whole session, so an unshared
-    // capture is consumed before it is ordered.
+    // Empty when the action is shared. Otherwise the reason the Controller refuses it before ordering.
     std::string_view unshared{};
 };
 

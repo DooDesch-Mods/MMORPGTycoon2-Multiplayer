@@ -6,6 +6,7 @@ void tick();
 void tick_pending();
 void tick_rules_pending();
 void tick_policy_pending();
+void tick_intervention_pending();
 bool ordered_pending(const action_session::Context&,const action_session::Binding&,int32_t,std::string&);
 bool pending_ui();
 bool gm_ui_fixture(const nlohmann::json&,nlohmann::json&,std::string&);

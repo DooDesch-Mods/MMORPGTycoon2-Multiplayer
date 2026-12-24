@@ -22,9 +22,21 @@ bool preview_code(Memory&,std::string&);
 bool enable_preview(std::string&);
 bool entry(void*,void*);
 bool ordered_mode(){return typed_action_runtime::controller_status().value("ordered",false);}
+// Keeps the shared generator unchanged across editor code that only one peer runs.
+struct SharedRandom {
+    std::array<unsigned char,40> words{};uintptr_t object=0;bool held=false;
+    static uint32_t copy(void* out,const void* in)noexcept{__try{std::memcpy(out,in,40);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
+    SharedRandom(){Memory memory;std::string error;
+        if(!field(memory,state.image,0x1650830,object,error)||!object||copy(words.data(),reinterpret_cast<const void*>(object)))
+            LOG_ERROR("[CharacterRename] Shared generator is unreadable before editor code: {}",error);
+        else held=true;}
+    ~SharedRandom(){if(!held)return;const auto seh=copy(reinterpret_cast<void*>(object),words.data());
+        if(seh)LOG_ERROR("[CharacterRename] Shared generator was not restored after editor code SEH={}",seh);}
+    SharedRandom(const SharedRandom&)=delete;SharedRandom& operator=(const SharedRandom&)=delete;
+};
 bool ordered_scope(const a::Binding& binding,const a::Request& request,std::string& error){
-    if(request.action!=a::Action::RenameCharacter||request.character_rename.property)
-        return fail(error,"Ordered Character scope requires Rename");
+    if(request.action<a::Action::RenameCharacter||request.action>a::Action::SetCharacterSpeed)
+        return fail(error,"Ordered Character scope requires a Character value action");
     a::Context context;if(!a::selected_session().current(context,error))return false;
     if(Config::instance().is_host!=(context.role==a::Role::Host))return fail(error,"Ordered Character actual role differs");
     return a::tick_commands::authority::matches(context,binding,request,error);
@@ -114,11 +126,10 @@ bool prepare_stat(Memory& memory,uintptr_t view,const a::CharacterRenameIntent& 
     return true;
 }
 
-bool complete_proof(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::CharacterRenameIntent& intent,Sample& out,const json& rows,const json& others,std::string& error){
-    if(intent.property)return fail(error,"Ordered Character complete proof requires Rename");
+bool complete_proof(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::CharacterRenameIntent& intent,Sample& out,const json& rows,const json& others,const json& names,std::string& error){
     a::CharacterMembershipIntent selected;selected.kind=intent.kind;selected.id=intent.id;
     character_membership::Sample complete;
-    if(!character_membership::sample(memory,binding,snapshot,selected,complete,error,nullptr,nullptr,true))return false;
+    if(!character_membership::sample(memory,binding,snapshot,selected,complete,error,nullptr,true))return false;
     if(!same_world(out.world,complete.world)||out.manager!=complete.manager||out.selected!=complete.selected||out.uid!=complete.uid||
        out.money!=complete.money||out.undo!=complete.undo||out.value.global_random!=complete.value.global_random||out.value.release_edits!=complete.value.release_edits)
         return fail(error,"Character rename complete Record proof changed current owners/Ledger/Undo/RNG");
@@ -126,10 +137,12 @@ bool complete_proof(Memory& memory,const a::Binding& binding,const std::string& 
     out.proof={{"manager_sha256",proof.manager_sha},{"family_sha256",proof.family_sha},{"actors_sha256",proof.users_sha},
         {"bosses_sha256",proof.bosses_sha},{"release_sha256",proof.import_release_sha},{"other_definitions_sha256",proof.others_sha},
         {"other_actors_sha256",complete.other_users_sha},{"quests_sha256",proof.quests_sha},{"art_store_sha256",proof.import_art_sha}};
+    // A changed value also reaches the variants that inherit it, so only identities stay protected.
+    if(intent.property&&!quest_bridge::sha256(json{{"names",names},{"art_store",proof.import_art_sha}}.dump(),out.value.others_sha256,error))return false;
     return quest_bridge::sha256(json{{"catalogue",rows},{"manager",proof.manager_sha},{"family",proof.family_sha},
             {"actors",proof.users_sha},{"bosses",proof.bosses_sha},{"release",proof.import_release_sha}}.dump(),out.value.all_sha256,error)&&
-        quest_bridge::sha256(json{{"catalogue",others},{"definitions",proof.others_sha},{"actors",complete.other_users_sha},
-            {"quests",proof.quests_sha},{"art_store",proof.import_art_sha}}.dump(),out.value.others_sha256,error);
+        (intent.property||quest_bridge::sha256(json{{"catalogue",others},{"definitions",proof.others_sha},{"actors",complete.other_users_sha},
+            {"quests",proof.quests_sha},{"art_store",proof.import_art_sha}}.dump(),out.value.others_sha256,error));
 }
 bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot,const a::CharacterRenameIntent& intent,Sample& out,std::string& error){
     out={};host::LookupApi api;host::NativeOrigin origin;
@@ -181,7 +194,7 @@ bool sample(Memory& memory,const a::Binding& binding,const std::string& snapshot
        !field(memory,release_manager,0x38,release,error)||!field(memory,release,0,ap,error)||ap!=state.image+0x16c7650||
        !field(memory,release,0x120,out.value.release_edits,error))return fail(error,error.empty()?"Character rename ledger/Undo/release ownership differs":error);
     out.money=ledger(money);out.value.day=money.clock.flat_day;out.value.undo_count=out.undo.undo.size();
-    if(ordered_mode())return complete_proof(memory,binding,snapshot,intent,out,rows,others,error);
+    if(ordered_mode())return complete_proof(memory,binding,snapshot,intent,out,rows,others,names,error);
     return quest_bridge::sha256(rows.dump(),out.value.all_sha256,error)&&quest_bridge::sha256((intent.property?names:others).dump(),out.value.others_sha256,error);
 }
 uint32_t find_window(uintptr_t& window)noexcept{
@@ -232,7 +245,9 @@ bool entry(void* receiver,void* record)try{
     Memory memory;std::string error;bool relevant=false;capture_dispatch.disposition="read-label";
     uint8_t property=0;auto seh=native_command_label(record,"DoRename",relevant);
     if(!relevant&&!seh)for(uint8_t field=1;field<=4;++field){seh=native_command_label(record,stat_label(field),relevant);if(relevant){property=field;break;}if(seh)break;}if(seh){fault=true;reject("Character rename label SEH="+std::to_string(seh));return false;}
-    if(!relevant){capture_dispatch.disposition="unrelated-label-original";return original(receiver,record);}
+    if(!relevant){capture_dispatch.disposition="unrelated-label-original";
+        // Buff and Nerf roll their proposal here; only the accepted adjustment is a shared action.
+        if(!ordered_mode())return original(receiver,record);const SharedRandom random;return original(receiver,record);}
     if(!property)++capture_dispatch.rename_labels;
     if(preparing_view){capture_dispatch.disposition="preparing-view";if(property||!prepared_notification(receiver,error)){fault=true;return reject(error.empty()?"Character rename text preparation issued a foreign property":error);}return true;}
     if(replaying){capture_dispatch.disposition="ordered-original";if(uintptr_t(receiver)!=replay_receiver||replay_property!=property||original_calls){fault=true;reject("Character rename original-once receiver/count differs");return false;}
@@ -241,7 +256,6 @@ bool entry(void* receiver,void* record)try{
     capture_dispatch.disposition="capture-admission";
     if(!ready||fault||pending||costume_edit::pending_ui()||dungeon_config::pending_ui()||dungeon_sound::pending_ui()||dungeon_gizmo::pending_ui()||dungeon_palette::pending_ui()||dungeon_light::pending_ui()||building_status::pending_ui()||quest_list::pending_ui()||ability_edit::pending_ui()||GetCurrentThreadId()!=state.thread||!controller.value("started",false)||controller.value("locked",true)||controller.value("pending",true)||
        !code(memory,error)||!capture_binding(snapshot,binding,context,error)){reject(error.empty()?"Character rename capture requires idle bound Mainthread Controller":error);return false;}
-    if(context&&property)return reject("Ordered Character editor currently requires Rename");
     uintptr_t object=0,view=0,editor=0,outer=0;a::CharacterRenameIntent intent;intent.property=property;
     capture_dispatch.disposition="read-current-target";
     if(!field(memory,uintptr_t(receiver),0x460,object,error)||!field(memory,object,0x2c,intent.kind,error)||!field(memory,object,0x30,intent.id,error)||
@@ -312,9 +326,9 @@ bool enable(std::string& error){
     if(!enable_preview(error)||!code(memory,error))return false;ready=true;return true;
 }
 void tick(){if(!pending)return;const auto saved=*pending;pending.reset();std::string error;a::Binding binding;
-    if(!ready||fault||!current_capture(saved,binding,error)){fault=true;reject(error.empty()?"Character rename captured world changed":error);return;}
-    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_character_rename(id,saved.intent,error)){fault=true;reject(error);return;}++submitted;last_action=id;
-    if(!saved.diagnostic_token.empty()&&!diagnostic_submitted(saved.diagnostic_token,id,error)){fault=true;reject(error);}
+    if(!ready||fault||!current_capture(saved,binding,error)){reject(error.empty()?"Character rename captured world changed":error);return;}
+    const auto id=action_runtime::uuid(error);if(id.empty()||!typed_action_runtime::submit_character_rename(id,saved.intent,error)){reject(error);return;}++submitted;last_action=id;
+    if(!saved.diagnostic_token.empty()&&!diagnostic_submitted(saved.diagnostic_token,id,error)){reject(error);}
 }
 a::Outcome perform(const a::Binding& binding,const a::Request& request,std::string& error)try{
     if(!ready||fault||GetCurrentThreadId()!=state.thread||(request.action<a::Action::RenameCharacter||request.action>a::Action::SetCharacterSpeed)){error="Character rename runtime unavailable";return a::Outcome::RejectedNoEffect;}
@@ -349,12 +363,12 @@ a::Outcome perform(const a::Binding& binding,const a::Request& request,std::stri
     a::ui_native_call::Api api;a::ui_native_call::Window command_window;command_window.window=view;
     if(!a::ui_native_call::resolve_api(memory,state.image,exe_sha,api,error))return unknown(error);api.command=reinterpret_cast<Command>(state.image+ui_code.rva);api.destroy_label=stat_label(intent.property);
     a::ui_native_call::Receipt receipt;op.attempted=true;replaying=true;replay_receiver=view;replay_property=intent.property;original_calls=0;
-    if(op.ordered){if(rename_tail.armed)return unknown("Character rename presentation scope already active");rename_tail={true,view,before.selected,0,&binding,&request};}
+    if(op.ordered&&!intent.property){if(rename_tail.armed)return unknown("Character rename presentation scope already active");rename_tail={true,view,before.selected,0,&binding,&request};}
     const bool returned=a::ui_native_call::process_calls().command(api,command_window,receipt,error);op.calls=original_calls;op.returned=receipt.ui_command_returned;replaying=false;replay_receiver=0;
     const auto presentation_calls=rename_tail.calls;op.presentation_calls=presentation_calls;rename_tail={};
     if(!returned||!op.returned||op.calls!=1||!receipt.record_cleanup_confirmed)return unknown(error.empty()?"Character rename original transaction lacks exact once/cleanup receipt":error);
     if(op.ordered){
-        if(fault||presentation_calls!=1)return unknown("Character rename original presentation tail count differs required=1 measured="+std::to_string(presentation_calls));
+        if(fault||presentation_calls!=(intent.property?0u:1u))return unknown("Character rename original presentation tail count differs measured="+std::to_string(presentation_calls));
         if(!restore_ordered_view(memory,saved_view,error))return unknown(error);
         op.ui_restored=saved_view.restored;op.ui_state=saved_view.evidence;op.preparation_notifications=preparation_notifications-notifications_before;
         if(saved_view.selected==before.selected){seh=dirty_view_title(view);if(seh)return unknown("Character rename original title refresh preparation SEH="+std::to_string(seh));}

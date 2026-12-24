@@ -25,6 +25,7 @@ bool executing_wall();
 bool pending();
 bool wall_purchase(ui_region_runtime::Runtime&,int32_t,float,const void*,uintptr_t,std::string&);
 bool wall_replay_purchase(ui_region_runtime::Runtime&,int32_t,float,const void*,std::string&);
+bool bridge_purchase(ui_region_runtime::Runtime&,uintptr_t,int32_t,float,const void*);
 void rejected(const std::string&);
 bool capture_remove(ui_region_runtime::Runtime&,uintptr_t,bool&,std::string&);
 }
@@ -56,10 +57,10 @@ bool fail(std::string& e,const std::string& why){e=why;return false;}
 region::Runtime* runtime(std::string& e){return terrain::runtime(e);}
 void rejected(const std::string& e){++path.rejected;if(path.cause!=e){path.cause=e;LOG_ERROR("[UIPath] Rejected cause={}",e);}}
 bool ordered_scope(const action::Binding& binding,const action::Request& request,std::string& error) {
-    if(request.action!=action::Action::PlacePath&&request.action!=action::Action::RemovePath&&request.action!=action::Action::RemoveWorldPath&&request.action!=action::Action::PlaceWall&&request.action!=action::Action::PlacePass&&
+    if(request.action!=action::Action::PlacePath&&request.action!=action::Action::RemovePath&&!action::world_path_action(request.action)&&
        !((request.action==action::Action::UndoBuilding||request.action==action::Action::RedoBuilding)&&
                   !request.target_action_uuid.empty()&&request.canonical_record_key=="path:"+request.target_action_uuid))
-        return fail(error,"Ordered path scope requires Road, Wall, Pass, exact Path removal or matching Path history");
+        return fail(error,"Ordered path scope requires Road, a world path action, exact Path removal or matching Path history");
     action::Context context;if(!action::selected_session().current(context,error))return false;
     if(Config::instance().is_host!=(context.role==action::Role::Host))return fail(error,"Ordered path actual role differs");
     return action::tick_commands::authority::matches(context,binding,request,error);
@@ -237,6 +238,7 @@ bool purchase_entry(int32_t type,float length,const void* point) {
         if(!world_path_runtime::wall_purchase(*r,type,length,point,caller,e))world_path_runtime::rejected(e);
         return false;
     }
+    if(r&&world_path_runtime::bridge_purchase(*r,caller,type,length,point))return false;
     if(world_path_runtime::executing_wall()){
         if(!r){world_path_runtime::rejected(e.empty()?"Wall private Purchase lacks Region runtime":e);return false;}
         const bool paid=world_path_runtime::wall_replay_purchase(*r,type,length,point,e);
@@ -277,7 +279,9 @@ void press_entry(void* receiver,void* cursor,const void* point) {
 #include "world_path_wall_owner.inc"
 #include "world_path_remove.inc"
 #include "world_path_remove_ui.inc"
+#include "world_path_placed.inc"
 #include "world_path_replay.inc"
+#include "world_path_travel.inc"
 #include "world_path_diagnostics.inc"
 #include "path_delete_execution.inc"
 #include "path_execution.inc"

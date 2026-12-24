@@ -15,7 +15,7 @@ bool release_fixture_active=false;void* release_fixture_mode=nullptr;uint64_t re
 std::string ui_status="Multiplayer",cause,last_ui_status,selected_world,selected_file;
 bool framework_ordered_selected=false;std::string framework_ordered_heading;
 bool local_admitted=false;
-std::string chat_error,last_chat_transcript,last_chat_status;uint64_t chat_last_sequence=0;bool chat_draft_clear_failed=false;
+std::string chat_error,last_chat_transcript,last_chat_status;uint64_t chat_last_sequence=0,refused_actions=0,refused_notice_until=0;bool chat_draft_clear_failed=false;
 bool current_host_world=false;
 std::string current_host_world_error;
 bool choosing=false,pending=false,load_attempted=false,append_attempted=false;

@@ -290,8 +290,8 @@ bool verify_owned_entry(uintptr_t rva,std::string& e){
 }
 bool enable(std::string& e){
     if(state.ready){
-        if(GetCurrentThreadId()!=state.thread||state.capture||state.pending)return fail(e,"Zone previous capture/Mainthread unresolved");
-        for(const auto& [id,op]:state.operations)if(!op.retired)return fail(e,"Zone previous action unretired="+id);
+        if(GetCurrentThreadId()!=state.thread)return fail(e,"Zone runtime requires its bound Mainthread");
+        state.capture.reset();state.pending.reset();
         Memory m;if(!all_code(m,true,e))return false;state.operations.clear();state.ui_jobs.clear();state.ui_token.clear();state.cause.clear();state.capture_fault=false;return true;
     }
     if(state.install_attempted)return fail(e,"Zone previous hook installation failed: "+state.install_cause);

@@ -66,8 +66,8 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     mixed_path_native::Census after_census;
     if(!mixed_path_native::read_world(r->memory,r->image,map,view.world.root,after_census,error)||
        !owner.keys.restore(expected_after.mixed.graph,after_census,error)||
-       (!undo_direction&&ordered&&source.request.world_path.kind==action::WorldPathKind::Wall&&
-        !restore_wall_owners(*r,view.world.root,request.target_action_uuid,expected_after,after_census,source.wall_owners,error))||
+       (!undo_direction&&ordered&&!source.wall_owners.keys.empty()&&
+        !restore_wall_owners(*r,view.world.root,request.target_action_uuid,owned_path_type(intent),expected_after,after_census,source.wall_owners,error))||
        !world_path_sample(*r,request.snapshot_uuid,intent.start_region,intent.end_region,operation.after,error)||
        !region::ledger(operation.evidence.after,error)){
         operation.cause=error;return action::Outcome::Unknown;}
@@ -124,7 +124,7 @@ bool retire_history(const action::Binding& binding,const action::Request& reques
 void retire_world(){
     capture.local_wall=0;
     capture.before.reset();capture.captured.reset();capture.pending.reset();
-    owner=Owner{};
+    owner=Owner{};retire_travel();
     operations.clear();history.clear();
     capture.last_action.clear();capture.pending_action.clear();capture.cause.clear();
 }

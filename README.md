@@ -13,20 +13,20 @@ Build one MMO world together over Steam.
 ## Status
 
 <!-- status:summary:begin -->
-**Early beta: 16% proven in co-op, 62% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
+**Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.37 | game build 26719430 | Framework Runtime 0.6.5 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.37)
+Multiplayer 0.1.0-beta.38 | game build 26719430 | Framework Runtime 0.6.7 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.38)
 
-![Co-op status of Multiplayer 0.1.0-beta.37: 16% proven in co-op, 62% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.38: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
 | 🟩 Works | 15 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
-| 🟨 Partly works | 12 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 60 | The mod shares it, but nobody has seen it work in game yet. |
-| 🟥 Not in co-op yet | 39 | The mod does not share it. |
-| ⚠️ Known bug | 3 | Meant to be shared, but fails. |
+| 🟨 Partly works | 11 | Some parts checked; others limited or unchecked (the note says which). |
+| 🟧 Untested | 103 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟥 Not in co-op yet | 0 | The mod does not share it. |
+| ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
 
 ## What works in co-op
@@ -72,7 +72,6 @@ Some parts checked; others limited or unchecked (the note says which).
 - **Save the shared world** - Autosaves run in co-op, three in a row checked. Manual saves are unchecked.
 - **Leave the game or lobby** - Leaving a running game works. Leaving a lobby is unchecked.
 - **Host leaves or crashes** - A failed host session shows its cause to everyone. A normal host leave is unchecked.
-- **Feedback for unsupported actions** - A tool that is not shared yet does nothing and shows no message.
 - **Build the server network** - Picking any Network tool keeps the session running. Placing network parts is unchecked.
 - **Place, move and remove a monster** - Placing an elite monster works. Moving and removing are unchecked.
 - **Set a building's service price** - Changing an Inn price works. Flight and teleporter prices are unchecked.
@@ -100,7 +99,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 - **Host leaves or crashes** (Partly works) - A failed host session shows its cause to everyone. A normal host leave is unchecked.
 - **A friend leaves mid-game** (Works) - The host saves and returns to the title. The session ends.
-- **Connection lost notice** (Known bug) - If the host closes while you load, Leave game stays disabled.
+- **Connection lost notice** (Untested) - Shows when the connection ends. Leaving while a world loads is not yet tried in game.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
 - **Place a building** (Untested) - Placing an Inn worked in Beta 27. Other building types are unchecked.
 - **Move several objects at once** (Needs retest) - Moving several objects with undo worked in Beta 26.
@@ -125,43 +124,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Draw a road** (Untested) - Simple roads are shared. Not yet tried on the current version.
 - **Delete a road** (Untested) - Shared, not yet tried on the current version.
 
-47 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
-
-## Not in co-op yet
-
-> [!WARNING]
-> **Avoid in co-op for now: can block leaving the session (found in code, not seen in game).** These features are listed only here.
->
-> - **Buildings:** Switch a building on or off
-> - **Modular buildings:** Place a modular building; Add or remove modular blocks; Add or remove modular entrances; Right-click block removal
-> - **Scenery and groups:** Move or remove a whole group
-> - **Terrain, roads and districts:** Paint, erase or delete a district; Edit district look and move its title; Rename a district
-> - **Monsters and NPCs:** Edit, reset, respawn or delete a monster zone; Place a boss
-> - **Character design:** Create, copy or delete a character type; Import a character PNG card; Create, remove, dock or copy an ability; Edit boss phases
-> - **Dungeons:** Edit dungeon layout; Paint dungeon floors; Place doors, keys and treasure; Place monsters and bosses in a dungeon; Edit dungeon gizmos; Change dungeon lighting; Choose dungeon sound; Set dungeon colours and options; Rename a dungeon or prop
-> - **Business and money:** Edit the MMO logo
-> - **Staff and releases:** Fix a bug; Add characters to a building service; Launch a release
-
-### ⚠️ Known bug
-
-- **Connection lost notice** - If the host closes while you load, Leave game stays disabled.
-- **Rename a region or change its type** - Changing a region's type ends the session. Renaming is untried.
-
-### 🟥 Not in co-op yet
-
-- **Flight points, teleporters and vehicles** - Not shared: placing them changes only your game.
-- **Build a bridge** - Not shared yet.
-- **Choose a region's landscape type** - Blocked in co-op: nothing changes.
-- **Heal, kill, warn, ban or respawn actors** - Blocked in co-op: nothing changes.
-- **Take control of a character** - Blocked in co-op: nothing changes.
-- **Change costume parts, poses and colours** - Not shared. Also stops weapon categories from sharing until you return to the title.
-- **Set character health, mana, rage and speed** - Blocked in co-op: nothing changes.
-- **Toggle game features (parties, PvP)** - Blocked in co-op: nothing changes.
-- **Spend statistics points** - Blocked in co-op: the click does nothing. Development projects still raise stats.
-- **Buy a statistic directly** - Blocked in co-op: nothing changes.
-- **Set the bug fixing policy** - Not shared: it changes only your game.
-- **Write release title and notes** - Blocked in co-op: nothing changes.
-- **Toggle the release kind button** - Blocked in co-op: nothing changes.
+89 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
 <!-- status:summary:end -->
 
 ## Limits
@@ -176,7 +139,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 ## Install
 
 <!-- status:install:begin -->
-Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.5. Every player needs the same Multiplayer and Runtime version.
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7. Every player needs the same Multiplayer and Runtime version.
 
 1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
 2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
@@ -234,7 +197,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Start, save and leave
 
-61% proven, 86% built.
+61% proven, 93% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -249,13 +212,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Leaving a lobby is unchecked. | Beta 33, game build 26719430 |
 | Host leaves or crashes | 🟨 Partly works | A failed host session shows its cause to everyone. A normal host leave is unchecked. | Beta 32, game build 26719430 |
 | A friend leaves mid-game | 🟩 Works | The host saves and returns to the title. The session ends. | Beta 33, game build 26719430 |
-| Connection lost notice | ⚠️ Known bug | If the host closes while you load, Leave game stays disabled. | Beta 32, game build 26719430 |
+| Connection lost notice | 🟧 Untested | Shows when the connection ends. Leaving while a world loads is not yet tried in game. | Beta 32, game build 26719430 |
 | Rejoin after a game crash or restart | 🟦 Needs retest | Rejoining after restarting the game worked in Beta 25. | Beta 25, game build 24993678 |
 | Lobby locked while playing | 🟧 Untested | The lobby should close to new players while you play. Not yet tried. | - |
 
 ### Time and shared state
 
-15% proven, 60% built.
+10% proven, 60% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -268,7 +231,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Analytics window | ⬜ Unknown | Each game keeps its own history. Never compared between players. | - |
 | Reports, alerts and thoughts | ⬜ Unknown | Each game makes its own alerts. Never compared between players. | - |
 | Parties, toon thoughts and weapon visuals | ⬜ Unknown | Each game shows its own parties and thoughts. Never compared. | - |
-| Feedback for unsupported actions | 🟨 Partly works | A tool that is not shared yet does nothing and shows no message. | Beta 32, game build 26719430 |
+| Feedback for unsupported actions | 🟧 Untested | The Multiplayer window says when your last action was not applied. Not yet tried in game. | Beta 32, game build 26719430 |
 
 ### Tutorial
 
@@ -287,36 +250,36 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Buildings
 
-6% proven, 75% built.
+6% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Place a building | 🟧 Untested | Placing an Inn worked in Beta 27. Other building types are unchecked. | Beta 27, game build 24993678 |
 | Move a building | 🟧 Untested | Shared, not yet tried in game. | - |
 | Remove a building or object | 🟧 Untested | Shared, not yet tried in game. | - |
-| Switch a building on or off | 🟥 Not in co-op yet, ⛔ avoid for now | Blocked in co-op: the building keeps its state. | - |
-| Flight points, teleporters and vehicles | 🟥 Not in co-op yet | Not shared: placing them changes only your game. | - |
+| Switch a building on or off | 🟧 Untested | Shared, not yet tried in game. | - |
+| Flight points, teleporters and vehicles | 🟧 Untested | Buildings, routes and vehicles are shared, not yet tried in game. | - |
 | Move several objects at once | 🟦 Needs retest | Moving several objects with undo worked in Beta 26. | Beta 26, game build 24993678 |
 | Copy buildings and scenery | 🟧 Untested | Copying buildings worked in Beta 26. Copying scenery is unchecked. | Beta 26, game build 24993678 |
 | Undo and redo edits | 🟧 Untested | Undo worked for moves, copies and groups in Beta 26. Other edits are unchecked. | Beta 26, game build 24993678 |
 
 ### Modular buildings
 
-0% proven, 14% built.
+0% proven, 71% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Place a modular building | 🟥 Not in co-op yet, ⛔ avoid for now | Blocked in co-op. Picking the Modular tool can still desync the session. | Beta 32, game build 26719430 |
-| Add or remove modular blocks | 🟥 Not in co-op yet, ⛔ avoid for now | Blocked in co-op: nothing changes. | - |
-| Add or remove modular entrances | 🟥 Not in co-op yet, ⛔ avoid for now | Blocked in co-op: nothing changes. | - |
+| Place a modular building | 🟧 Untested | Shared, not yet tried in game. | Beta 32, game build 26719430 |
+| Add or remove modular blocks | 🟧 Untested | Shared, not yet tried in game. | - |
+| Add or remove modular entrances | 🟧 Untested | Shared, not yet tried in game. | - |
 | Developers build modular buildings | ⬜ Unknown | Not known yet whether developers build them the same for both players. | - |
-| Right-click block removal | 🟥 Not in co-op yet, ⛔ avoid for now | Blocked in co-op: nothing changes. | - |
-| Change a modular building's theme | ⬜ Unknown | Not known yet. It may change only your own game. | - |
+| Right-click block removal | 🟧 Untested | Shared, not yet tried in game. | - |
+| Change a modular building's theme | ⬜ Unknown | The game has no window for it on a finished building. | - |
 | Save and reload a modular world | 🟧 Untested | Loading a world with modular buildings is untried. Editing them is blocked. | - |
 
 ### Scenery and groups
 
-7% proven, 86% built.
+7% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -326,11 +289,11 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Paint scenery with a brush | 🟧 Untested | Shared, not yet tried in game. | - |
 | Erase scenery with a brush | 🟧 Untested | Shared, not yet tried in game. | - |
 | Group and ungroup objects | 🟦 Needs retest | Grouping and ungrouping with undo worked in Beta 26. | Beta 26, game build 24993678 |
-| Move or remove a whole group | ⚠️ Known bug, ⛔ avoid for now | Fails in co-op: the group stays where it is. | - |
+| Move or remove a whole group | 🟧 Untested | Shared, not yet tried in game. | - |
 
 ### Terrain, roads and districts
 
-14% proven, 64% built.
+14% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -340,43 +303,43 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Delete a road | 🟧 Untested | Shared, not yet tried on the current version. | - |
 | Build walls and passes | 🟧 Untested | Shared, not yet tried in game. | - |
 | Remove walls and passes | 🟧 Untested | Shared, not yet tried in game. | - |
-| Build a bridge | 🟥 Not in co-op yet | Not shared yet. | - |
-| Paint, erase or delete a district | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Edit district look and move its title | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Rename a district | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Build a bridge | 🟧 Untested | Shared, not yet tried in game. | - |
+| Paint, erase or delete a district | 🟧 Untested | Shared, not yet tried in game. | - |
+| Edit district look and move its title | 🟧 Untested | Shared, not yet tried in game. | - |
+| Rename a district | 🟧 Untested | Shared, not yet tried in game. | - |
 | Build the server network | 🟨 Partly works | Picking any Network tool keeps the session running. Placing network parts is unchecked. | Beta 34, game build 26719430 |
 
 ### Regions
 
-0% proven, 71% built.
+0% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Buy a region | 🟧 Untested | Shared, not yet tried in game. You need it before you can paint terrain. | - |
 | Sell a region | 🟧 Untested | Shared, not yet tried in game. Undo of a sale is blocked. | - |
-| Choose a region's landscape type | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
+| Choose a region's landscape type | 🟧 Untested | Shared, not yet tried in game. | - |
 | Set region terrain style slots | 🟧 Untested | Shared, not yet tried in game. | - |
 | Set region levels | 🟧 Untested | Shared, not yet tried in game. | - |
-| Rename a region or change its type | ⚠️ Known bug | Changing a region's type ends the session. Renaming is untried. | Beta 32, game build 26719430 |
+| Rename a region or change its type | 🟧 Untested | Shared, not yet tried in game. Beta 37 ended the session on a type change. | Beta 32, game build 26719430 |
 | Change region tint, light, sky and particles | 🟧 Untested | Shared, not yet tried in game. | - |
 
 ### Monsters and NPCs
 
-18% proven, 45% built.
+18% proven, 82% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Paint a monster zone | 🟩 Works | Painting a monster zone works. | Beta 32, game build 26719430 |
-| Edit, reset, respawn or delete a monster zone | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Edit, reset, respawn or delete a monster zone | 🟧 Untested | Shared, not yet tried in game. | - |
 | Place, move and remove a monster | 🟨 Partly works | Placing an elite monster works. Moving and removing are unchecked. | Beta 33, game build 26719430 |
 | Place a guard | 🟧 Untested | Shared, not yet tried in game. | - |
-| Place a boss | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Place a boss | 🟧 Untested | Shared, not yet tried in game. | - |
 | Monsters fight, roam and respawn | ⬜ Unknown | Not known yet whether fights and respawns stay the same for both. | - |
 | Place, move and remove NPCs | 🟧 Untested | Shared, not yet tried on the current version. | - |
 | Rename an NPC and set online status | 🟦 Needs retest | Renaming an NPC and setting it online worked in Beta 28. | Beta 28, game build 24993678 |
 | Other NPC settings | ⬜ Unknown | Not known yet. | - |
-| Heal, kill, warn, ban or respawn actors | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
-| Take control of a character | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
+| Heal, kill, warn, ban or respawn actors | 🟧 Untested | Shared, not yet tried in game. | - |
+| Take control of a character | 🟧 Untested | Shared, not yet tried in game. | - |
 
 ### Quests
 
@@ -392,25 +355,25 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Character design
 
-5% proven, 36% built.
+5% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Rename a class | 🟦 Needs retest | Renaming a class worked in Beta 29. | Beta 29, game build 24993678 |
-| Create, copy or delete a character type | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Import a character PNG card | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Create, copy or delete a character type | 🟧 Untested | Shared, not yet tried in game. | - |
+| Import a character PNG card | 🟧 Untested | Shared, not yet tried in game. | - |
 | Enable weapon categories on a costume | 🟧 Untested | Shared, not yet tried in game. | - |
-| Change costume parts, poses and colours | 🟥 Not in co-op yet | Not shared. Also stops weapon categories from sharing until you return to the title. | - |
+| Change costume parts, poses and colours | 🟧 Untested | Shared, not yet tried in game. | - |
 | Edit an ability's values and effects | 🟧 Untested | Editing values and effects worked in Beta 30. | Beta 30, game build 24993678 |
-| Create, remove, dock or copy an ability | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Edit boss phases | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Set character health, mana, rage and speed | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
+| Create, remove, dock or copy an ability | 🟧 Untested | Shared, not yet tried in game. | - |
+| Edit boss phases | 🟧 Untested | Shared, not yet tried in game. | - |
+| Set character health, mana, rage and speed | 🟧 Untested | Shared, not yet tried in game. | - |
 | Set XP and respawn rules | 🟧 Untested | Base XP worked in Beta 30. Respawn rules are unchecked. | Beta 30, game build 24993678 |
-| Toggle game features (parties, PvP) | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
+| Toggle game features (parties, PvP) | 🟧 Untested | Shared, not yet tried in game. | - |
 
 ### Dungeons
 
-0% proven, 29% built.
+0% proven, 93% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -419,19 +382,19 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Move dungeon buildings | 🟧 Untested | Only portals can be moved. Other dungeon buildings stay blocked. | - |
 | Set how many dungeon instances run | 🟧 Untested | Shared, not yet tried in game. | - |
 | Players run dungeon instances | ⬜ Unknown | Not known yet whether dungeon runs stay the same for both. | - |
-| Edit dungeon layout | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Paint dungeon floors | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Place doors, keys and treasure | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Place monsters and bosses in a dungeon | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Edit dungeon gizmos | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Change dungeon lighting | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Choose dungeon sound | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
-| Set dungeon colours and options | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared. The colour picker changes only on your screen. | - |
-| Rename a dungeon or prop | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared. This also covers renaming any prop or building. | - |
+| Edit dungeon layout | 🟧 Untested | Shared, not yet tried in game. | - |
+| Paint dungeon floors | 🟧 Untested | Shared, not yet tried in game. | - |
+| Place doors, keys and treasure | 🟧 Untested | Shared, not yet tried in game. | - |
+| Place monsters and bosses in a dungeon | 🟧 Untested | Shared, not yet tried in game. | - |
+| Edit dungeon gizmos | 🟧 Untested | Shared, not yet tried in game. | - |
+| Change dungeon lighting | 🟧 Untested | Shared, not yet tried in game. | - |
+| Choose dungeon sound | 🟧 Untested | Shared, not yet tried in game. | - |
+| Set dungeon colours and options | 🟧 Untested | Shared, not yet tried in game. | - |
+| Rename a dungeon or prop | 🟧 Untested | Shared, not yet tried in game. This also covers renaming any prop or building. | - |
 
 ### Business and money
 
-44% proven, 78% built.
+44% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -441,13 +404,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Take or repay a loan | 🟧 Untested | Shared, not yet tried in game. | - |
 | Start an advertising campaign | 🟩 Works | Starting one campaign works. | Beta 32, game build 26719430 |
 | Allocate funds to a release | 🟩 Works | Changing release funds works. | Beta 32, game build 26719430 |
-| Spend statistics points | 🟥 Not in co-op yet | Blocked in co-op: the click does nothing. Development projects still raise stats. | - |
-| Buy a statistic directly | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
-| Edit the MMO logo | 🟨 Partly works, ⛔ avoid for now | Changing the logo text style and applying it works. Other logo parts are unchecked. | Beta 32, game build 26719430 |
+| Spend statistics points | 🟧 Untested | Shared, not yet tried in game. | - |
+| Buy a statistic directly | 🟧 Untested | Shared, not yet tried in game. | - |
+| Edit the MMO logo | 🟨 Partly works | Changing the logo text style and applying it works. Other logo parts are unchecked. | Beta 32, game build 26719430 |
 
 ### Staff and releases
 
-18% proven, 45% built.
+18% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -455,13 +418,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Set GM chat and cheat policies | 🟧 Untested | The GM chat setting worked in Beta 30. The other 13 settings are unchecked. | Beta 30, game build 24993678 |
 | Hire and fire developers | 🟧 Untested | Firing worked in Beta 27. Hiring is unchecked. | Beta 27, game build 24993678 |
 | Run development projects | 🟧 Untested | Shared, not yet tried in game. | - |
-| Fix a bug | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. Developers still fix bugs on their own. | - |
-| Set the bug fixing policy | 🟥 Not in co-op yet | Not shared: it changes only your game. | - |
-| Add characters to a building service | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Fix a bug | 🟧 Untested | Shared, not yet tried in game. | - |
+| Set the bug fixing policy | 🟧 Untested | Shared, not yet tried in game. | - |
+| Add characters to a building service | 🟧 Untested | Shared, not yet tried in game. | - |
 | Choose the next release type | 🟩 Works | Choosing the release type works. | Beta 32, game build 26719430 |
-| Write release title and notes | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
-| Toggle the release kind button | 🟥 Not in co-op yet | Blocked in co-op: nothing changes. | - |
-| Launch a release | 🟥 Not in co-op yet, ⛔ avoid for now | Not shared yet. | - |
+| Write release title and notes | 🟧 Untested | Shared, not yet tried in game. | - |
+| Toggle the release kind button | 🟧 Untested | Shared, not yet tried in game. | - |
+| Launch a release | 🟧 Untested | Shared, not yet tried in game. | - |
 
 </details>
 <!-- status:table:end -->

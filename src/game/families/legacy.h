@@ -35,14 +35,16 @@ inline constexpr ActionRow npc_actions[]{{Action::PlaceNPC}, {Action::RemoveNPC}
 inline constexpr std::string_view npc_hooks[]{"NPC Release capture", "Private NPC array saved identity observer", "NPC property save/load",
     "Co-op source-first NPC level command and Dungeon instance Accept"};
 inline bool npc_evidence(const Request& r) { return r.action == Action::EditNpcProperty; }
-inline constexpr Family npc{.name = "npc", .actions = npc_actions, .history = npc_history, .history_unshared = no_history, .hooks = npc_hooks, .evidence = npc_evidence};
+inline constexpr Family npc{.name = "npc", .actions = npc_actions, .history = npc_history, .hooks = npc_hooks, .evidence = npc_evidence};
 
 inline constexpr std::string_view tutorial_authority_hooks[]{"Tutorial, Research, Staff, starting-point authority"};
 inline constexpr ActionRow startingpoint_actions[]{{Action::CommitStartingpoint}, {Action::StartStartingpoint}, {Action::SetStartingpointWorkers}};
 inline bool startingpoint_evidence(const Request& r) { return r.action == Action::CommitStartingpoint; }
 inline constexpr Family startingpoint{.name = "startingpoint", .actions = startingpoint_actions, .hooks = tutorial_authority_hooks, .evidence = startingpoint_evidence};
 
-inline constexpr ActionRow research_actions[]{{Action::StartResearch, no_executor}, {Action::SetResearchWorkers, no_executor}, {Action::CommitResearch, no_executor}};
+// GeneralProject runs every research project except the tutorial starting point.
+inline constexpr std::string_view general_project_route = "ordered co-op runs research projects as GeneralProject";
+inline constexpr ActionRow research_actions[]{{Action::StartResearch, general_project_route}, {Action::SetResearchWorkers, general_project_route}, {Action::CommitResearch, general_project_route}};
 inline constexpr Family research{.name = "research", .actions = research_actions, .hooks = tutorial_authority_hooks};
 
 inline constexpr ActionRow developer_actions[]{{Action::HireDeveloper}, {Action::FireDeveloper}};
@@ -50,7 +52,7 @@ inline constexpr std::string_view developer_hooks[]{"Developer UICommand"};
 inline bool developer_evidence(const Request& r) { return r.action == Action::FireDeveloper; }
 inline constexpr Family developer{.name = "developer", .actions = developer_actions, .hooks = developer_hooks, .evidence = developer_evidence};
 
-inline constexpr ActionRow bug_fix_actions[]{{Action::SetBugFix, no_executor}};
+inline constexpr ActionRow bug_fix_actions[]{{Action::SetBugFix}};
 inline constexpr std::string_view bug_fix_hooks[]{"Bug manual UICommand", "Bug lifecycle and saved identity"};
 inline constexpr Family bug_fix{.name = "bug_fix", .actions = bug_fix_actions, .hooks = bug_fix_hooks};
 
@@ -68,51 +70,51 @@ inline constexpr Family quest_authoring{.name = "quest_authoring", .actions = qu
 inline constexpr ActionRow quest_list_actions[]{{Action::SetNpcQuestList}, {Action::EditNpcQuest}};
 inline constexpr std::string_view quest_list_hooks[]{"NPC Quest list outer UI transaction", "Quest target property save/load"};
 inline bool quest_list_ordered(const Request& r) { return is(r, {Action::SetNpcQuestList, Action::EditNpcQuest}) && action_session::ordered_quest_list(r.npc_quest_list); }
-inline constexpr Family quest_list{.name = "quest_list", .actions = quest_list_actions, .history = quest_history, .history_unshared = no_history,
+inline constexpr Family quest_list{.name = "quest_list", .actions = quest_list_actions, .history = quest_history,
                                    .hooks = quest_list_hooks, .ordered = quest_list_ordered, .evidence = quest_list_ordered};
 
 inline constexpr std::string_view building_text_hooks[]{"Co-op source-first building text, Boss phase order and statistic purchase"};
-inline constexpr ActionRow prop_text_actions[]{{Action::EditPropText, no_executor}};
+inline constexpr ActionRow prop_text_actions[]{{Action::EditPropText}};
 inline constexpr Family prop_text{.name = "prop_text", .actions = prop_text_actions, .hooks = building_text_hooks};
 
-inline constexpr ActionRow boss_phase_actions[]{{Action::ReorderBossPhase, no_executor}};
+inline constexpr ActionRow boss_phase_actions[]{{Action::ReorderBossPhase}};
 inline constexpr std::string_view boss_phase_hooks[]{"Co-op source-first building text, Boss phase order and statistic purchase",
     "Co-op source-first original Boss phase creation", "Co-op source-first native Boss phase ability menu", "Co-op source-first Boss phase UICommand transaction"};
 inline constexpr Family boss_phase{.name = "boss_phase", .actions = boss_phase_actions, .hooks = boss_phase_hooks};
 
-inline constexpr ActionRow service_membership_actions[]{{Action::EditServiceMembership, no_executor}};
+inline constexpr ActionRow service_membership_actions[]{{Action::EditServiceMembership}};
 inline constexpr std::string_view service_membership_hooks[]{"Co-op source-first original Building Service membership"};
 inline constexpr Family service_membership{.name = "service_membership", .actions = service_membership_actions, .hooks = service_membership_hooks};
 
-inline constexpr ActionRow district_text_actions[]{{Action::EditDistrictText, no_executor}};
+inline constexpr ActionRow district_text_actions[]{{Action::EditDistrictText}};
 inline constexpr std::string_view district_text_hooks[]{"Co-op source-first District name and description setters"};
 inline constexpr Family district_text{.name = "district_text", .actions = district_text_actions, .hooks = district_text_hooks};
 
-inline constexpr ActionRow district_title_actions[]{{Action::MoveDistrictTitle, no_executor}};
+inline constexpr ActionRow district_title_actions[]{{Action::MoveDistrictTitle}};
 inline constexpr std::string_view district_title_hooks[]{"Co-op source-first original District title position setter"};
 inline constexpr Family district_title{.name = "district_title", .actions = district_title_actions, .hooks = district_title_hooks};
 
-inline constexpr ActionRow boss_placement_actions[]{{Action::PlaceBoss, no_executor}};
+inline constexpr ActionRow boss_placement_actions[]{{Action::PlaceBoss}};
 inline constexpr std::string_view boss_placement_hooks[]{"Private authored Boss cursor release admission"};
 inline constexpr Family boss_placement{.name = "boss_placement", .actions = boss_placement_actions, .hooks = boss_placement_hooks};
 
-inline constexpr ActionRow dungeon_input_actions[]{{Action::DungeonInput, no_executor}};
+inline constexpr ActionRow dungeon_input_actions[]{{Action::DungeonInput}};
 inline constexpr std::string_view dungeon_input_hooks[]{"Dungeon original placement and paint input capture", "Co-op source-first original Dungeon Tile stroke"};
-inline constexpr Family dungeon_input{.name = "dungeon_input", .actions = dungeon_input_actions, .history = dungeon_history, .history_unshared = no_history,
+inline constexpr Family dungeon_input{.name = "dungeon_input", .actions = dungeon_input_actions, .history = dungeon_history,
                                       .hooks = dungeon_input_hooks};
 
-inline constexpr ActionRow district_edit_actions[]{{Action::EditDistrict, no_executor}};
+inline constexpr ActionRow district_edit_actions[]{{Action::EditDistrict}};
 inline constexpr std::string_view district_edit_hooks[]{"District property input capture", "District serialized identity snapshot observers"};
-inline constexpr Family district_edit{.name = "district_edit", .actions = district_edit_actions, .history = district_edit_history, .history_unshared = no_history,
+inline constexpr Family district_edit{.name = "district_edit", .actions = district_edit_actions, .history = district_edit_history,
                                       .hooks = district_edit_hooks};
 
-inline constexpr ActionRow zone_edit_actions[]{{Action::EditZone, no_executor}};
+inline constexpr ActionRow zone_edit_actions[]{{Action::EditZone}};
 inline constexpr std::string_view zone_edit_hooks[]{"Zone original right-click erase capture", "Zone original window command capture"};
-inline constexpr Family zone_edit{.name = "zone_edit", .actions = zone_edit_actions, .history = zone_edit_history, .history_unshared = no_history, .hooks = zone_edit_hooks};
+inline constexpr Family zone_edit{.name = "zone_edit", .actions = zone_edit_actions, .history = zone_edit_history, .hooks = zone_edit_hooks};
 
-inline constexpr ActionRow district_stroke_actions[]{{Action::DistrictStroke, no_executor}};
+inline constexpr ActionRow district_stroke_actions[]{{Action::DistrictStroke}};
 inline constexpr std::string_view district_stroke_hooks[]{"District paint, erase and finish capture"};
-inline constexpr Family district_stroke{.name = "district_stroke", .actions = district_stroke_actions, .history = district_stroke_history, .history_unshared = no_history,
+inline constexpr Family district_stroke{.name = "district_stroke", .actions = district_stroke_actions, .history = district_stroke_history,
                                         .hooks = district_stroke_hooks};
 
 inline constexpr ActionRow general_project_actions[]{{Action::GeneralProject}};
@@ -123,13 +125,14 @@ inline constexpr ActionRow tutorial_actions[]{{Action::TutorialAcknowledge}};
 inline constexpr std::string_view tutorial_hooks[]{"Intro scenario Update and Event startup routes", "Ordered tutorial message completion"};
 inline constexpr Family tutorial{.name = "tutorial", .actions = tutorial_actions, .hooks = tutorial_hooks};
 
-inline constexpr ActionRow release_actions[]{{Action::ReleaseEdit}, {Action::ReleaseCycle, no_executor}};
+inline constexpr ActionRow release_actions[]{{Action::ReleaseEdit}, {Action::ReleaseCycle}};
 inline constexpr std::string_view release_hooks[]{"Co-op source-first Management release window capture", "Private Host-authoritative Client Release Frame adoption"};
-inline bool release_ordered(const Request& r) { return r.action == Action::ReleaseEdit && game::release_edit::ordered_type(r.release_edit); }
-inline constexpr Family release{.name = "release", .actions = release_actions, .hooks = release_hooks, .ordered = release_ordered, .evidence = release_ordered};
+// Default texts follow each player's game language, so only the version change is compared between peers.
+inline bool release_evidence(const Request& r) { return r.action == Action::ReleaseEdit && game::release_edit::ordered_type(r.release_edit); }
+inline constexpr Family release{.name = "release", .actions = release_actions, .hooks = release_hooks, .evidence = release_evidence};
 
-inline constexpr ActionRow character_rename_actions[]{{Action::RenameCharacter}, {Action::SetCharacterHealth, no_executor}, {Action::SetCharacterMana, no_executor},
-                                                      {Action::SetCharacterRage, no_executor}, {Action::SetCharacterSpeed, no_executor}};
+inline constexpr ActionRow character_rename_actions[]{{Action::RenameCharacter}, {Action::SetCharacterHealth}, {Action::SetCharacterMana},
+                                                      {Action::SetCharacterRage}, {Action::SetCharacterSpeed}};
 inline constexpr std::string_view character_rename_hooks[]{"Co-op source-first service pricing and character Rename UI"};
 inline bool rename_evidence(const Request& r) { return r.action == Action::RenameCharacter; }
 inline constexpr Family character_rename{.name = "character_rename", .actions = character_rename_actions, .hooks = character_rename_hooks, .evidence = rename_evidence};
@@ -144,15 +147,15 @@ inline constexpr std::string_view costume_edit_hooks[]{"Co-op source-first Chara
 inline bool costume_ordered(const Request& r) { return action_session::ordered_costume_edit(r.costume_edit); }
 inline constexpr Family costume_edit{.name = "costume_edit", .actions = costume_edit_actions, .hooks = costume_edit_hooks, .ordered = costume_ordered, .evidence = costume_ordered};
 
-inline constexpr ActionRow character_membership_actions[]{{Action::EditCharacterMembership, no_executor}};
+inline constexpr ActionRow character_membership_actions[]{{Action::EditCharacterMembership}};
 inline constexpr std::string_view character_membership_hooks[]{"Private Character membership confirmation admission", "Original Character image import boundary"};
 inline constexpr Family character_membership{.name = "character_membership", .actions = character_membership_actions, .hooks = character_membership_hooks};
 
-inline constexpr ActionRow ability_membership_actions[]{{Action::EditAbilityMembership, no_executor}};
+inline constexpr ActionRow ability_membership_actions[]{{Action::EditAbilityMembership}};
 inline constexpr std::string_view ability_membership_hooks[]{"Private Character Ability membership admission"};
 inline constexpr Family ability_membership{.name = "ability_membership", .actions = ability_membership_actions, .hooks = ability_membership_hooks};
 
-inline constexpr ActionRow building_status_actions[]{{Action::SetBuildingStatus, no_executor}};
+inline constexpr ActionRow building_status_actions[]{{Action::SetBuildingStatus}};
 inline constexpr std::string_view building_status_hooks[]{"Co-op source-first native Building UserSetState"};
 inline constexpr Family building_status{.name = "building_status", .actions = building_status_actions, .hooks = building_status_hooks};
 
@@ -160,19 +163,19 @@ inline constexpr ActionRow dungeon_config_actions[]{{Action::ConfigureDungeonIns
 inline constexpr std::string_view dungeon_config_hooks[]{"Private original Dungeon Instance lifecycle admission"};
 inline constexpr Family dungeon_config{.name = "dungeon_config", .actions = dungeon_config_actions, .hooks = dungeon_config_hooks, .evidence = always};
 
-inline constexpr ActionRow dungeon_sound_actions[]{{Action::SetDungeonAtmosphere, no_executor}};
+inline constexpr ActionRow dungeon_sound_actions[]{{Action::SetDungeonAtmosphere}};
 inline constexpr std::string_view dungeon_sound_hooks[]{"Co-op source-first native Dungeon sound SetAtmos UI"};
 inline constexpr Family dungeon_sound{.name = "dungeon_sound", .actions = dungeon_sound_actions, .hooks = dungeon_sound_hooks};
 
-inline constexpr ActionRow dungeon_palette_actions[]{{Action::SetDungeonPalette, no_executor}};
+inline constexpr ActionRow dungeon_palette_actions[]{{Action::SetDungeonPalette}};
 inline constexpr std::string_view dungeon_palette_hooks[]{"Co-op source-first Dungeon palette command capture"};
 inline constexpr Family dungeon_palette{.name = "dungeon_palette", .actions = dungeon_palette_actions, .hooks = dungeon_palette_hooks};
 
-inline constexpr ActionRow dungeon_gizmo_actions[]{{Action::EditDungeonGizmo, no_executor}};
+inline constexpr ActionRow dungeon_gizmo_actions[]{{Action::EditDungeonGizmo}};
 inline constexpr std::string_view dungeon_gizmo_hooks[]{"Private Dungeon Gizmo history admission", "Co-op source-first original Dungeon Gizmo UI command capture"};
 inline constexpr Family dungeon_gizmo{.name = "dungeon_gizmo", .actions = dungeon_gizmo_actions, .hooks = dungeon_gizmo_hooks};
 
-inline constexpr ActionRow dungeon_light_actions[]{{Action::SetDungeonLighting, no_executor}};
+inline constexpr ActionRow dungeon_light_actions[]{{Action::SetDungeonLighting}};
 inline constexpr std::string_view dungeon_light_hooks[]{"Co-op source-first original Dungeon light configuration"};
 inline constexpr Family dungeon_light{.name = "dungeon_light", .actions = dungeon_light_actions, .hooks = dungeon_light_hooks};
 

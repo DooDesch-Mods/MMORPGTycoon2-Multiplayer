@@ -175,19 +175,19 @@ void terminal_leave(){
 void unshared(){
     auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;
     need(host->start(cause)&&client->start(cause),"unshared start failed");
-    need(!client->controller.submit_district_text(uuid,"district:1",DistrictTextIntent{},1,cause)&&
+    need(!client->controller.submit_start_research(uuid,"startingpoint",1,cause)&&
          cause.find("does not share action")!=std::string::npos,"unshared action was ordered or lost its cause");
     const auto status=client->controller.status();
     need(!status.pending&&!status.locked&&client->transport.packets.empty(),"unshared refusal left pending, locked or sent input");
-    need(!host->controller.submit_building_status(uuid,BuildingStatusIntent{},1,cause)&&!host->controller.status().locked&&
+    need(!host->controller.submit_commit_research(uuid,"startingpoint",1,cause)&&!host->controller.status().locked&&
          host->controller.can_retire_lobby(),"Host unshared refusal blocked retirement");
     need(client->controller.submit_logo(uuid,logo(),2,cause),"shared action refused after unshared refusal");
-    need(!mt2mp::game::families::unshared(Action::PlaceBoss).empty()&&mt2mp::game::families::unshared(Action::SetLogo).empty()&&
+    need(!mt2mp::game::families::unshared(Action::StartResearch).empty()&&mt2mp::game::families::unshared(Action::PlaceBoss).empty()&&mt2mp::game::families::unshared(Action::SetLogo).empty()&&
          mt2mp::game::families::unshared(Action::EditGroup).empty(),"ordered unshared action set differs");
     Request probe;
     for(const auto action:{Action::PlaceBoss,Action::EditModularBuilding,Action::DistrictStroke,Action::EditZone,Action::ReleaseCycle}){
         probe.action=action;std::string why;
-        need(!tc::ordered_building_family(probe,nullptr,nullptr,why),"unshared action reached an ordered Building family");
+        need(!tc::ordered_building_family(probe,nullptr,nullptr,why),"action of another family reached an ordered Building family");
     }
 }
 int main(){try{pair();periodic_pair();failures();refused();backpressure();host_ack();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}

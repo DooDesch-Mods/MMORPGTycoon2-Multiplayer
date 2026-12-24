@@ -46,11 +46,11 @@ bool enable(std::string& e) {
         {actions,{0x43ef90,16,"f663b8df2e655818f0934e5cb1c38fb263ef501d8db546f7580f9794e6c202c5"},reinterpret_cast<void*>(&purchase_entry),reinterpret_cast<void**>(&path.purchase)},
         {actions,{0x7b8750,16,"89ede3f7976a33a11c77bd8dce80ef810b4c8aa47a02e78165a2e43fa878073a"},reinterpret_cast<void*>(&remove_ui_entry),reinterpret_cast<void**>(&path.remove_ui)}};
     if(!fam::install(fam::paths::family,r->thread,r->image,{},routes,e))return false;
-    if(!code(*r,true,e)||!world_path_runtime::enable(*r,e))return false;
+    if(!code(*r,true,e)||!world_path_runtime::enable(*r,e)||!world_path_runtime::enable_travel(*r,e))return false;
     path.ready=true;return true;
 }
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e) {
-    if(request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath)
+    if(action::world_path_action(request.action))
         return world_path_runtime::perform(binding,request,e);
     if(request.action==action::Action::RemovePath)return perform_remove(binding,request,e);
     auto* r=runtime(e);if(!r||!path.ready||request.action!=action::Action::PlacePath||!action::valid_path(request.path)){e="path runtime/intent unavailable: "+e;return action::Outcome::RejectedNoEffect;}
@@ -124,7 +124,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     op.confirmed=true;return action::Outcome::Confirmed;
 }
 bool observe(const action::Binding& binding,const action::Request& request,action::Evidence& out,std::string& e) {
-    if(request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath)
+    if(action::world_path_action(request.action))
         return world_path_runtime::observe(binding,request,out,e);
     auto* r=runtime(e);if(!r)return false;const auto found=path.operations.find(request.action_uuid);
     if(found==path.operations.end()||found->second.binding!=binding||found->second.request!=request||!found->second.confirmed)return fail(e,"path observation lacks exact confirmed operation");
@@ -137,7 +137,7 @@ bool observe(const action::Binding& binding,const action::Request& request,actio
     out=op.evidence;out.retirement_confirmed=op.retired;return true;
 }
 bool retire(const action::Binding& binding,const action::Request& request,std::string& e) {
-    if(request.action==action::Action::PlaceWall||request.action==action::Action::PlacePass||request.action==action::Action::RemoveWorldPath)
+    if(action::world_path_action(request.action))
         return world_path_runtime::retire(binding,request,e);
     action::Evidence evidence;if(!observe(binding,request,evidence,e))return false;auto& op=path.operations.at(request.action_uuid);auto* r=runtime(e);if(!r)return false;
     if(op.retired)return fail(e,"path receipt already retired");
@@ -148,6 +148,20 @@ bool retire(const action::Binding& binding,const action::Request& request,std::s
 }
 bool unresolved(){if(path.captured||path.pending||path.delete_pending||world_path_runtime::pending())return true;for(const auto& [token,job]:path.jobs){(void)token;if(!job.value("confirmed",false))return true;}return false;}
 bool world_path_pending(){return world_path_runtime::pending();}
+bool seed_path_identity(const std::string& snapshot,std::string& e){return world_path_runtime::seed_keys(snapshot,e);}
+bool adopt_path_identity(const std::string& action_uuid,std::string& e){return world_path_runtime::adopt_keys(action_uuid,e);}
+bool travel_building_purchase(uintptr_t caller,const void* type,const void* position){
+    std::string e;auto* r=runtime(e);
+    if(!r||!net::session_wire::connected())return false;
+    for(size_t i=0;i<world_path_runtime::travel_tools.size();++i){
+        if(caller!=r->image+world_path_runtime::travel_tools[i].purchase_caller)continue;
+        try{if(!world_path_runtime::travel.ready||!world_path_runtime::submit_travel_building(*r,i,type,position,e))
+            world_path_runtime::rejected(std::string(world_path_runtime::travel_tools[i].name)+" building: "+(e.empty()?"capture is not ready":e));}
+        catch(const std::exception& cause){world_path_runtime::rejected(std::string("Travel building capture exception: ")+cause.what());}
+        return true;
+    }
+    return false;
+}
 void tick() {
     if(!path.ready)return;
     if(typed_action_runtime::controller_status().value("ordered",false)){
@@ -158,6 +172,7 @@ void tick() {
         }
         if(inside)return;
     }
+    world_path_runtime::tick_travel();
     world_path_runtime::tick();
     const auto controller=typed_action_runtime::controller_status();
     for(auto& [token,job]:path.jobs){(void)token;const auto id=job.value("action_uuid",std::string{});if(id.empty()||job.value("confirmed",false)||id!=controller.value("action_uuid",std::string{}))continue;
