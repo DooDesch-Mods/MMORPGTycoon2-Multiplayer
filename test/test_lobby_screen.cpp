@@ -110,7 +110,7 @@ void check_host_lobby() {
     value.members[2].ready = true;
     value.events.push_back({1, model::EventKind::ReadyChanged, 3, "Cleo", true});
     screen.apply(value, "all ready");
-    require(screen.text("start") == "Start together (2/2 ready)" && shown(screen.widgets, "glow"), "A full party does not light the start button");
+    require(screen.text("start") == "Start together" && shown(screen.widgets, "glow"), "A full party does not light the start button");
     require(screen.text("a_card2") == "assets/lobby/card_flash_0.png", "A player who got ready does not light up");
     require(screen.presenter.take_cues() == std::vector{mt2mp::game::lobby_ui::Cue::EveryoneReady} &&
             screen.presenter.take_cues().empty(), "The last ready does not sound once");
@@ -147,6 +147,8 @@ void check_loading_failure_invite() {
     screen.apply(value, "loading later");
     require(screen.text("bar") == "assets/lobby/bar_10.png" && screen.text("a_card1") == "assets/lobby/card_load_07.png" &&
             !shown(screen.widgets, "start") && !shown(screen.widgets, "pick"), "Loading does not show its progress");
+    require(screen.text("player2") == "Cleo\nWaiting for the world" && screen.text("a_card2") == "assets/lobby/card_waiting.png",
+            "A player without progress shows no state");
     value.screen = model::Screen::Failed; value.failure = {model::Reason::HostLost, "The host is gone."};
     screen.apply(value, "failed");
     require(shown(screen.widgets, "alert") && screen.text("alert") == "The host is gone." && shown(screen.widgets, "leave") &&
@@ -165,9 +167,25 @@ void check_ended_and_long_names() {
     require(screen.text("player0") == "Alexandrina-the-very...\nHost", "A long name is not shortened");
     value.screen = model::Screen::Failed; value.members.clear(); value.failure = {model::Reason::SessionError, "Stopped."};
     screen.apply(value, "ended");
-    require(shown(screen.widgets, "a_card0") && screen.text("a_card0") == "assets/lobby/card_failed.png" &&
-            !shown(screen.widgets, "a_card1") && !shown(screen.widgets, "world") && !shown(screen.widgets, "chat_input") &&
-            !shown(screen.widgets, "players_heading"), "An ended session still shows an empty lobby");
+    require(shown(screen.widgets, "a_card0") && screen.text("a_card0") == "assets/lobby/card_ended.png" &&
+            !shown(screen.widgets, "avatar0") && !shown(screen.widgets, "a_card1") && !shown(screen.widgets, "world") &&
+            !shown(screen.widgets, "chat_input") && !shown(screen.widgets, "players_heading"),
+            "An ended session still shows an empty lobby");
+}
+
+void check_chat_alone() {
+    Screen screen;
+    auto value = lobby(model::Role::Host);
+    value.members.resize(1);
+    value.chat = {"", "Chat connecting", false};
+    screen.apply(value, "alone");
+    require(screen.text("chat_status") == "Chat" && screen.text("chat_transcript") == "Chat opens when a friend joins.",
+            "A lone host seems to wait for a connection");
+    value = lobby(model::Role::Host);
+    value.chat = {"", "Chat connecting", false};
+    screen.apply(value, "connecting peers");
+    require(screen.text("chat_status") == "Chat connecting" && screen.text("chat_transcript").empty(),
+            "A party that is still connecting does not say so");
 }
 
 void check_lists() {
@@ -195,6 +213,7 @@ int main() {
         check_join_and_client();
         check_loading_failure_invite();
         check_ended_and_long_names();
+        check_chat_alone();
         check_lists();
         std::cout << "PASS screen states, button labels, events, progress and no overlapping controls\n";
         return 0;

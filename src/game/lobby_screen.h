@@ -250,7 +250,7 @@ private:
             if (widget.group == "session" || widget.group == "party") widget.visible = false;
         show("a_card0", true);
         show("player0", true);
-        text("a_card0", sprite("card_failed"));
+        text("a_card0", sprite("card_ended"));
         text("player0", "No longer connected\nLeave, then host or join again.");
     }
 
@@ -296,6 +296,9 @@ private:
                 status = member.ready ? "Ready" : "Not ready yet";
             } else if (now.screen == Screen::Playing) {
                 status = "Playing";
+            } else if (now.screen == Screen::Loading) {
+                card = "card_waiting";
+                status = "Waiting for the world";
             }
             const auto flash = flashes_.find(member.steam_id);
             if (flash != flashes_.end()) {
@@ -334,8 +337,14 @@ private:
     }
 
     void chat(const lobby_snapshot::Snapshot& now) {
-        text("chat_status", now.chat.status.empty() ? "Chat" : now.chat.status);
-        text("chat_transcript", now.chat.transcript.empty() && now.chat.can_send ? "Say hello to your party." : now.chat.transcript);
+        // Chat needs a second player, so a lone host waits for a friend and not for a connection.
+        const bool alone = now.members.size() < 2 && !now.chat.can_send;
+        const auto& status = now.chat.status;
+        text("chat_status", status.empty() || (alone && status == "Chat connecting") ? std::string("Chat") : status);
+        auto transcript = now.chat.transcript;
+        if (transcript.empty() && now.chat.can_send) transcript = "Say hello to your party.";
+        else if (transcript.empty() && alone) transcript = "Chat opens when a friend joins.";
+        text("chat_transcript", std::move(transcript));
         enable("chat_send", now.chat.can_send);
     }
 
@@ -377,8 +386,9 @@ private:
         if (start) {
             size_t others = 0;
             const auto count = ready_count(now, others);
-            const auto tally = " (" + std::to_string(count) + "/" + std::to_string(others) + " ready)";
-            text("start", !others ? "Start alone" : count == others ? "Start together" + tally : "Start anyway" + tally);
+            // The count names who is still missing, so a full party needs none.
+            text("start", !others ? std::string("Start alone") : count == others ? std::string("Start together")
+                : "Start anyway (" + std::to_string(count) + "/" + std::to_string(others) + " ready)");
             attention = others && count == others;
         }
         if (ready) {

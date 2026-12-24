@@ -183,6 +183,30 @@ def card_failed():
     return image
 
 
+def card_ended():
+    """The one card of a session that is over: no player, so an unplugged plug takes the avatar's place."""
+    image = canvas(CARD)
+    fill_shape(image, CARD, (88, 30, 40, 230), (50, 18, 30, 200))
+    outline(image, CARD, RED + (210,))
+    ImageDraw.Draw(image).rectangle(s(1, 10, 4, CARD[1] - 2), fill=RED + (255,))
+    centre = ((AVATAR_BOX[0] + AVATAR_BOX[2]) / 2, (AVATAR_BOX[1] + AVATAR_BOX[3]) / 2)
+    glow(image, lambda d, c: d.ellipse(s(centre[0] - 20, centre[1] - 20, centre[0] + 20, centre[1] + 20), fill=c),
+         RED + (90,), 9)
+    draw = ImageDraw.Draw(image)
+    # Lucide "unplug".
+    for points in (
+            [(19, 5), (22, 2)],
+            [(2, 22), (5, 19)],
+            [(6.3, 20.3), (7.1, 20.8), (8, 21), (8.9, 20.8), (9.7, 20.3), (12, 18), (6, 12), (3.7, 14.3),
+             (3.2, 15.1), (3, 16), (3.2, 16.9), (3.7, 17.7), (6.3, 20.3)],
+            [(7.5, 13.5), (10, 11)],
+            [(10.5, 16.5), (13, 14)],
+            [(12, 6), (18, 12), (20.3, 9.7), (20.8, 8.9), (21, 8), (20.8, 7.1), (20.3, 6.3), (17.7, 3.7),
+             (16.9, 3.2), (16, 3), (15.1, 3.2), (14.3, 3.7), (12, 6)]):
+        stroke(draw, lucide(points, centre, 36), (255, 178, 168, 255), 2.5)
+    return image
+
+
 def card_loading(step):
     image = card_player()
     draw = ImageDraw.Draw(image)
@@ -259,6 +283,7 @@ def sprites():
     yield "card_ready", card_ready()
     yield "card_waiting", card_waiting()
     yield "card_failed", card_failed()
+    yield "card_ended", card_ended()
     for step in range(LOAD_STEPS + 1):
         yield f"card_load_{step:02}", card_loading(step)
     for frame in range(FLASH_FRAMES):
