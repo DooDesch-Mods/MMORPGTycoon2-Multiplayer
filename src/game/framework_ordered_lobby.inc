@@ -62,7 +62,7 @@ bool ordered_render(const OrderedView& view,const MT2FW_MT2_StepReceipt* receipt
     lobby_presentation::Bytes bytes;
     if(frame.screen==Screen::Loading){
         const auto shared=net::snapshot_progress();
-        bytes={shared.value(host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),shared.value("bytes_total",uint64_t{})};
+        bytes={shared.value(host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),shared.value("bytes_total",uint64_t{}),shared.value("bytes_per_second",uint64_t{})};
         frame.transfer=lobby_presentation::describe_startup(host,view.phase,bytes);
     }
     own_status=lobby_presentation::startup_status(host,failed,view.phase,bytes);

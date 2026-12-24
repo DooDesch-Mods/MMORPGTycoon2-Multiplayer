@@ -84,6 +84,10 @@ void texts() {
     require(describe(false, Phase::Loading, "idle", {}).heading == "The host is loading the world", "client sees the Host load");
     auto view = describe(false, Phase::Sending, "transferring", {64, 128});
     require(view.heading == "Receiving the world" && view.percent == 50 && view.busy, "client counts received bytes");
+    require(view.detail == "You load it next.", "an unknown speed promises no time");
+    require(describe(false, Phase::Sending, "transferring", {38'000'000, 122'728'152, 4'150'000}).detail == "38 of 123 MB at 4.2 MB/s, about 25 s left", "amount, speed and time of a running transfer");
+    require(describe(true, Phase::Sending, "transferring", {0, 122'728'152, 1'000'000}).detail == "0 of 123 MB at 1.0 MB/s, about 3 min left", "long transfers count minutes");
+    require(describe(true, Phase::Sending, "transferring", {122'000'000, 122'728'152, 1'000'000}).detail == "Your friends load it next.", "the last seconds show what follows");
     view = describe(true, Phase::Sending, "transferring", {0, 128});
     require(view.heading == "Sending the world" && view.percent == 0, "Host counts confirmed bytes");
     require(describe(false, Phase::Sending, "transferring", {}).percent == -1, "unknown length has no percentage");

@@ -78,13 +78,28 @@ inline Screen screen(const Flow& flow, Phase remote) {
     }
 }
 
-struct Bytes { uint64_t done = 0, total = 0; };
+struct Bytes { uint64_t done = 0, total = 0, per_second = 0; };
 inline int percent(const Bytes& bytes) {
     if (!bytes.total) return -1;
     return bytes.done >= bytes.total ? 100 : int(bytes.done * 100 / bytes.total);
 }
+inline std::string megabytes(uint64_t bytes, bool tenths) {
+    const auto scaled = tenths ? (bytes + 50'000) / 100'000 : (bytes + 500'000) / 1'000'000;
+    return tenths ? std::to_string(scaled / 10) + "." + std::to_string(scaled % 10) : std::to_string(scaled);
+}
+// Amount, speed and remaining time; empty while the speed is unknown and for the last seconds.
+inline std::string remaining(const Bytes& bytes) {
+    if (!bytes.per_second || bytes.done >= bytes.total) return {};
+    const auto seconds = (bytes.total - bytes.done) / bytes.per_second;
+    if (seconds < 3) return {};
+    // Steps of 5 seconds keep the text from changing every frame.
+    const auto left = seconds < 55 ? std::to_string((seconds + 5) / 5 * 5) + " s" : std::to_string((seconds + 59) / 60) + " min";
+    return megabytes(bytes.done, false) + " of " + megabytes(bytes.total, false) + " MB at " + megabytes(bytes.per_second, true) + " MB/s, about " + left + " left";
+}
 inline Transfer moving(bool host, const Bytes& bytes) {
-    return {host ? "Sending the world" : "Receiving the world", host ? "Your friends load it next." : "You load it next.", percent(bytes), true};
+    auto detail = remaining(bytes);
+    if (detail.empty()) detail = host ? "Your friends load it next." : "You load it next.";
+    return {host ? "Sending the world" : "Receiving the world", std::move(detail), percent(bytes), true};
 }
 
 // Loading texts before the shared world owns the update loop. bytes counts what the receivers confirmed on

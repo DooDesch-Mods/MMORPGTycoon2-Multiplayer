@@ -80,6 +80,18 @@ void steps(){
     for(int index=0;index<60;++index){now+=std::chrono::seconds(1);total+=shared.rate();shared.update(now,total,shared.window_bytes(),-1);}
     require(uint64_t(shared.rate())*3<=TransferRate::maximum&&shared.rate()>TransferRate::maximum/4,"three receivers share the upload limit");
 }
+void meter(){
+    mt2mp::net::TransferMeter meter;auto now=Clock::time_point{}+std::chrono::hours(1);
+    meter.add(now,50'000'000);
+    require(meter.per_second()==0,"one sample has no speed");
+    for(int tick=1;tick<=600;++tick)meter.add(now+std::chrono::milliseconds(tick*16),50'000'000+uint64_t(tick)*16'000);
+    require(meter.per_second()>990'000&&meter.per_second()<1'010'000,"speed ignores the bytes held before the start");
+    now+=std::chrono::seconds(20);
+    for(int tick=0;tick<600;++tick)meter.add(now+std::chrono::milliseconds(tick*16),70'000'000);
+    require(meter.per_second()==0,"a standing transfer has no speed");
+    meter.add(now+std::chrono::seconds(30),1000);
+    require(meter.per_second()==0,"a new transfer starts anew");
+}
 // 122.7 MB is a large world of a long game.
 constexpr double large_world=122.7e6;
 void line(const char* name,double megabits,double round_trip,double before_pickup){
@@ -94,7 +106,7 @@ void line(const char* name,double megabits,double round_trip,double before_picku
     require(adaptive.sent_twice<large_world*0.1,std::string(name)+": the transfer does not flood the path");
 }
 int main()try{
-    steps();
+    steps();meter();
     line("slow DSL",2,0.06,0.25);
     line("DSL",10,0.05,0.25);
     line("VDSL",40,0.04,0.25);

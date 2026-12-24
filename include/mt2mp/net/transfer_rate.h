@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <utility>
 
 // Finds how fast the world transfer may send. Steam does not estimate the bandwidth of a connection: it
 // sends at a configured rate, 256 KB/s unless told otherwise. The controller raises that rate while the
@@ -62,5 +64,25 @@ private:
     uint32_t rate_=start,ceiling_=maximum,goodput_=0;
     int lowest_ping_=-1;
     bool probing_=true,settling_=true;
+};
+// Speed of a transfer over its last few seconds, for the player. Steady enough for a remaining time.
+class TransferMeter {
+public:
+    using Clock=std::chrono::steady_clock;
+    void reset(){samples_.clear();}
+    void add(Clock::time_point now,uint64_t bytes){
+        if(!samples_.empty()&&bytes<samples_.back().second)reset();
+        if(!samples_.empty()&&now-samples_.back().first<std::chrono::milliseconds(250))return;
+        samples_.emplace_back(now,bytes);
+        while(samples_.size()>2&&now-samples_.front().first>std::chrono::seconds(5))samples_.pop_front();
+    }
+    // 0 until a full second is measured.
+    uint64_t per_second()const{
+        if(samples_.size()<2)return 0;
+        const auto elapsed=std::chrono::duration<double>(samples_.back().first-samples_.front().first).count();
+        return elapsed<1?0:uint64_t(double(samples_.back().second-samples_.front().second)/elapsed);
+    }
+private:
+    std::deque<std::pair<Clock::time_point,uint64_t>> samples_;
 };
 }

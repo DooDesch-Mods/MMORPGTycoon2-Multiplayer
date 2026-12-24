@@ -343,7 +343,7 @@ bool tick(std::string& error) {
     if(!session_error.empty())cause=session_error;
     flow.member=admitted();flow.pending=pending;flow.failed=bool(frame.failure);
     const auto remote=flow.host?phase:lobby_progress::remote_phase();
-    const lobby_presentation::Bytes bytes{shared.value(flow.host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),shared.value("bytes_total",uint64_t{})};
+    const lobby_presentation::Bytes bytes{shared.value(flow.host?"bytes_acknowledged_min":"bytes_written",uint64_t{}),shared.value("bytes_total",uint64_t{}),shared.value("bytes_per_second",uint64_t{})};
     frame.screen=lobby_presentation::screen(flow,remote);
     if(frame.screen==lobby_snapshot::Screen::Loading)frame.transfer=lobby_presentation::describe(flow.host,remote,transfer_phase,bytes,flow.refreshing);
     frame.title=title_active;frame.in_game=ingame_active;frame.settled=flow.preparation==0&&!flow.refreshing;
