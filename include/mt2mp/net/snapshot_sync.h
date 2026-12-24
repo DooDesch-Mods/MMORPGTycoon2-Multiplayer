@@ -21,13 +21,20 @@ struct SnapshotLoadWatch {
     bool active=false,observed=false,completed=false;
     int32_t active_mode=-1,requested_mode=-1;
     uint64_t registrations=0,progress_events=0;
-    Clock::time_point started{},last_progress{},finished{};
+    Clock::time_point started{},last_progress{},finished{},sampled{};
     // A large world reports thousands of registration steps. The log keeps the first observation, every
     // native mode change and one line per tenth of the load deadline; the snapshot acknowledgement logs the end.
     bool log_phase=false;
     int64_t logged_tenth=-1;
     void begin(Clock::time_point now=Clock::now()) {
         *this={}; active=true; started=last_progress=now;
+    }
+    // True for the first call and then once per second. The caller observes and reports only then: a large world
+    // registers objects in every frame, and the peer that receives the reports may be busy with its own load for
+    // many seconds, so a report per frame would overflow its message inbox.
+    bool sample_due(Clock::time_point now=Clock::now()) {
+        if(sampled!=Clock::time_point{}&&now-sampled<std::chrono::seconds(1)) return false;
+        sampled=now; return true;
     }
     // Only native mode changes or additional registrations count as progress.
     // Progress does not extend the absolute load deadline: blocked native calls have no guaranteed polling cadence.

@@ -144,7 +144,8 @@ bool poll_ordered_snapshot_load(bool& pending,std::string& error){
         if(world.crash_report_active)throw std::runtime_error("Ordered native load entered crash report mode");
         const auto normal=game::normal_load_identity::status();
         if(normal.snapshot_uuid!=proof.snapshot_uuid||normal.snapshot_sha256!=proof.sha256||!normal.error.empty())throw std::runtime_error("Ordered normal-load observation identity failed: "+normal.error);
-        if(ordered_load_watch.observe(world.active_mode_index,world.requested_mode_index,normal.registrations,snapshot_now())&&proof.local_peer!=1)
+        if((ordered_load_watch.sample_due(snapshot_now())||game::native::in_game())&&
+           ordered_load_watch.observe(world.active_mode_index,world.requested_mode_index,normal.registrations,snapshot_now())&&proof.local_peer!=1)
             message({{"type","snapshot_load_progress"},{"id",proof.snapshot_uuid},{"active_mode",world.active_mode_index},{"requested_mode",world.requested_mode_index},{"registrations",normal.registrations}},1);
         if(!game::native::in_game()){pending=true;return true;}
         bool native_pending=false;

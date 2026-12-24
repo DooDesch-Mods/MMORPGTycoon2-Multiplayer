@@ -75,8 +75,6 @@ static std::string incoming_id,incoming_hash,status="Kein Snapshot empfangen";
 static bool receiving=false,load_pending=false;
 static clock::time_point incoming_started;
 static SnapshotLoadWatch incoming_load;
-static clock::time_point load_observed_at;
-static bool load_observation_sent=false;
 static uint64_t incoming_origin_generation=0;
 static std::string outbound_id;
 static SnapshotFileSender outbound;
@@ -388,7 +386,7 @@ static void receive_chunk(uint64_t sender,const uint8_t* data,uint32_t length) {
         if(!incoming_monsters.is_null())verified["monster_identity_sha256"]=incoming_monsters.at("sha256");
         ordered_attach_ack(verified);message(verified,1);
         if(ordered_snapshot){ordered_prepare_received(runtime);return;}
-        incoming_load.begin(snapshot_now()); load_observation_sent=false;
+        incoming_load.begin(snapshot_now());
 #ifndef MT2MP_SNAPSHOT_TEST
         incoming_origin_generation=0;
         if(!game::native_open_runtime::prepare(runtime,id,incoming_hash,buffer.size(),incoming_origin_generation,error,incoming_world_name))
@@ -486,7 +484,6 @@ static void observe_native_load(clock::time_point now) {
     const auto identity=game::normal_load_identity::status();
     if(identity.snapshot_uuid!=incoming_id) throw std::runtime_error("snapshot native load registration observation identity differs");
     const bool changed=incoming_load.observe(world.active_mode_index,world.requested_mode_index,identity.registrations,now);
-    load_observed_at=now; load_observation_sent=true;
     if(!changed) return;
     message({{"type","snapshot_load_progress"},{"id",incoming_id},{"active_mode",incoming_load.active_mode},
         {"requested_mode",incoming_load.requested_mode},{"registrations",incoming_load.registrations}},1);
@@ -528,7 +525,7 @@ void tick_snapshot_sync() {
         if(outbound_active&&awaiting_data&&now-outbound_progress>std::chrono::seconds(snapshot_data_idle_timeout_seconds)) throw std::runtime_error("snapshot acknowledgement progress timeout acknowledged="+std::to_string(acknowledged)+" sent="+std::to_string(outbound_next())+" required idle<="+std::to_string(snapshot_data_idle_timeout_seconds)+"s");
         if(receiving&&now-incoming_started>std::chrono::seconds(snapshot_data_idle_timeout_seconds)) throw std::runtime_error("snapshot receive progress timeout bytes="+std::to_string(buffer.written_bytes())+" required idle<="+std::to_string(snapshot_data_idle_timeout_seconds)+"s");
         if(load_pending&&incoming_load.expired(now)) throw std::runtime_error(incoming_load.timeout_cause(now));
-        if(load_pending&&(!load_observation_sent||now-load_observed_at>=std::chrono::seconds(1))) observe_native_load(now);
+        if(load_pending&&incoming_load.sample_due(now)) observe_native_load(now);
         if(load_pending&&game::native::in_game()) {
             observe_native_load(now);
             std::string error;

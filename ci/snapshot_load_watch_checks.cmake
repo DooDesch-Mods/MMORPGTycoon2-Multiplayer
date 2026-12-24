@@ -1,0 +1,6 @@
+add_executable(test_snapshot_load_watch "${MT2MP_SOURCE_ROOT}/test/test_snapshot_load_watch.cpp")
+target_include_directories(test_snapshot_load_watch PRIVATE "${MT2MP_SOURCE_ROOT}/include" "${MT2MP_SOURCE_ROOT}")
+if(MSVC)
+    target_compile_options(test_snapshot_load_watch PRIVATE /W4 /WX /utf-8)
+endif()
+add_test(NAME snapshot_load_watch COMMAND test_snapshot_load_watch)
