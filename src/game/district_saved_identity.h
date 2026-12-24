@@ -43,6 +43,13 @@ bool observe(Memory& memory,uintptr_t image,uintptr_t manager,LinkId&& links,Poo
     if(!unchanged(memory,manager+0x18,maximum_districts,initial,error))return false;
     out=std::move(result);error.clear();return true;
 }
+// A world saved before the game had districts holds no district records at all, so no property call is seen while
+// it loads. That is complete only when the loaded manager has no district either.
+template<class Memory>
+bool observe_unsaved(Memory& memory,uintptr_t image,uintptr_t manager,Pool& out,std::string& error){
+    const auto none=[](uintptr_t,int32_t&,std::string& cause){return fail(cause,"District exists without a record in the saved world");};
+    return observe(memory,image,manager,none,out,error);
+}
 struct SaveFrame {uintptr_t property_object=0,manager=0,writer=0,context=0;Pool before;};
 template<class Memory,class LinkId>
 bool begin_save(Memory& memory,uintptr_t image,uintptr_t prop,uintptr_t manager,uintptr_t writer,uintptr_t context,

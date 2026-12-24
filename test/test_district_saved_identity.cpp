@@ -30,7 +30,10 @@ void observer(){
     need(out.records.size()==2&&out.records[1].child==1,"original child lost");
     need(saved::key(digest,67,out.records[0])==digest+":world:district:17","linked record key");
     need(saved::key(digest,67,out.records[1])==digest+":world:district:inline:region{67}/districtManager/district[1]","inline original record key");
-    m.put(buffer,second);m.put(buffer+8,first);
+    need(!saved::observe_unsaved(m,image,manager,out,e)&&e=="District exists without a record in the saved world","district of a save without records accepted");
+    m.put(manager+0x28,int32_t(0));
+    need(saved::observe_unsaved(m,image,manager,out,e)&&out.manager==manager&&out.records.empty(),"world saved before districts refused");
+    m=memory();m.put(buffer,second);m.put(buffer+8,first);
     need(!saved::finish_save(m,image,frame,prop,manager,reader,context,true,links,out,e),"save reorder accepted");
     m=memory();m.put(second+0x18,first_uid);need(!saved::observe(m,image,manager,links,out,e),"duplicate full UID accepted");
     m=memory();m.put(buffer+8,first);need(!saved::observe(m,image,manager,links,out,e),"duplicate pointer accepted");
