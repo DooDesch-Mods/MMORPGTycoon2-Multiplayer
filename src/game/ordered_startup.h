@@ -416,10 +416,6 @@ inline action_session::tick_commands::MemberDrain::Applied retain_members(uint8_
     return Applied::Failed;
 }
 inline action_session::tick_commands::MemberPort member_port(){
-    std::string cause;
-    if(!framework_runtime::ordered_membership(state.membership,cause)){
-        LOG_WARN("[OrderedStartup] A player who leaves will reload the shared world: {}",cause);return {};
-    }
     return {&net::session_wire::hold_departures,&net::session_wire::held_departure,&net::session_wire::release_departure,&retain_members,
         [](const char* level,const std::string& text){
             if(std::string_view(level)=="warn")LOG_WARN("[Members] {}",text);else LOG_INFO("[Members] {}",text);
@@ -446,6 +442,8 @@ inline bool tick_unbound(std::string& error){
     if(!framework_runtime::ordered_recovery(recovery_api,error)||!typed_action_runtime::read_ordered_steps(armed,error))return fail(error,error);
     state.recovery=std::make_unique<session_reload::recovery::Owner>();
     if(!session_reload::bind_recovery(*state.recovery,*state.proof,recovery_api,armed,identity.peer_mask,error))return fail(error,error);
+    // Framework offers the member service only once its Step service is bound.
+    if(!framework_runtime::ordered_membership(state.membership,error))return fail(error,error);
     phase("waiting_for_seed");error.clear();return true;
 }
 // Runs each frame between world selection and the Step service binding: Leave, the startup

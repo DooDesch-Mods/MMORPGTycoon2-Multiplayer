@@ -324,7 +324,7 @@ def validate_manifest(manifest, root):
         if (record.get("schema_version") != 2 or record.get("runtime_kind") != "framework-plugin"
                 or record.get("framework_profile") != str(runtime / "profile")
                 or Path(record["executable_path"]) != runtime / "game/MT2.exe"
-                or type(record.get("peer_id")) is not int or record["peer_id"] not in (1, 2)
+                or type(record.get("peer_id")) is not int or not 1 <= record["peer_id"] <= 4
                 or not isinstance(hashes, dict) or set(hashes) != set(MODULES)
                 or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes.values())):
             raise LaunchError("invalid exact Framework game identity receipt")
