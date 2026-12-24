@@ -3,7 +3,7 @@ Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
-[b]Code complete, untested:[/b] Beta 40 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+[b]Code complete, untested:[/b] Beta 41 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
 
 <!-- status:gate:begin -->
 [b]Needs game build 26719430 and Framework Runtime 0.6.7 or newer. Every player needs the same version.[/b]
