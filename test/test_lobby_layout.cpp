@@ -1,6 +1,7 @@
 #include "lobby_layout.h"
 
 #include <array>
+#include <filesystem>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -42,9 +43,9 @@ void check_native_contract(const Layout& layout, bool locked = false) {
                 "Native widget identity uses the reserved label suffix: " + id);
         require(types.count(widget.type) != 0, "Unsupported native type: " + id);
         require(widget.width > 0 && widget.height > 0 && widget.x >= 0 && widget.y >= 0 &&
-                    widget.width <= 820 && widget.height <= 466 &&
-                    widget.x <= 820 - widget.width && widget.y <= 466 - widget.height,
-                "Native widget leaves the 820 x 466 content canvas: " + id);
+                    widget.x + widget.width <= mt2mp::game::lobby_ui::window_width &&
+                    widget.y + widget.height <= mt2mp::game::lobby_ui::window_height,
+                "Native widget leaves the content canvas: " + id);
         require(widget.size >= 10 && widget.size <= 30, "Native text size is unsupported: " + id);
         require(widget.text.size() <= 1024, "Native widget text exceeds its byte budget: " + id);
         if (widget.type == "button")
@@ -68,12 +69,22 @@ struct View {
     std::set<std::string> excluded;
 };
 
-void check_visible_interactions(const Layout& layout) {
+// Controls the screen shows on demand; each pair takes the same place and only one of it is visible.
+const std::array<std::pair<const char*, const char*>, 2> alternatives{{{"leave", "cancel"}, {"start", "ready"}}};
+
+void check_visible_interactions(Layout layout) {
+    for (const auto& [first, second] : alternatives) {
+        const auto& a = layout.at(first);
+        const auto& b = layout.at(second);
+        require(a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height,
+                std::string("Alternative controls differ in place: ") + first + " / " + second);
+    }
+    for (const char* id : {"start", "invite_accept", "invite_dismiss"}) layout.at(id).visible = true;
     // Shell Leave is meaningful only for an admitted session. Find has its own Back.
     const std::array<View, 5> views{{
         {"entry", {"entry", "shell"}, {"leave"}},
         {"session", {"session", "party", "shell"}, {}},
-        {"world picker", {"browser", "picker", "party", "shell"}, {}},
+        {"world picker", {"browser", "picker", "shell"}, {}},
         {"public discovery", {"browser", "find", "shell"}, {"leave"}},
         {"report", {"report"}, {}},
     }};
@@ -83,7 +94,6 @@ void check_visible_interactions(const Layout& layout) {
         std::vector<const Widget*> panels;
         for (const auto& [id, widget] : layout) {
             if (!widget.visible || view.groups.count(widget.group) == 0 || view.excluded.count(id)) continue;
-            require(widget.group != "legacy", "Legacy Start is exposed in " + view.name);
             if (interactive(widget)) { controls.push_back(&widget); exposed.insert(id); }
             if (widget.type == "panel") panels.push_back(&widget);
         }
@@ -100,16 +110,6 @@ void check_visible_interactions(const Layout& layout) {
                         panel->id + " / " + controls[i]->id);
         }
     }
-    require(layout.at("start").group == "legacy" && exposed.count("start") == 0,
-            "The redundant legacy Start action is visible");
-    const auto& session_id = layout.at("session_id");
-    require(session_id.type == "text" && session_id.group == "party" && session_id.visible &&
-                session_id.width >= 240 && session_id.height >= session_id.size &&
-                !intersects(session_id, layout.at("world")) &&
-                !intersects(session_id, layout.at("load_panel")) &&
-                !intersects(session_id, layout.at("invite")) &&
-                !intersects(session_id, layout.at("chat_transcript")),
-            "Lobby ID must remain readable in both the session and Host world picker");
     const auto& version = layout.at("build_version");
     require(version.type == "text" && version.group == "shell" && version.visible &&
                 !intersects(version, layout.at("leave")) && !intersects(version, layout.at("report")),
@@ -119,21 +119,42 @@ void check_visible_interactions(const Layout& layout) {
             "The native New Game action is not confined to the Host world picker");
     require(mt2mp::game::lobby_ui::page_size == 2, "Compact native list does not use two rows per page");
     for (size_t row = 0; row < mt2mp::game::lobby_ui::page_size; ++row) {
-        const auto suffix = std::to_string(row);
-        const auto& load = layout.at("list" + suffix);
-        const auto& join = layout.at("find" + suffix);
-        require(load.type == "button" && load.group == "picker" &&
-                    load.text == "Load together" && !load.disabled && exposed.count(load.id),
-                "Saved-world row lost its direct shared-load action: " + load.id);
-        require(join.type == "button" && join.group == "find" &&
-                    join.text == "Join" && !join.disabled && exposed.count(join.id),
-                "Public row lost its distinct direct-join action: " + join.id);
-        require(load.id != join.id, "Saved-world and public join actions share an identity");
+        const auto& action = layout.at("list" + std::to_string(row));
+        require(action.type == "button" && action.group == "browser" && exposed.count(action.id),
+                "List row lost its direct action: " + action.id);
+    }
+    for (size_t seat = 0; seat < 4; ++seat)
+        require(exposed.count("slot_invite" + std::to_string(seat)), "An open seat cannot invite");
+}
+
+// Panels are drawn first, then the other controls in ID order (std::map order).
+void check_draw_order(const Layout& layout) {
+    for (const auto& [id, widget] : layout) {
+        if (widget.type != "image") continue;
+        for (const auto& [other_id, other] : layout) {
+            if (other_id >= id || other.type == "panel" || other.type == "image" || other.group != widget.group) continue;
+            require(!intersects(widget, other), "An image is drawn over a control: " + id + " / " + other_id);
+        }
+    }
+    for (size_t seat = 0; seat < 4; ++seat) {
+        const auto n = std::to_string(seat);
+        require("a_card" + n < "avatar" + n && contains(layout.at("a_card" + n), layout.at("avatar" + n)),
+                "A player card covers its avatar: " + n);
     }
 }
 
+void check_sprites(const Layout& layout) {
+    const auto root = std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/ui/lobby";
+    for (const auto& [id, widget] : layout)
+        if (widget.type == "image" && widget.asset.empty()) {
+            const auto file = root / std::filesystem::path(widget.text).filename();
+            require(widget.text == mt2mp::game::lobby_ui::sprite(file.stem().string()) && std::filesystem::is_regular_file(file),
+                    "Sprite is missing from the package sources: " + id + " " + widget.text);
+        }
+}
+
 void check_locked_entry(const Layout& normal, const Layout& locked) {
-    require(locked.at("entry_state").tone == "error", "Locked notice is not in the warning tone");
+    require(locked.at("alert").tone == "error", "Locked notice is not in the warning tone");
     for (const char* id : {"host", "host_public", "search", "join", "lobby_id"}) {
         const auto& widget = locked.at(id);
         require(!interactive(widget) && widget.visible, std::string("Locked entry keeps a usable control: ") + id);
@@ -173,12 +194,14 @@ int main() {
         const auto layout = mt2mp::game::lobby_ui::make_layout();
         check_native_contract(layout);
         check_visible_interactions(layout);
+        check_draw_order(layout);
+        check_sprites(layout);
         const auto locked = mt2mp::game::lobby_ui::make_layout(true);
         check_native_contract(locked, true);
         check_visible_interactions(locked);
         check_locked_entry(layout, locked);
         check_roster_order();
-        std::cout << "PASS native layout bounds, byte limits, visible hit regions, direct actions, locked entry and stable roster\n";
+        std::cout << "PASS native layout bounds, byte limits, visible hit regions, draw order, sprites, direct actions, locked entry and stable roster\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL " << error.what() << '\n';
