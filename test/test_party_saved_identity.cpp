@@ -126,6 +126,24 @@ void streams() {
         require(!frame.registered(saved::load_link_return_rva, fixture_context, 8, fixture_other, error), "duplicate link/count accepted");
     }
 }
+void moved_after_load() {
+    const saved::Record first{fixture_party, 11, 0, 7}, second{fixture_other, 12, 1, 0};
+    std::map<uintptr_t, saved::Pool> loaded{{1, {1, {first, second}}}, {2, {2, {}}}};
+    saved::Origins all;
+    std::string error;
+    require(saved::origins(loaded, all, error) && all.size() == 2, "loaded Party records rejected");
+    auto current = second;
+    current.child = 0;
+    const auto* from = saved::origin(all, current);
+    require(from && from->manager == 1 && from->record.child == 1, "moved Party lost its original record");
+    current.uid = 13;
+    require(!saved::origin(all, current), "reused Party address accepted with another full UID");
+    current = second;
+    current.link_id = 9;
+    require(!saved::origin(all, current), "changed Party link accepted");
+    loaded[2].records.push_back(first);
+    require(!saved::origins(loaded, all, error), "Party loaded by two managers accepted");
+}
 void canonical() {
     const identity::Scope world{snapshot, 3, 7, 0x90000};
     const std::string record = sha + ":world:party:7";
@@ -166,6 +184,6 @@ void canonical() {
 }
 }
 int main() {
-    try { streams(); canonical(); std::cout << "PASS party_saved_identity " << comparisons << " comparisons\n"; return 0; }
+    try { streams(); moved_after_load(); canonical(); std::cout << "PASS party_saved_identity " << comparisons << " comparisons\n"; return 0; }
     catch (const std::exception& error) { std::cerr << "FAIL party_saved_identity: " << error.what() << '\n'; return 1; }
 }

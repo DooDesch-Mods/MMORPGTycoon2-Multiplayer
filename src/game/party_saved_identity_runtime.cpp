@@ -172,35 +172,51 @@ bool seal_world(const opened::CurrentWorld& world,bool first,std::string& error)
     for(const auto& scene:observer().scene_census->pools)scenes.push_back({scene.scene.owner.key,scene.scene.owner.shard,scene.scene.owner.region,scene.scene.exterior_region,scene.scene.exterior_slot,scene.scene.owner.instance_index,true});
     std::map<uintptr_t,q::SavedPool> ready;std::set<std::string> keys;std::set<uintptr_t> objects;std::set<uint64_t> uids;
     std::vector<std::pair<std::string,party_identity::Entry>> restored;attachment::Manifest records;records.present=true;
+    q::Origins origins;if(!q::origins(observer().observed,origins,error))return reject(error,error);
+    std::map<uintptr_t,const Scene*> owners;size_t moved=0,retired=0;
+    const party_identity::Scope scope{first?observer().uuid:world.uuid,world.world_epoch,world.generation,root};
+    const auto bind=[&](const q::Record& row,const q::Origin& origin){uintptr_t actor_region=0,actor_shard=0,registered=0;
+        const Scene& scene=*owners.at(origin.manager);
+        if(!q::at(memory,row.pointer,0x178,actor_region,error)||!q::at(memory,row.pointer,0x170,actor_shard,error))return reject(error,error);
+        if(!actor_region||!actor_shard||!objects.insert(row.pointer).second||!uids.insert(row.uid).second)return reject(error,"Party original snapshot member aliases another scene/full UID");
+        const auto exception=exact_uid(row.uid,registered);if(exception||registered!=row.pointer)return reject(error,"Party original snapshot full UID lookup differs SEH="+std::to_string(exception));
+        const auto child=origin.record.child;
+        const auto suffix=scene.dungeon?snapshot_party_key::scene_suffix(scene.region_id,scene.exterior_slot,scene.instance,child):snapshot_party_key::root_suffix(scene.region_id,child);
+        const auto record=observer().sha+":world:party:"+(row.link_id>0?std::to_string(row.link_id):suffix);if(!snapshot_party_key::valid(record)||!keys.insert(record).second)return reject(error,"Party exact saved record key duplicates or has invalid domain");
+        std::string canonical;if(host_active){if(!party_identity::registry.capture_key(scope,row.pointer,row.uid,record,canonical,error))return reject(error,error);}
+        else if(prepared_present){const auto prior=std::find_if(prepared.rows.begin(),prepared.rows.end(),[&](const auto& saved){return saved.record==record;});if(prior==prepared.rows.end())return reject(error,"Party snapshot aliases omit an actual original loaded record");canonical=prior->key;}
+        else canonical=record;
+        records.rows.push_back({record,canonical});restored.emplace_back(canonical,party_identity::Entry{scope,row.pointer,row.uid,false});return true;};
     for(const auto& scene:scenes){uintptr_t manager=0,owner=0,region_shard=0;
         if(!q::at(memory,scene.region,0x9d0,manager,error)||!q::typed(memory,image,manager,0x1707c70,error)||!q::at(memory,manager,0xa8,owner,error)||!q::at(memory,scene.region,0x70,region_shard,error))return reject(error,error);
-        if(owner!=scene.region||region_shard!=scene.shard||ready.contains(manager))return reject(error,"Party snapshot current scene/manager reciprocity repeats or differs");
-        const auto found=observer().observed.find(manager);if(found==observer().observed.end())return reject(error,"Party native property unobserved in scene="+scene.key);
-        auto links=[&](uintptr_t object,int32_t& link,std::string& cause){for(const auto& row:found->second.records)if(row.pointer==object){link=row.link_id;return true;}return q::fail(cause,"Party current member absent from original serialized record");};
-        q::Pool actual;if(!q::observe(memory,image,manager,links,actual,error)||actual!=found->second)return reject(error,error.empty()?"Party native array changed before snapshot seal":error);
-        party_identity::Scope scope{first?observer().uuid:world.uuid,world.world_epoch,world.generation,root};
-        for(const auto& row:actual.records){uintptr_t actor_region=0,actor_shard=0,registered=0;
-            if(!q::at(memory,row.pointer,0x178,actor_region,error)||!q::at(memory,row.pointer,0x170,actor_shard,error))return reject(error,error);
-            if(!actor_region||!actor_shard||!objects.insert(row.pointer).second||!uids.insert(row.uid).second)return reject(error,"Party original snapshot member aliases another scene/full UID");
-            const auto exception=exact_uid(row.uid,registered);if(exception||registered!=row.pointer)return reject(error,"Party original snapshot full UID lookup differs SEH="+std::to_string(exception));
-            const auto suffix=scene.dungeon?snapshot_party_key::scene_suffix(scene.region_id,scene.exterior_slot,scene.instance,row.child):snapshot_party_key::root_suffix(scene.region_id,row.child);
-            const auto record=observer().sha+":world:party:"+(row.link_id>0?std::to_string(row.link_id):suffix);if(!snapshot_party_key::valid(record)||!keys.insert(record).second)return reject(error,"Party exact saved record key duplicates or has invalid domain");
-            std::string canonical;if(host_active){if(!party_identity::registry.capture_key(scope,row.pointer,row.uid,record,canonical,error))return reject(error,error);}
-            else if(prepared_present){const auto prior=std::find_if(prepared.rows.begin(),prepared.rows.end(),[&](const auto& saved){return saved.record==record;});if(prior==prepared.rows.end())return reject(error,"Party snapshot aliases omit an actual original loaded record");canonical=prior->key;}
-            else canonical=record;
-            records.rows.push_back({record,canonical});restored.emplace_back(canonical,party_identity::Entry{scope,row.pointer,row.uid,false});}
-        ready.emplace(manager,q::SavedPool{scene.region_id,std::move(actual)});
+        if(owner!=scene.region||region_shard!=scene.shard||!owners.emplace(manager,&scene).second)return reject(error,"Party snapshot current scene/manager reciprocity repeats or differs");
+        if(!observer().observed.contains(manager))return reject(error,"Party native property unobserved in scene="+scene.key);
     }
-    if(ready.size()!=observer().observed.size())return reject(error,"Party original serialization contains a foreign manager");
+    if(owners.size()!=observer().observed.size())return reject(error,"Party original serialization contains a foreign manager");
+    for(const auto& [manager,scene]:owners){
+        auto links=[&](uintptr_t object,int32_t& link,std::string& cause){const auto found=origins.find(object);if(found==origins.end())return q::fail(cause,"Party current member absent from original serialized record");link=found->second.record.link_id;return true;};
+        q::Pool actual;if(!q::observe(memory,image,manager,links,actual,error))return reject(error,error);
+        if(host_active&&actual!=observer().observed.at(manager))return reject(error,"Party native array changed before snapshot seal");
+        for(const auto& row:actual.records){const auto* from=q::origin(origins,row);
+            if(!from)return reject(error,"Party changed its full UID/link after its original record was read");
+            if(from->manager!=manager)++moved;
+            if(!host_active&&objects.contains(row.pointer))continue;
+            if(!bind(row,*from))return false;}
+        ready.emplace(manager,q::SavedPool{scene->region_id,std::move(actual)});
+    }
+    for(const auto& [pointer,from]:origins)if(!objects.contains(pointer)){uintptr_t registered=0;
+        const auto exception=exact_uid(from.record.uid,registered);if(exception)return reject(error,"Party loaded full UID lookup failed SEH="+std::to_string(exception));
+        if(registered)return reject(error,"Party loaded record is alive outside every manager uid="+std::to_string(from.record.uid));
+        ++retired;}
     std::sort(records.rows.begin(),records.rows.end(),[](const auto& a,const auto& b){return a.record<b.record;});
     if(!attachment::valid(records,observer().sha,error))return reject(error,error);
-    if(!host_active&&prepared_present&&records.rows!=prepared.rows)return reject(error,"Party snapshot complete original record set differs from alias manifest");
+    if(!host_active&&prepared_present&&records.rows.size()+retired!=prepared.rows.size())return reject(error,"Party snapshot complete original record set differs from alias manifest");
     if(world.generation){opened::CurrentWorld after;if(!native_open_runtime::read_current_world(after,error)||!same_world(world,after)||after.uuid!=world.uuid)return reject(error,error.empty()?"Party native world changed before atomic identity publication":error);
         party_identity::Scope scope;scope.snapshot=world.uuid;scope.epoch=world.world_epoch;scope.generation=world.generation;scope.root=root;
         if(export_mode){auto checked=party_identity::registry;if(!checked.restore(scope,restored,error))return reject(error,error);}
         else if(!party_identity::registry.restore(scope,restored,error))return reject(error,error);}
     observer().captured=std::move(records);observer().origin=world;observer().pools=std::move(ready);observer().observed.clear();observer().scene_census.reset();
-    LOG_INFO("[SavedParty] Native snapshot Partyes bound uuid={} sha={} managers={}",observer().uuid,observer().sha,observer().pools.size());error.clear();return true;
+    LOG_INFO("[SavedParty] Native snapshot Parties bound uuid={} sha={} managers={} parties={} moved={} retired={}",observer().uuid,observer().sha,observer().pools.size(),observer().captured.rows.size(),moved,retired);error.clear();return true;
 }
 
 }
