@@ -1,5 +1,5 @@
 #pragma once
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 #include "native_memory/process_memory.h"
 #include <array>
 #include <cstdint>

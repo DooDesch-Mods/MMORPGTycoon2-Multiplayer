@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::ui_move_runtime::district_text {
 bool enable(std::string&);
 void tick();bool pending();

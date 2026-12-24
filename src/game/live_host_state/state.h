@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_checks.h"
 #include "frame_limits.h"
 #include "vip_transitions.h"
 #include "monster_state.h"

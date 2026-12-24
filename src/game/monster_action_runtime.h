@@ -1,7 +1,7 @@
 #pragma once
 #include "monster_target_scope.h"
 #include "monster_move_key.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "ui_remove/ui_capture.h"
 namespace mt2mp::move_kiss {struct Intent;}
 namespace mt2mp::game::live_host_state {struct MonsterPort;}

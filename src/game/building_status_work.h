@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::building_status_work {
 struct Readback {
     uint32_t bugs=0,jobs=0,linked=0,developers=0;

@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <map>
 namespace mt2mp::game::ui_move_runtime::duplicate_edit {
 bool capture_purchase(uintptr_t,uintptr_t,bool&,std::string&);

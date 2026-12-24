@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "duplicate_transition.h"
 #include <map>
 namespace mt2mp::game::duplicate_history {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "vendor/nlohmann/json.hpp"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "npc_move_visibility.h"
 #include <cstdint>
 #include <string>

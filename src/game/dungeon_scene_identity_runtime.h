@@ -7,7 +7,7 @@
 #include "dungeon_zone_roster.h"
 #include "object_identity/remove_runtime/copy/scenery_witness.h"
 #include <functional>
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::scene_clone {struct Raw;}
 namespace mt2mp::game::dungeon_scene_records {struct Witness;using External=std::function<bool(uintptr_t,std::string&,std::string&)>;}
 

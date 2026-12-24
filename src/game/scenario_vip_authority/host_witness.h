@@ -1,7 +1,7 @@
 #pragma once
 #include "native.h"
 #include "host_transitions.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 
 namespace mt2mp::game::scenario_vip_authority {
 bool host_bind(const action_session::Context&,const action_session::Binding&,uint64_t common_epoch,std::string&);

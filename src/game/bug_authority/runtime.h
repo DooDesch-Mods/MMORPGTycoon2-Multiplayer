@@ -1,7 +1,7 @@
 #pragma once
 #include "state.h"
 #include "job_state.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <cstddef>
 namespace mt2mp::game::bug_authority {
 using action_session::Context;

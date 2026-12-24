@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "dungeon_input_authored.h"
 #include "world_zone_runtime.h"
 namespace mt2mp::game::npc_probe::monster_action_runtime::dungeon_input {

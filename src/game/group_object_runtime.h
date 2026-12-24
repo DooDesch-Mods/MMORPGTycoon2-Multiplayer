@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "typed_action/group_object_action.h"
 #include "ui_remove/ui_capture.h"
 #include "ui_remove_runtime.h"

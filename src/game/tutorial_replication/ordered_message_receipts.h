@@ -1,6 +1,6 @@
 #pragma once
 #include "ordered_message_gate.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 #include "vendor/nlohmann/json.hpp"
 #include <array>
 #include <vector>

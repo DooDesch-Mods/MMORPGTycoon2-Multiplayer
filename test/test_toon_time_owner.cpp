@@ -1,3 +1,4 @@
+#include "typed_action/action_session.h"
 #include "toon_weapon_visual/authority.h"
 #include "toon_time_fence/native.h"
 #include "native_open_runtime.h"

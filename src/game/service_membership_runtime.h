@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::ui_move_runtime::service_membership {
 bool enable(std::string&);
 void tick();

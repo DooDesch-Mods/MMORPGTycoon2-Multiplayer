@@ -1,6 +1,6 @@
 #pragma once
 #include "control_replica.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 namespace mt2mp::control_input::runtime {
 bool enable(std::string&);
 // When no Control runtime exists, owned remains false and the caller must

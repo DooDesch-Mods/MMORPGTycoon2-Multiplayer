@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::ui_move_runtime::scenery_stroke {
 bool enable(std::string&);
 bool bulk(uintptr_t receiver,bool eraser,bool& handled,std::string&);

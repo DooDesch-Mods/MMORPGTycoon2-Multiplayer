@@ -25,7 +25,7 @@ PLUGIN_PREFIX = "mp."
 TOOL_PREFIX = "mmoCursorBehaviour"
 # Itanium type_info name of a plain class: its length in decimal followed by the name, then the terminator.
 TOOL_RTTI = re.compile(rb"(?<![A-Za-z0-9_])(\d{1,3})(" + TOOL_PREFIX.encode() + rb"[A-Za-z0-9_]+)\x00")
-ACTION_ENUM = ROOT / "src" / "game" / "typed_action" / "action_session.h"
+ACTION_ENUM = ROOT / "src" / "game" / "typed_action" / "action_types.h"
 
 
 class TableError(Exception):

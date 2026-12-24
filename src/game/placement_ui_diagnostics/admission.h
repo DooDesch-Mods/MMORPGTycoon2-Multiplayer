@@ -1,7 +1,7 @@
 #pragma once
 #include "vendor/nlohmann/json.hpp"
 #include "placement_ui_probe/ui_probe.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::placement_ui_diagnostics {
 struct Input {
     placement_ui_probe::Request native;

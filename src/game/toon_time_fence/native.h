@@ -2,7 +2,7 @@
 #include "normalization.h"
 #include "camera_gate_scope.h"
 #include "live_host_state/apply_timing.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 #include <array>
 
 namespace mt2mp::game::toon_time_fence {

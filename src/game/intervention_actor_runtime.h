@@ -1,6 +1,6 @@
 #pragma once
 #include "intervention_actor_read.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <map>
 #include <memory>
 namespace mt2mp::game::interventions::actors {

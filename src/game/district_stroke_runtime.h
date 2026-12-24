@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "ui_remove/ui_capture.h"
 #include "vendor/nlohmann/json.hpp"
 namespace mt2mp::game::ui_move_runtime::district_stroke {
