@@ -4,6 +4,9 @@
 #include "native_open_witness.h"
 #include <memory>
 #include <functional>
+#include <map>
+#include <optional>
+#include <tuple>
 
 namespace mt2mp::build_actions::private_native::host {
 namespace opened=mt2mp::game::building_mixed_identity::opened_file;
@@ -34,6 +37,10 @@ class RootSceneryReadBatch {
     static bool resolve_current_lookup(Memory&,uintptr_t,std::string_view,LookupApi&,std::string&);
     friend bool resolve_lookup(Memory&,uintptr_t,std::string_view,LookupApi&,std::string&);
     static bool reuse_world(WorldState&,bool,uintptr_t,uint32_t,LookupApi,bool&,std::string&);
+    // Scene Scenery manager census for Reader::prop: read once per batch and read
+    // again by finish(), which requires it unchanged.
+    static bool scene_census(Memory&,place::SceneryHost&,uintptr_t image,uint32_t thread,LookupApi,const WorldState&,
+        uintptr_t region,uintptr_t shard,uintptr_t manager,const place::SceneryWitness*&,std::string&);
     friend class Reader;
 public:
     RootSceneryReadBatch();

@@ -15,7 +15,7 @@ Build one MMO world together over Steam. Early beta.
 ## Install
 
 <!-- status:install:begin -->
-Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7. Every player needs the same Multiplayer and Runtime version.
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7 or newer. Every player needs the same Multiplayer and Runtime version.
 
 1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
 2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
@@ -47,7 +47,7 @@ If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folde
 <!-- status:summary:begin -->
 **Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.38 | game build 26719430 | Framework Runtime 0.6.7 | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.38)
+Multiplayer 0.1.0-beta.38 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.38)
 
 ![Co-op status of Multiplayer 0.1.0-beta.38: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 

@@ -32,10 +32,9 @@ const std::vector<Spec>& specs(){
         {"ui_state",Kind::Read,"Read one UI element by its id, as listed by ui_list.",
             {text("id",true,"Element id from ui_list.")}},
         {"ui_click",Kind::Act,
-            "Press one UI element by its id; the caller passes no coordinates. A tab runs the game's own press path and "
-            "confirmed is true when it is active afterwards. A control below a content pane gets one synthetic click at its "
-            "centre: the result is queued with confirmed false, and the caller reads the effect (state_tool) and never "
-            "presses again.",
+            "Press one UI element by its id; the caller passes no coordinates. The element gets one synthetic click at its "
+            "centre: the result is queued with confirmed false (an already active tab is confirmed without a click), and "
+            "the caller reads the effect (ui_state for a tab, state_tool for a control) and never presses again.",
             {text("id",true,"Element id from ui_list."),text("token",true,uuid_doc)}},
         {"ui_raw",Kind::Read,
             "Diagnostic: the first bytes of one UI element's native object as hex, for finding unknown fields.",
@@ -45,7 +44,7 @@ const std::vector<Spec>& specs(){
             "Select a toolbar family (the action bar tab) and report the slots below it. confirmed is true when the "
             "family tab is active and its content is ready. With slot, the tab must already be ready and the slot gets one "
             "click; the result is queued and carries cursor_before, and the caller confirms with state_tool.",
-            {text("family",true,"Toolbar family.",{"Buildings","Network","Scenery","Terrain","Interact"}),
+            {text("family",true,"Toolbar family: the name of a visible action bar tab, for example Buildings, Interact or NPCs."),
              text("token",true,uuid_doc),
              integer("slot",false,"Slot index within the family content, pressed once after the tab is selected.",0,255)}},
         {"state_world",Kind::Read,

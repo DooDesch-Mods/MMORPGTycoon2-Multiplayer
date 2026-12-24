@@ -114,6 +114,35 @@ class LabApiBlocks(unittest.TestCase):
         self.assertEqual(calls[1]['slot'], 1)
         self.assertNotEqual(calls[0]['token'], calls[1]['token'])
 
+    def test_tool_select_default_slot_is_not_pressed_when_the_default_cursor_runs(self):
+        idle = {'current': 'd', 'desired': 'd', 'idle_default': True}
+        runner = ScriptedRunner({'game_tool_select': [{'confirmed': True, 'pressed': False, 'slots': [{'id': 's0'}]}],
+                                 'game_state_tool': [{'cursor': idle}]})
+        evidence = run(runner, block='tool_select', peer='host', family='Interact', slot=0, cursor='default', wait=5)
+        self.assertFalse(evidence['slot_pressed'])
+        self.assertEqual(len(runner.presses('game_tool_select')), 1)
+
+    def test_tool_select_default_slot_presses_once_and_waits_for_the_default_cursor(self):
+        tool = {'current': 't', 'desired': 't', 'idle_default': False}
+        idle = {'current': 'd', 'desired': 'd', 'idle_default': True}
+        runner = ScriptedRunner({'game_tool_select': [{'confirmed': True, 'pressed': False, 'slots': [{'id': 's0'}]},
+                                                      {'confirmed': False, 'slot_id': 's0', 'queued': True, 'cursor_before': tool}],
+                                 'game_state_tool': [{'cursor': tool}, {'cursor': tool}, {'cursor': idle}]})
+        evidence = run(runner, block='tool_select', peer='host', family='Interact', slot=0, cursor='default', wait=5)
+        self.assertTrue(evidence['slot_pressed'])
+        self.assertTrue(evidence['cursor_after']['idle_default'])
+        self.assertEqual(len(runner.presses('game_tool_select')), 2)
+
+    def test_tool_select_default_slot_fails_without_the_default_cursor(self):
+        tool = {'current': 't', 'desired': 't', 'idle_default': False}
+        runner = ScriptedRunner({'game_tool_select': [{'confirmed': True, 'slots': [{'id': 's0'}]},
+                                                      {'confirmed': False, 'queued': True, 'cursor_before': tool}],
+                                 'game_state_tool': [{'cursor': tool}]})
+        with self.assertRaisesRegex(BlockError, 'did not select the Default cursor'):
+            run(runner, block='tool_select', peer='host', family='Interact', slot=0, cursor='default', wait=0.05)
+        with self.assertRaisesRegex(BlockError, 'cursor must be omitted'):
+            run(runner, block='tool_select', peer='host', family='Interact', slot=0, cursor='other')
+
     def test_tool_select_failure_names_the_active_tabs(self):
         runner = ScriptedRunner({'game_tool_select': [{'confirmed': False, 'pressed': True}],
                                  'game_state_tool': [{'active_tabs': [{'name': 'Network'}]}]})
