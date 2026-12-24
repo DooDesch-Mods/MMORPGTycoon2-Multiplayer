@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.0-beta.41
+
+Fixes for lobbies of three and four players and for old saves. Most tools have still not been tried in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Fixed
+
+- In a lobby of three or four players, someone who joined or left at the wrong moment could leave the others waiting for up to 15 minutes.
+- A player who joined at the moment of the start could end the session for everyone.
+- One player who never answers no longer throws the other friends out of the lobby.
+- A friend who joins while the host saves no longer breaks the reload of the shared world.
+- Loading a world that was saved before the game had districts ended the session right after the load.
+
+### Not tried yet
+
+- All fixes of this version have only passed their automatic tests, not a run in the game.
+- The faster transfer from Beta 40 over a real Steam connection, and the Beta 40 fixes for very large worlds and for three or four players.
+
+### Known issues
+
+- Loading some larger worlds together can stop and never finish, for example an older save of Worlds of Titans. Close the game if the loading screen stands still for several minutes. A fix for MT2 Mod Framework is being tested.
+- Worlds of Titans can end the co-op session after loading: the two games load it with small differences. A fix for MT2 Mod Framework is being tested.
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players have not been tried with real Steam accounts yet.
+- Very large saved worlds (about 120 MB) need about 5.5 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 41 and MT2 Mod Framework Runtime 0.6.7 or newer on game build 26719430; 0.8.0 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.40
 
 Faster world transfers, a clear refusal when mods do not match, and a fix for loading very large worlds together. Most tools have still not been tried in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).

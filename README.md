@@ -6,7 +6,7 @@ Build one MMO world together over Steam. Early beta.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
-**Code complete, untested:** Beta 40 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+**Code complete, untested:** Beta 41 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
 
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
@@ -49,9 +49,9 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 <!-- status:summary:begin -->
 **Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.40 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.40)
+Multiplayer 0.1.0-beta.41 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.41)
 
-![Co-op status of Multiplayer 0.1.0-beta.40: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.41: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
