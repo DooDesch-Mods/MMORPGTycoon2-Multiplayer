@@ -40,11 +40,14 @@ int main()try{
     require(running.changed()&&!running.joined()&&running.retain(3,error)&&running.mask()==3&&!running.changed()&&running.generation()==1,"departed member stayed in the running roster");
     running.undo_retain();
     require(running.mask()==7&&running.changed(),"refused smaller roster was kept");
+    require(running.cohort(true)==Slots{0,11,22,33,0}&&running.cohort(false)==Slots{0,11,22,0,0},"Host hides a departure only while it is held back");
     require(running.retain(3,error)&&!running.retain(2,error)&&!running.retain(3,error),"roster lost its Host or repeated a departure");
     require(running.observe(3,44,1,fresh,error)&&running.changed()&&running.joined(),"returning player needs no new roster");
     Registry client;
     require(client.initialize(2,22,error)&&client.observe(1,11,1,fresh,error)&&client.stage(1,{0,11,22,33,0},error)&&client.adopt_client(error)&&client.mask()==7,"Client setup failed");
+    require(client.cohort(false)==Slots{0,11,22,33,0},"Client of three does not know the process of the other Client");
     require(client.retain(3,error)&&client.mask()==3,"Client kept the departed member");
+    require(client.cohort(false)==Slots{0,11,22,0,0},"Client still counts the departed member");
     require(client.stage(1,{0,11,22,33,0},error)&&client.stage(1,{0,11,22,0,0},error),"Host roster of the same session was refused after the departure");
     require(!client.stage(1,{0,11,55,0,0},error),"replaced member accepted without a new generation");
     std::cout<<"local membership checks passed: "<<checks<<"\n";

@@ -89,6 +89,16 @@ public:
     uint64_t host_instance()const{return physical_[1];}
     const Slots& bound()const{return bound_;}
     const Slots& observed()const{return physical_;}
+    // The process of every committed member. A Client hears the Host only, so the roster names the other
+    // Clients. covered: a held back departure still counts as present.
+    Slots cohort(bool covered)const{
+        Slots out{};
+        for(size_t i=1;i<bound_.size();++i)if(bound_[i]){
+            const bool roster=covered||(local_!=1&&i!=1&&i!=local_);
+            out[i]=!physical_[i]&&roster?bound_[i]:physical_[i];
+        }
+        return out;
+    }
 private:
     static bool fail(std::string& error,const char* cause){error=cause;return false;}
     uint64_t local_=0,generation_=0,pending_generation_=0;

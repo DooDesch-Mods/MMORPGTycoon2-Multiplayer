@@ -372,8 +372,7 @@ bool read_local_process_cohort(std::array<uint64_t,5>& out,uint64_t& generation,
        !observed[1]||original[1]!=observed[1]){
         error="Recovery process observation lost its original Host or local process";return false;
     }
-    for(size_t slot=1;slot<out.size();++slot)if(original[slot])
-        out[slot]=!observed[slot]&&departure_hold.covers()?original[slot]:observed[slot];
+    out=membership.cohort(departure_hold.covers());
     generation=membership.generation();id=session_id;mine=local_peer;error.clear();return true;
 }
 bool local_membership_pending(){std::lock_guard lock(state_mutex);return boundary_change.changed(membership);}
