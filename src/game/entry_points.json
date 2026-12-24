@@ -265,6 +265,15 @@
   "NPC Release capture": {
    "class": "shared_world"
   },
+  "Travel route capture: flight route between two buildings": {
+   "class": "shared_world"
+  },
+  "Travel route capture: teleporter route between two buildings": {
+   "class": "shared_world"
+  },
+  "Travel route capture: vehicle route between two buildings": {
+   "class": "shared_world"
+  },
   "Wall/Pass path capture": {
    "class": "shared_world"
   },
