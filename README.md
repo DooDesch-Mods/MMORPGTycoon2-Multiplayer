@@ -2,7 +2,7 @@
 
 ![MT2 Multiplayer - build your world together. Early beta.](docs/images/multiplayer-cover.png)
 
-Build one MMO world together over Steam.
+Build one MMO world together over Steam. Early beta.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
@@ -10,7 +10,37 @@ Build one MMO world together over Steam.
 
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
-[Download on Nexus Mods](https://www.nexusmods.com/mmorpgtycoon2/mods/28) | [GitHub releases](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases) | [Changelog](CHANGELOG.md)
+**[Install](#install)** | **[What works in co-op](#what-works-in-co-op)** | [Download on Nexus Mods](https://www.nexusmods.com/mmorpgtycoon2/mods/28) | [GitHub releases](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases) | [Changelog](CHANGELOG.md)
+
+## Install
+
+<!-- status:install:begin -->
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7. Every player needs the same Multiplayer and Runtime version.
+
+1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
+2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
+3. Install the Multiplayer ZIP from https://www.nexusmods.com/mmorpgtycoon2/mods/28, enable it and deploy.
+4. Start the game through Steam.
+
+If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folder to the game's drive and set Deployment Method to Hardlink Deployment. [Details in the Vortex Extension README](https://github.com/DooDesch-Mods/MMORPGTycoon2-Vortex#symbolic-links-are-not-allowed).
+<!-- status:install:end -->
+
+## Play
+
+1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
+2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
+3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
+4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
+5. Choose **Leave game** to end the session.
+
+## Limits
+
+- Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
+- Four players are untested.
+- A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
+- Saves from 2023 versions of the game do not load.
+- The host sometimes stalls after **Create**. Restarting the game helps.
+- Start with a small world and keep backups of your saves.
 
 ## Status
 
@@ -128,36 +158,6 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 
 89 more features are shared but untested, and 14 are not known yet. The [full list](#all-features) has them all.
 <!-- status:summary:end -->
-
-## Limits
-
-- Checked with two game instances on one PC. Online play on two PCs with separate Steam accounts is untested.
-- Four players are untested.
-- A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
-- Saves from 2023 versions of the game do not load.
-- The host sometimes stalls after **Create**. Restarting the game helps.
-- Start with a small world and keep backups of your saves.
-
-## Install
-
-<!-- status:install:begin -->
-Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7. Every player needs the same Multiplayer and Runtime version.
-
-1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
-2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
-3. Install the Multiplayer ZIP from https://www.nexusmods.com/mmorpgtycoon2/mods/28, enable it and deploy.
-4. Start the game through Steam.
-
-If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folder to the game's drive and set Deployment Method to Hardlink Deployment. [Details in the Vortex Extension README](https://github.com/DooDesch-Mods/MMORPGTycoon2-Vortex#symbolic-links-are-not-allowed).
-<!-- status:install:end -->
-
-## Play
-
-1. Open the **Multiplayer** desktop icon, or choose **Mods... > Multiplayer > Open**.
-2. Host: choose **Host with friends** and click **Invite friends**, or give your friend the **Lobby ID**.
-3. Join: accept the Steam invite, or enter the **Lobby ID** and choose **Join**.
-4. The host chooses **Create a new world**, or picks a saved world and chooses **Load together**. Wait until both players are in the world before you build.
-5. Choose **Leave game** to end the session.
 
 ## Report a problem
 
