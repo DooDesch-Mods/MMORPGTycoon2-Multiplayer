@@ -20,8 +20,9 @@ public:
     static constexpr auto interval=std::chrono::seconds(1);
     static constexpr int ping_rise_ms=80;
 
-    void begin(Clock::time_point now,size_t receivers){
-        *this={};
+    // `acknowledged` counts the bytes the receivers already hold.
+    void begin(Clock::time_point now,size_t receivers,uint64_t acknowledged=0){
+        *this={};acknowledged_=acknowledged;
         ceiling_=std::max(minimum,uint32_t(maximum/std::max<size_t>(1,receivers)));
         rate_=std::min(start,ceiling_);sampled_=now;
     }

@@ -58,6 +58,28 @@ int main(int argc,char** argv) {
     require(!sender.next(sent,error),"extra chunk beyond EOF rejected");
     require(sender.finish(error),"source complete EOF and close");
     SnapshotFileSender bad_sender; require(!bad_sender.begin(target("good"),std::string(64,'0'),error)&&error.find("SHA256 differs")!=std::string::npos,"outbound checksum mismatch rejected");
+    {
+        const auto part=root/"incoming.part";
+        auto resume=[&](SnapshotBuffer& buffer,const std::string& name) { return buffer.begin(snapshot_chunk_bytes+3,2,part,target(name),digest,error,true); };
+        {
+            SnapshotBuffer interrupted; require(resume(interrupted,"resumed")&&interrupted.received_count()==0,"a first attempt holds nothing");
+            require(interrupted.add(0,first.data(),first.size(),error),"first attempt receives a chunk"); interrupted.stop();
+        }
+        { std::ofstream file(part,std::ios::binary|std::ios::app); file<<"x"; file.close(); require(bool(file),"torn chunk fixture written"); }
+        SnapshotBuffer again; require(resume(again,"resumed")&&again.received_count()==1&&again.written_bytes()==snapshot_chunk_bytes,"the next attempt keeps whole chunks and drops the torn one");
+        require(again.add(1,end,3,error)&&again.commit(error)&&!std::filesystem::exists(part),"resumed content matches its checksum");
+        std::filesystem::copy_file(target("resumed"),part);
+        SnapshotBuffer whole; require(resume(whole,"whole")&&whole.complete()&&whole.received_count()==2&&whole.commit(error),"complete local content needs no chunk");
+        { std::ofstream file(part,std::ios::binary); file<<std::string(snapshot_chunk_bytes,'z'); }
+        SnapshotBuffer wrong; require(resume(wrong,"wrong")&&wrong.received_count()==1&&wrong.add(1,end,3,error),"foreign content is only recognised at the end");
+        require(!wrong.commit(error)&&error=="snapshot SHA256 mismatch"&&!std::filesystem::exists(part)&&!std::filesystem::exists(target("wrong")),"content with a wrong checksum is deleted, so the next attempt starts anew");
+        { std::ofstream file(part,std::ios::binary); file<<std::string(snapshot_chunk_bytes+4,'z'); }
+        SnapshotBuffer longer; require(resume(longer,"longer")&&longer.received_count()==0,"a file longer than the content counts for nothing"); longer.stop();
+        SnapshotFileSender skipping; require(skipping.begin(target("whole"),digest,error)&&skipping.skip(1,error)&&skipping.next_index()==1,"sender starts behind the held chunks");
+        require(skipping.next(sent,error)&&sent==std::vector<uint8_t>(end,end+3)&&skipping.finish(error),"sender sends the missing tail");
+        SnapshotFileSender nothing; require(nothing.begin(target("whole"),digest,error)&&!nothing.skip(3,error)&&nothing.skip(2,error)&&nothing.finish(error),"sender has nothing to send when every chunk is held");
+        SnapshotFileSender late; require(late.begin(target("whole"),digest,error)&&late.next(sent,error)&&!late.skip(1,error),"a started stream cannot skip");
+    }
     using namespace relay; auto packet=frame(Data,3,first.data(),50); Header header{}; std::vector<uint8_t> payload;
     auto fragments=std::vector<uint8_t>(packet.begin(),packet.begin()+7);
     require(pop(fragments,header,payload)==Parse::Incomplete,"fragmented relay header waits");

@@ -423,7 +423,10 @@ inline bool select(const std::filesystem::path& write,const std::string& file,co
         net::OrderedSnapshotIdentity identity;if(!net::read_ordered_snapshot(identity,error))return fail(error,error);
         if(identity.local_peer==1){
             if(file.empty())return fail("Ordered Host requires the chosen native save file",error);
+            // Runs on the game thread, so a slow disk shows as a frozen Host.
+            const auto import_started=GetTickCount64();
             const auto record=selected_snapshot::copy(write,file,uuid,net::snapshot_max_bytes,net::hash_snapshot_file);
+            LOG_INFO("[OrderedStartup] Chosen save copied and checked bytes={} elapsed_ms={}",record.at("bytes").get<uint64_t>(),GetTickCount64()-import_started);
             if(!net::select_ordered_snapshot_source(uuid,record.at("sha256").get<std::string>(),record.at("bytes").get<uint64_t>(),
                 record.at("region_rng_mode").get<uint32_t>(),error))return fail(error,error);
             if(!net::distribute_snapshot(uuid,record.at("sha256").get<std::string>(),

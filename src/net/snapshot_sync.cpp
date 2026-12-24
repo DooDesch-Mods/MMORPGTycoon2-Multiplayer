@@ -83,7 +83,7 @@ static SnapshotFileSender outbound;
 static uint32_t outbound_chunks(){return outbound.chunks()+monster_chunks(outbound_monsters);}
 static uint32_t outbound_next(){return outbound.next_index()+monster_outbound.next_index();}
 
-struct SnapshotPeer { uint32_t next=0; bool verified=false,loaded=false,network_verified=false,ordered_loaded=false; std::string network_error; json loaded_ack; SnapshotLoadWatch load; };
+struct SnapshotPeer { uint32_t next=0,held=0; bool verified=false,loaded=false,network_verified=false,ordered_loaded=false; std::string network_error; json loaded_ack; SnapshotLoadWatch load; };
 static std::map<uint64_t,SnapshotPeer> outbound_peers;
 static size_t outbound_expected_peers=0;
 static bool outbound_active=false;
@@ -111,12 +111,16 @@ static void stop_pacing(){
     if(!outbound_paced)return;
     outbound_paced=false;session_wire::set_transfer_rate(0);
 }
-// Returns how many chunks may be under way.
-static uint32_t pace_outbound(clock::time_point now,uint32_t acknowledged){
+// Starts at the first chunk a receiver lacks. Returns how many chunks may be under way.
+static uint32_t pace_outbound(clock::time_point now,uint32_t& acknowledged){
     if(!outbound_paced){
+        uint32_t held=outbound.chunks();std::string error;
+        for(const auto& [peer,state]:outbound_peers)held=std::min(held,state.held);
+        if(held&&!outbound.skip(held,error))throw std::runtime_error(error);
+        acknowledged=outbound_queued_chunks=held;
         outbound_paced=true;outbound_started=now;
-        outbound_rate.begin(now,outbound_expected_peers);session_wire::set_transfer_rate(outbound_rate.rate());
-        LOG_NET_INFO("[SNAPSHOT] Transfer started id={} bytes={} peers={} rate_bytes_s={}",outbound_id,outbound_bytes(outbound_chunks()),outbound_expected_peers,outbound_rate.rate());
+        outbound_rate.begin(now,outbound_expected_peers,outbound_bytes(held));session_wire::set_transfer_rate(outbound_rate.rate());
+        LOG_NET_INFO("[SNAPSHOT] Transfer started id={} bytes={} held_bytes={} peers={} rate_bytes_s={}",outbound_id,outbound_bytes(outbound_chunks()),outbound_bytes(held),outbound_expected_peers,outbound_rate.rate());
     }
     const auto path=session_wire::transfer_path();const auto confirmed=outbound_bytes(acknowledged);
     if(outbound_rate.update(now,confirmed,outbound_bytes(outbound_next())-confirmed,path.ping_ms)){
@@ -224,6 +228,38 @@ static void admit_public_ordered_manifest(uint64_t sender,const json& value){
     if(!ordered_snapshot)throw std::runtime_error("Ordered Client entry did not retain its preload owner");
 }
 #include "client_save_export_session.inc"
+// The unfinished file is named after its content, so any later offer of the same world continues it.
+static std::filesystem::path partial_path(const std::filesystem::path& target,const std::string& digest){
+    return target.parent_path()/("incoming-"+digest+".part");
+}
+// Puts what this computer already has of the offered world into the partial file: an identical save in the
+// world's folder saves the whole transfer. Unfinished files of older states are deleted; the Host
+// offers a newer one now.
+static void collect_local(const std::filesystem::path& partial,const std::filesystem::path& target,const std::string& digest,uint64_t bytes){
+    namespace fs=std::filesystem;
+    framework_open_paths::regular_or_absent(partial);
+    fs::path identical;std::error_code code;
+    for(fs::directory_iterator entry(snapshot_api_path(target.parent_path()),code),end;!code&&entry!=end;entry.increment(code)){
+        const auto name=entry->path().filename().wstring();std::error_code file_code;
+        if(entry->symlink_status(file_code).type()!=fs::file_type::regular||file_code)continue;
+        if(name.starts_with(L"incoming-")&&name.ends_with(L".part")&&name!=partial.filename().wstring()){
+            if(fs::remove(entry->path(),file_code))LOG_NET_INFO("[SNAPSHOT] Deleted an unfinished older transfer file={}",snapshot_world_path::utf8(entry->path().filename()));
+            else LOG_NET_WARN("[SNAPSHOT] Unfinished older transfer not deleted cause={}",file_code.message());
+            continue;
+        }
+        if(!identical.empty()||!name.ends_with(L".vrz")||entry->file_size(file_code)!=bytes||file_code)continue;
+        std::string actual,error;uint64_t length=0;
+        if(!hash_snapshot_file(entry->path(),actual,length,error))LOG_NET_WARN("[SNAPSHOT] Local save not compared with the offered world: {}",error);
+        else if(actual==digest)identical=entry->path();
+    }
+    if(code)LOG_NET_WARN("[SNAPSHOT] World folder not searched for the offered world: {}",code.message());
+    if(identical.empty())return;
+    if(!CopyFileW(identical.c_str(),snapshot_api_path(partial).c_str(),FALSE)){
+        LOG_NET_WARN("[SNAPSHOT] Identical local save not copied Win32={}; the Host sends it",GetLastError());return;
+    }
+    LOG_NET_INFO("[SNAPSHOT] World already on this computer file={}; no transfer needed",snapshot_world_path::utf8(identical.filename()));
+}
+static void complete_receive();
 static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length) {
     try {
         if(ordered_snapshot){std::string error;if(!ordered_fresh(error))throw std::runtime_error(error);}
@@ -249,8 +285,11 @@ static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length)
                 if(type=="snapshot_error") throw std::runtime_error("peer="+std::to_string(sender)+" snapshot rejected: "+value.at("cause").get<std::string>());
                 if(type=="snapshot_ready") {
                     if(outbound_peers.contains(sender)||outbound_peers.size()>=outbound_expected_peers) throw std::runtime_error("duplicate or unexpected snapshot-ready peer");
-                    outbound_peers.emplace(sender,SnapshotPeer{}); outbound_progress=snapshot_now();
-                    LOG_NET_INFO("[SNAPSHOT] Ready peer={} id={} ready={} required={}",sender,id,outbound_peers.size(),outbound_expected_peers); return;
+                    const auto held=value.at("held").get<uint32_t>();
+                    if(held>outbound.chunks()) throw std::runtime_error("snapshot-ready peer holds more chunks than the file has actual="+std::to_string(held)+" required<="+std::to_string(outbound.chunks()));
+                    SnapshotPeer ready; ready.next=ready.held=held;
+                    outbound_peers.emplace(sender,std::move(ready)); outbound_progress=snapshot_now();
+                    LOG_NET_INFO("[SNAPSHOT] Ready peer={} id={} held_chunks={} ready={} required={}",sender,id,held,outbound_peers.size(),outbound_expected_peers); return;
                 }
                 auto found=outbound_peers.find(sender);
                 if(found==outbound_peers.end()) throw std::runtime_error("snapshot acknowledgement before peer readiness");
@@ -341,8 +380,11 @@ static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length)
         std::string error;
         const auto write=write_root();
         auto path=framework_open_paths::snapshot(framework_open_paths::absolute(Config::instance().runtime_root),snapshot_world_path::utf8(write).c_str(),world_name,id,true);
-        auto staging=path; staging+=".incoming";
-        if(!buffer.begin(value.at("bytes").get<uint64_t>(),uint32_t(chunks),staging,path,hash,error)) throw std::runtime_error(error);
+        const auto bytes=value.at("bytes").get<uint64_t>();
+        const auto staging=partial_path(path,hash);
+        collect_local(staging,path,hash,bytes);
+        if(!buffer.begin(bytes,uint32_t(chunks),staging,path,hash,error,true)) throw std::runtime_error(error);
+        const auto held=buffer.received_count();
         if(!monsters.is_null()){
             auto target=path;target+=".monsters.json";auto partial=target;partial+=".incoming";
             if(!monster_buffer.begin(monsters.at("bytes").get<uint64_t>(),monster_chunks(monsters),partial,target,monsters.at("sha256").get<std::string>(),error))throw std::runtime_error(error);
@@ -354,8 +396,12 @@ static void receive_control(uint64_t sender,const uint8_t* data,uint32_t length)
         incoming_id=id; incoming_hash=hash; incoming_world_name=world_name; incoming_software=software; incoming_epoch=software_epoch(id); incoming_started=snapshot_now(); incoming_load={}; receiving=true; status="Snapshot wird empfangen";
         incoming_network=std::move(metadata); incoming_network_error.clear(); last_loaded_ack=nullptr;
         snapshot_world_valid=false;
-        LOG_NET_INFO("[SNAPSHOT] Manifest accepted id={} bytes={}",id,buffer.size());
-        json ready={{"type","snapshot_ready"},{"id",id}};ordered_attach_ack(ready);message(ready,1);
+        LOG_NET_INFO("[SNAPSHOT] Manifest accepted id={} bytes={} held_bytes={}",id,buffer.size(),buffer.written_bytes());
+        json ready={{"type","snapshot_ready"},{"id",id},{"held",held}};ordered_attach_ack(ready);message(ready,1);
+        if(buffer.complete()){
+            if(!buffer.commit(error))throw std::runtime_error(error);
+            if(incoming_monsters.is_null())complete_receive();
+        }
     } catch(const std::exception& error) { fail(error.what()); }
 }
 static void receive_chunk(uint64_t sender,const uint8_t* data,uint32_t length) {
@@ -368,6 +414,8 @@ static void receive_chunk(uint64_t sender,const uint8_t* data,uint32_t length) {
         std::string id(reinterpret_cast<const char*>(data),36); uint32_t index; memcpy(&index,data+36,4);
         if(id!=incoming_id) throw std::runtime_error("snapshot chunk identity differs");
         std::string error;
+        // Another receiver lacked this chunk; the Host sends every chunk to everyone.
+        if(index<buffer.received_count()){incoming_started=snapshot_now();return;}
         if(index<uint32_t((buffer.size()+snapshot_chunk_bytes-1)/snapshot_chunk_bytes)){
             if(!buffer.add(index,data+40,length-40,error))throw std::runtime_error(error);
             if(buffer.complete()&&!buffer.commit(error))throw std::runtime_error(error);
@@ -379,6 +427,13 @@ static void receive_chunk(uint64_t sender,const uint8_t* data,uint32_t length) {
         incoming_started=snapshot_now();
         message({{"type","snapshot_chunk_ack"},{"id",id},{"next",buffer.received_count()+(incoming_monsters.is_null()?0:monster_buffer.received_count())}},1);
         if(!buffer.committed()||(!incoming_monsters.is_null()&&!monster_buffer.committed()))return;
+        complete_receive();
+    } catch(const std::exception& error) { fail(error.what()); }
+}
+// Every byte arrived and matches: tells the Host and prepares the native load.
+static void complete_receive() {
+    try {
+        std::string error; const auto id=incoming_id;
         auto path=buffer.target();
         auto runtime=framework_open_paths::absolute(Config::instance().runtime_root);
         { std::ofstream stream(runtime_paths::diagnostics(runtime)/("snapshot-"+id+".json")); stream<<json{{"snapshot_id",id},{"bytes",buffer.size()},{"sha256",incoming_hash},{"path",snapshot_world_path::utf8(path)},{"world_name",incoming_world_name}}.dump(2); stream.close(); if(!stream) throw std::runtime_error("snapshot manifest write failed"); }
