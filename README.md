@@ -6,7 +6,7 @@ Build one MMO world together over Steam. Early beta.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
-**Code complete, untested:** Beta 39 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
+**Code complete, untested:** Beta 40 shares every tool of the game, but most of them have not been tried in co-op yet. Expect bugs and keep a copy of your save.
 
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
@@ -49,16 +49,16 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 <!-- status:summary:begin -->
 **Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.39 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.39)
+Multiplayer 0.1.0-beta.40 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.40)
 
-![Co-op status of Multiplayer 0.1.0-beta.39: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.40: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
 | 🟩 Works | 15 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta; not checked since the game update. |
-| 🟨 Partly works | 12 | Some parts checked; others limited or unchecked (the note says which). |
-| 🟧 Untested | 102 | The mod shares it, but nobody has seen it work in game yet. |
+| 🟨 Partly works | 13 | Some parts checked; others limited or unchecked (the note says which). |
+| 🟧 Untested | 101 | The mod shares it, but nobody has seen it work in game yet. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -108,6 +108,7 @@ Some parts checked; others limited or unchecked (the note says which).
 - **Host leaves or crashes** - A host crash or failure shows its cause to everyone. A normal host leave is unchecked.
 - **Connection lost notice** - A lost host is named and leaving works. Leaving while a world loads is not yet tried.
 - **Build the server network** - Picking any Network tool keeps the session running. Placing network parts is unchecked.
+- **Buy a region** - Buying one region matched in both games. You need it before you can paint terrain.
 - **Place, move and remove a monster** - Placing an elite monster works. Moving and removing are unchecked.
 - **Set a building's service price** - Changing an Inn price works. Flight and teleporter prices are unchecked.
 - **Edit the MMO logo** - Changing the logo text style and applying it works. Other logo parts are unchecked.
@@ -140,7 +141,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Move several objects at once** (Needs retest) - Moving several objects with undo worked in Beta 26.
 - **Group and ungroup objects** (Needs retest) - Grouping and ungrouping with undo worked in Beta 26.
 - **Paint terrain styles** (Works) - Painting terrain works. You need to own the region first.
-- **Buy a region** (Untested) - Shared, not yet tried in game. You need it before you can paint terrain.
+- **Buy a region** (Partly works) - Buying one region matched in both games. You need it before you can paint terrain.
 - **Place, move and remove a monster** (Partly works) - Placing an elite monster works. Moving and removing are unchecked.
 - **Rename an NPC and set online status** (Needs retest) - Renaming an NPC and setting it online worked in Beta 28.
 - **Rename a class** (Needs retest) - Renaming a class worked in Beta 29.
@@ -316,11 +317,11 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Regions
 
-0% proven, 100% built.
+7% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Buy a region | 🟧 Untested | Shared, not yet tried in game. You need it before you can paint terrain. | - |
+| Buy a region | 🟨 Partly works | Buying one region matched in both games. You need it before you can paint terrain. | Beta 39, game build 26719430 |
 | Sell a region | 🟧 Untested | Shared, not yet tried in game. Undo of a sale is blocked. | - |
 | Choose a region's landscape type | 🟧 Untested | Shared, not yet tried in game. | - |
 | Set region terrain style slots | 🟧 Untested | Shared, not yet tried in game. | - |

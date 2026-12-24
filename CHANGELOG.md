@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.0-beta.40
+
+Faster world transfers, a clear refusal when mods do not match, and a fix for loading very large worlds together. Most tools have still not been tried in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Changed
+
+- Worlds are sent as fast as the connection allows. Before, every transfer was limited to 256 KB/s.
+- An interrupted transfer continues where it stopped, and a world your friend already has is not sent again.
+- The loading screen shows the size, the speed and the remaining time of a transfer.
+- Players whose mods change the game differently can no longer join each other, because their worlds would drift apart. This covers changed game values such as prices and limits and, with Runtime 0.8.0, objects that a mod adds. The refusal says whose mod causes it. Mods that only change pictures, windows or texts may differ.
+
+### Fixed
+
+- Loading a very large world together ended the session with "The connection failed because of invalid data".
+- A lobby of three or four players could not start a world.
+
+### Not tried yet
+
+- The faster transfer over a real Steam connection. The speed was only simulated; continuing a transfer and skipping a known world each worked once with two games on one PC.
+- The fix for very large worlds and the fix for three or four players have only passed their automatic tests, not a run in the game.
+
+### Known issues
+
+- Loading some larger worlds together can stop and never finish, for example an older save of Worlds of Titans. Close the game if the loading screen stands still for several minutes. A fix for MT2 Mod Framework is being tested.
+- Worlds of Titans can end the co-op session after loading: the two games load it with small differences. A fix for MT2 Mod Framework is being tested.
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players have not been tried with real Steam accounts yet.
+- Very large saved worlds (about 120 MB) need about 5.5 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 40 and MT2 Mod Framework Runtime 0.6.7 or newer on game build 26719430; 0.8.0 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.39
 
 A new Steam lobby and the fixes from the first co-op test runs. Most tools from Beta 38 have still not been tried in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
