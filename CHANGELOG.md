@@ -8,9 +8,9 @@ A new Steam lobby and the fixes from the first co-op test runs. Most tools from 
 
 - One Multiplayer screen shows where you are: create, join, lobby, loading, playing, leaving or failed. It has player cards, transfer progress and sounds.
 - Steam invites and **Join Game** on a friend work at the title screen, start the closed game, and wait for your answer while you play or sit in another lobby.
-- The host sees who is ready and chooses **Start together**. Picking a saved world no longer starts it.
+- The host sees who is ready or still waiting for the world and chooses **Start together**. Picking a saved world no longer starts it.
 - A host who started alone can be joined.
-- Every refusal and every end of a session has its own text, for example lobby full, other version, Steam offline, host left or connection lost.
+- Every refusal and every end of a session has its own text, for example lobby full, other version, Steam offline, host left or connection lost. The ended session has its own card.
 
 ### Changed
 
