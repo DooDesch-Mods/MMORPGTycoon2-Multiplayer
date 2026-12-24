@@ -58,7 +58,8 @@ inline bool topology(std::vector<uint64_t> members,uint64_t host,Slots& out,std:
 }
 // What both sides compare before any world is shared. Versions are the release labels;
 // the digests are SHA-256 of the loaded plugin DLL, MT2Framework.dll and MT2.exe files.
-// game_data is the Framework's digest of all game values that mods changed, empty without such a mod.
+// game_data is the Framework's digest of all game values that mods changed and
+// of the objects they added, empty without such a mod.
 struct Build {
     std::string multiplayer,framework,plugin_sha256,framework_sha256,game_sha256,game_data_sha256;
     bool operator==(const Build&)const=default;
@@ -108,9 +109,9 @@ inline std::string build_difference(const Build& local,const Build& remote,bool 
     if(local.game_sha256!=remote.game_sha256)return "Your game version differs from "+others+".";
     if(local.plugin_sha256!=remote.plugin_sha256)return "Your Multiplayer files differ from "+others+". Reinstall the same release.";
     if(local.framework_sha256!=remote.framework_sha256)return "Your Framework files differ from "+others+". Reinstall the same release.";
-    if(local.game_data_sha256.empty())return "A mod of "+other+" changes game values. Install the same mod with the same version and settings.";
-    if(remote.game_data_sha256.empty())return "One of your mods changes game values and "+other+" does not have it. Turn it off, or both use it with the same settings.";
-    return "Your mods change game values differently from "+others+". Use the same mods, versions and settings.";
+    if(local.game_data_sha256.empty())return "A mod of "+other+" changes game values or adds objects. Install the same mod with the same version and settings.";
+    if(remote.game_data_sha256.empty())return "One of your mods changes game values or adds objects, and "+other+" does not have it. Turn it off, or both use it with the same settings.";
+    return "Your mods change game values or add objects differently from "+others+". Use the same mods, versions and settings.";
 }
 inline std::string build_mismatch(const Build& local,const Build& remote,bool remote_is_host){
     const auto difference=build_difference(local,remote,remote_is_host);

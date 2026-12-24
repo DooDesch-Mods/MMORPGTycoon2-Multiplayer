@@ -41,13 +41,13 @@ int main()try{
     auto modded=build;modded.game_data_sha256=std::string(64,'e');
     require(!raw["build"].contains("game_data")&&encode_build(modded).at("game_data")==modded.game_data_sha256,"changed game data not published");
     require(decode(encode(current,modded).dump(),modded,decoded,error)&&decoded==current,"equal changed game data refused");
-    require(mixed("game_data",std::string(64,'e'),"A mod of the host changes game values. Install the same mod with the same version and settings."),
+    require(mixed("game_data",std::string(64,'e'),"A mod of the host changes game values or adds objects. Install the same mod with the same version and settings."),
         "Host with changed game data admitted or not named");
     require(!decode(raw.dump(),modded,decoded,error)&&error==std::string(build_mismatch_prefix)+
-        "One of your mods changes game values and the host does not have it. Turn it off, or both use it with the same settings.",
+        "One of your mods changes game values or adds objects, and the host does not have it. Turn it off, or both use it with the same settings.",
         "changed game data against an unmodified Host admitted or not named");
     auto other_data=modded;other_data.game_data_sha256=std::string(64,'f');
-    require(build_difference(modded,other_data,true)=="Your mods change game values differently from the host's. Use the same mods, versions and settings.",
+    require(build_difference(modded,other_data,true)=="Your mods change game values or add objects differently from the host's. Use the same mods, versions and settings.",
         "different changed game data not named");
     for(const auto& bad:{nlohmann::json(""),nlohmann::json("ABC"),nlohmann::json(1)}){
         auto broken=raw;broken["build"]["game_data"]=bad;require(reject(broken),"malformed game data digest admitted");
