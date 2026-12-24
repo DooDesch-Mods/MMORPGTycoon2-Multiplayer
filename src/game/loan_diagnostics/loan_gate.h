@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "live_host_state/day_rollover/economy/monetary.h"
 #include <map>
 namespace mt2mp::game::loan_diagnostics {

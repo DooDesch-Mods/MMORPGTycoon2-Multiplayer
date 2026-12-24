@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_checks.h"
 #include "building_history_slice/cash_effect.h"
 #include <algorithm>
 #include <limits>

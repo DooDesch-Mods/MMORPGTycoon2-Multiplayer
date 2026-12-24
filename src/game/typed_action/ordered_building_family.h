@@ -1,5 +1,5 @@
 #pragma once
-#include "action_session.h"
+#include "action_types.h"
 namespace mt2mp::action_session::tick_commands {
 inline bool ordered_dungeon_creation(const Request& request){
     return request.dungeon_building&&request.action==Action::PlaceBuilding&&

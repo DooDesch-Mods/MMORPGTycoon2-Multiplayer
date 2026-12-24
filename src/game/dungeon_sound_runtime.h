@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <vendor/nlohmann/json.hpp>
 namespace mt2mp::game::npc_probe::monster_action_runtime::dungeon_sound {
 bool enable(std::string&);

@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 #include "npc_saved_identity.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 
 namespace mt2mp::game::npc_saved_identity_runtime {
 // Current saved NPCs only. Missing members are omitted without dereferencing

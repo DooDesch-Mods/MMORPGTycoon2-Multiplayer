@@ -1,7 +1,7 @@
 #pragma once
 #include "state.h"
 #include "../dungeon_scene_identity_runtime.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 #include <memory>
 namespace mt2mp::game::scene_clone {
 struct Raw;

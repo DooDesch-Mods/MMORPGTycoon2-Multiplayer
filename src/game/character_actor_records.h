@@ -7,7 +7,7 @@
 #include "subscriber_lifecycle/record_graph.h"
 #include "subscriber_lifecycle/capture.h"
 #include "duplicate_records.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <functional>
 
 namespace mt2mp::game::npc_probe::character_actor_records {

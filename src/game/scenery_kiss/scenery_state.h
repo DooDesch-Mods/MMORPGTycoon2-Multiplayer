@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "object_identity/remove_runtime/copy/selection_witness.h"
 
 namespace mt2mp::scenery_kiss {

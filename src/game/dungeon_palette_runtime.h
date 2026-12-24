@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <vendor/nlohmann/json.hpp>
 namespace mt2mp::game::npc_probe::monster_action_runtime::dungeon_cells {
 action_session::Outcome perform_history(const action_session::Binding&,const action_session::Request&,std::string&);

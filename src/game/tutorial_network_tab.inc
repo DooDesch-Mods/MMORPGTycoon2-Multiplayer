@@ -1,7 +1,7 @@
 #include "tutorial_network_tab_reader.h"
 #include "tutorial_network_tab_code.h"
 #include "mt2mp/game/native_engine.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 
 namespace mt2mp::game::tutorial_welcome {
 namespace network_fixed {

@@ -2,7 +2,7 @@
 #include "state.h"
 #include "../scenario_intro_state.h"
 #include "bug_authority/state.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::tutorial_replication {
 bool read_research_row(const action_session::Context&,const action_session::Binding&,const std::string&,research::Row&,std::string&);
 bool start_research(const action_session::Context&,const action_session::Binding&,const action_session::Ledger&,const research::Row&,action_session::Ledger&,research::Row&,bool&,std::string&);

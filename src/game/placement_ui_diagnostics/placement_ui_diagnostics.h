@@ -1,6 +1,6 @@
 #pragma once
 #include "vendor/nlohmann/json.hpp"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::placement_ui_diagnostics {
 bool probe(const nlohmann::json&,nlohmann::json&,std::string&);
 bool receipt(const nlohmann::json&,nlohmann::json&,std::string&);

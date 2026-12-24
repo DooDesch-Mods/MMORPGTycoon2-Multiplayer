@@ -1,5 +1,5 @@
 // Coverage of the family register: every action, every Undo/Redo record key and every shared catalog feature has
-// exactly the family it needs. Arguments: path of action_session.h, path of src/game/entry_points.json.
+// exactly the family it needs. Arguments: path of action_types.h, path of src/game/entry_points.json.
 #include "families/register.h"
 #include "vendor/nlohmann/json.hpp"
 #include <cstdio>
@@ -77,7 +77,7 @@ Request history(Action action, const std::string& prefix, const std::string& tar
 
 int main(int argc, char** argv) {
     if (argc != 3) {
-        std::printf("usage: test_family_register <action_session.h> <entry_points.json>\n");
+        std::printf("usage: test_family_register <action_types.h> <entry_points.json>\n");
         return 2;
     }
     const auto actions = enumerators(read(argv[1]));

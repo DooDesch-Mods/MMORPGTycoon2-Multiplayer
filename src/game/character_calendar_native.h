@@ -1,7 +1,7 @@
 #pragma once
 #include "character_calendar_state.h"
 #include "subscriber_demand_state.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <map>
 #include <memory>
 namespace mt2mp::game::live_host_state {struct Pin;}

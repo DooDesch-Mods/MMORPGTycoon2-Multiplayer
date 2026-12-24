@@ -1,6 +1,6 @@
 #pragma once
 #include "shared_state.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::developer_staff::action_runtime {
 bool enable(std::string&);
 bool enabled();

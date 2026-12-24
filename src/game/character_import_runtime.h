@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::npc_probe::monster_action_runtime::character_membership {
 bool enable_import(std::string&);
 // Returns true only when the existing SetCharacterType hook consumed the exact

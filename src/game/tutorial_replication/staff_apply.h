@@ -1,6 +1,6 @@
 #pragma once
 #include "staff_action.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 
 namespace mt2mp::game::tutorial_replication::staff {
 template<class Calls>

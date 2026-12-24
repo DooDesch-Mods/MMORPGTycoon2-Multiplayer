@@ -1,6 +1,6 @@
 #pragma once
 #include "native_open_witness.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_checks.h"
 #include <array>
 #include <string>
 #include <vector>

@@ -1,5 +1,5 @@
 #pragma once
-#include "../../typed_action/action_session.h"
+#include "../../typed_action/action_types.h"
 namespace mt2mp::game::families::management {
 bool enable(std::string&);
 void tick();

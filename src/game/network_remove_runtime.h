@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "ui_remove/ui_capture.h"
 namespace mt2mp::game::network_remove_runtime {
 bool local_binding(uintptr_t manager,uintptr_t object,action_session::ui_capture::LocalBinding&,std::string&);

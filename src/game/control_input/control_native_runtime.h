@@ -2,7 +2,7 @@
 #include "control_host_step.h"
 #include "control_native_calls.h"
 #include "../intervention_census.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 #include "native_memory/process_memory.h"
 
 namespace mt2mp::control_input {

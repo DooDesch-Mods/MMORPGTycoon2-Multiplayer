@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::live_host_state {
 // Sidecar's existing queue is 8 MiB. Three peer copies of the maximum hex
 // stream, including every envelope, fit with more than 1 MiB left for traffic.

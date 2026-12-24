@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "network_identity.h"
 #include "connected_network_reader.h"
 namespace mt2mp::game::network_history_runtime {

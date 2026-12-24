@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::npc_probe::monster_action_runtime::character_membership {
 bool enable(std::string&);
 bool retire_lobby(std::string&);

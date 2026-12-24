@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "vendor/nlohmann/json.hpp"
 namespace mt2mp::game::npc_probe::zone_action_runtime {
 bool enable(std::string&);

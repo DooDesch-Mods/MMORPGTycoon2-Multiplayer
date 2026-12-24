@@ -2,7 +2,7 @@
 #include "vendor/nlohmann/json.hpp"
 #include "cohort.h"
 #include "native_calls.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include <filesystem>
 #include <functional>
 #include <memory>

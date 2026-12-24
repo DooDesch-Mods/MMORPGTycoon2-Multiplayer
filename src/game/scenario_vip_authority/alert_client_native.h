@@ -1,6 +1,6 @@
 #pragma once
 #include "alert_lifecycle.h"
-#include "../typed_action/action_session.h"
+#include "../typed_action/action_types.h"
 
 namespace mt2mp::game::scenario_vip_authority::client_alert {
 using Authorize=bool(*)(const vip::Origin&,const action_session::Context&,

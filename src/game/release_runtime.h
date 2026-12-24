@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::release_runtime {
 bool enable(std::string&);
 bool pending_ui();bool retire_lobby(std::string&);void tick();void tick_ordered_pending();

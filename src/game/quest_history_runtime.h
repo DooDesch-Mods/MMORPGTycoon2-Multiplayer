@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "monster_quest_retirement.h"
 namespace mt2mp::game::npc_probe::monster_action_runtime::quest_history {
 bool remember(const action_session::Binding&,const action_session::Request&,uintptr_t,uintptr_t,

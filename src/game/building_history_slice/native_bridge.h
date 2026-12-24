@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "vendor/nlohmann/json.hpp"
 #include <cstdint>
 #include <string>

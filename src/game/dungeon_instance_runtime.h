@@ -1,7 +1,7 @@
 #pragma once
 #include "dungeon_instance_live.h"
 #include "dungeon_scene_identity_runtime.h"
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 namespace mt2mp::game::dungeon_instance_live {
 struct Census {dungeon_scene_identity_runtime::World world;std::vector<Local> rows;};
 // Frame capture holds the original stable save boundary around this batch.

@@ -1,5 +1,5 @@
 #pragma once
-#include "typed_action/action_session.h"
+#include "typed_action/action_types.h"
 #include "object_identity/remove_runtime/copy/undo_witness.h"
 #include "dungeon_gizmo_live_state.h"
 #include <vendor/nlohmann/json.hpp>
