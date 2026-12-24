@@ -80,6 +80,7 @@ set_tests_properties(world_proof_memo PROPERTIES TIMEOUT 60)
 include("${CMAKE_CURRENT_LIST_DIR}/framework_write_dir_checks.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/snapshot_world_path_checks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/snapshot_load_watch_checks.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/tutorial_observer_checks.cmake")
 

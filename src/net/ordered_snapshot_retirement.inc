@@ -38,7 +38,7 @@ bool retire_ordered_snapshot(const game::ordered_session::ProofOwner* owner,std:
         game::normal_load_identity::cancel("ordered snapshot owner retired after actual callback acknowledgements and Title");
         receiving=load_pending=outbound_active=snapshot_failed=snapshot_world_valid=false;
         incoming_id.clear();incoming_hash.clear();incoming_world_name="MPTestSession";outbound_id.clear();last_loaded.clear();
-        incoming_started={};incoming_load={};load_observed_at={};load_observation_sent=false;incoming_origin_generation=0;
+        incoming_started={};incoming_load={};incoming_origin_generation=0;
         outbound_peers.clear();outbound_expected_peers=0;outbound_progress={};outbound_queued_chunks=0;
         incoming_monsters=outbound_monsters=last_loaded_ack=host_failure_notice=nullptr;
         incoming_network.reset();outbound_network.reset();outbound_network_receipt={};incoming_network_error.clear();
