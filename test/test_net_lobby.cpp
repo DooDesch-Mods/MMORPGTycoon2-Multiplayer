@@ -157,7 +157,7 @@ void join_paths() {
     Player modded(directory, 5, [] { auto value = build(); value.game_data_sha256 = std::string(64, 'e'); return value; }());
     modded.join(id);
     require(modded.lobby.cause() == Cause::BuildMismatch && !modded.backend.in_lobby() &&
-            modded.lobby.detail() == "Build mismatch: One of your mods changes game values and the host does not have it. Turn it off, or both use it with the same settings.",
+            modded.lobby.detail() == "Build mismatch: One of your mods changes game values or adds objects, and the host does not have it. Turn it off, or both use it with the same settings.",
         "changed game values refused in the lobby");
 
     MemoryDirectory::Entry legacy;
