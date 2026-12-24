@@ -440,8 +440,8 @@ SAVE_COVERED = r'\[NativeSave\] Client periodic request satisfied by the complet
 
 @block('autosave_now', 'Make the periodic autosave of one peer due now: the game opens its own autosave countdown '
        'on the next frame and runs the native save path (host save or client delegation). Waits until the host '
-       'reports the completed shared save. A period writes one save, so the client request after a host autosave is '
-       'covered by it: covered=true then expects that report and no second save. Replaces waiting for the interval.',
+       'reports the completed shared save. A client request made before the snapshot of a running host save is '
+       'covered by that save: covered=true then expects that report and no second save. Replaces waiting for the interval.',
        peer='host', timeout=300, covered=False)
 def autosave_now(ctx, name, peer, timeout, covered):
     due = mcp(ctx, name, peer, 'game_native_autosave_due')

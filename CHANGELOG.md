@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.1.0-beta.39
+
+A new Steam lobby and the fixes from the first co-op test runs. Most tools from Beta 38 have still not been tried in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Added
+
+- One Multiplayer screen shows where you are: create, join, lobby, loading, playing, leaving or failed. It has player cards, transfer progress and sounds.
+- Steam invites and **Join Game** on a friend work at the title screen, start the closed game, and wait for your answer while you play or sit in another lobby.
+- The host sees who is ready and chooses **Start together**. Picking a saved world no longer starts it.
+- A host who started alone can be joined.
+- Every refusal and every end of a session has its own text, for example lobby full, other version, Steam offline, host left or connection lost.
+
+### Changed
+
+- When a friend leaves the running world, it reloads and goes on for everyone who stays, also for a host who is left alone. The friend can join again.
+- **Cancel** stops a create or join at once.
+- Sessions of large worlds start faster.
+
+### Fixed
+
+- One player who never answers no longer ends the session of the others.
+- A short Steam reconnect no longer counts as a lost lobby.
+- Leaving a session failed when the mod folder had a very long path.
+- The autosave window of a friend could stay on "saving.." when the host had saved shortly before.
+
+### Known issues
+
+- Worlds of Titans still ends the co-op session right after loading: the two games load it with small differences.
+- A very fast mouse click can get lost in co-op. MT2 Mod Framework Runtime 0.7.3 fixes this.
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players have not been tried with real Steam accounts yet.
+- Very large saved worlds (about 120 MB) need about 4 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 39 and MT2 Mod Framework Runtime 0.6.7 or newer on game build 26719430; 0.7.3 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.38
 
 The code for the whole Multiplayer is written with this release: every tool that was blocked or changed only your own game is now shared. **Most of it has not been tried in the game yet.** Expect bugs, keep a copy of your save, and please report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).

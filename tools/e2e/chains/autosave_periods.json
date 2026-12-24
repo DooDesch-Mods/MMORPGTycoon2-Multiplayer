@@ -1,11 +1,11 @@
 {
   "name": "autosave-periods",
-  "description": "Three autosave periods in a loaded co-op world without waiting for the interval. Period 1: the host saves, and the client autosave that follows is covered by that save. Period 2: the client comes first and triggers the host save. Period 3: the host saves again. The world digest is checked after each step. Needs a loaded session (for example after lobby_load).",
+  "description": "Three autosave periods in a loaded co-op world without waiting for the interval. The host saves; the client autosave comes after that save and triggers a host save of its own, twice in a row, which proves that the client window closed; then the host saves again. The world digest is checked after each step. Needs a loaded session (for example after lobby_load).",
   "steps": [
     {"block": "digest_equal"},
     {"block": "autosave_now", "peer": "host"},
     {"block": "digest_equal"},
-    {"block": "autosave_now", "peer": "client-1", "covered": true},
+    {"block": "autosave_now", "peer": "client-1"},
     {"block": "digest_equal"},
     {"block": "autosave_now", "peer": "client-1"},
     {"block": "digest_equal"},

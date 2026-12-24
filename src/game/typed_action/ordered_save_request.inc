@@ -162,7 +162,7 @@ private:
         const auto outer=save_complete_(nonce,cause);
         const bool periodic=context_.role==Role::Host&&save_.active()&&save_.active()->kind==MT2FW_MT2_SAVE_PERIODIC;
         if(!save_.release(released,outer))return true;
-        if(periodic)periodic_requests_.save_finished(outer==SaveOutcome::Completed);
+        if(periodic)periodic_requests_.save_finished(outer==SaveOutcome::Completed,snapshot_.tick);
         if(outer==SaveOutcome::Failed){
             const auto reason="Ordered Save outer write failed nonce="+nonce+": "+(cause.empty()?std::string("no cause"):cause);
             // A quit must not complete on a file that was never written.
