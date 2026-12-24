@@ -1,9 +1,9 @@
 {
   "name": "create-world",
-  "description": "Lobby chain, then create a Tiny Combat world through the New Game wizard with synthetic clicks and wait until both peers run. Window pixels of a 1280x720 client area. Needs --set world_name=... --set save_source=... for the lobby part.",
+  "description": "Lobby chain, then press Create a new world and create a Tiny Combat world through the New Game wizard with synthetic clicks and wait until both peers run. Window pixels of a 1280x720 client area. Needs --set world_name=... --set save_source=... for the lobby part.",
   "steps": [
     {"include": "lobby.json"},
-    {"block": "click", "peer": "host", "x": 433, "y": 487},
+    {"block": "press", "peer": "host", "widget": "new_world"},
     {"block": "pause", "seconds": 2},
     {"block": "click", "peer": "host", "x": 181, "y": 290},
     {"block": "click", "peer": "host", "x": 241, "y": 499},

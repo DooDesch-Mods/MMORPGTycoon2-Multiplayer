@@ -217,6 +217,31 @@ def lobby_state(ctx, name, peer):
     return mcp(ctx, name, peer, 'game_read_native_lobby')
 
 
+@block('press', 'Press one widget of the Multiplayer app. refused=true expects that the action is turned down with a notice.',
+       peer=REQUIRED, widget=REQUIRED, refused=False)
+def press(ctx, name, peer, widget, refused):
+    receipt = app_widget(ctx, name, peer, widget)
+    if refused:
+        wait_log(ctx, name, peer, r'\[NativeLobby\] Notice: ', 15)
+    return {'receipt': receipt}
+
+
+@block('expect_screen', 'Wait until the Multiplayer screen of one peer shows a state (entry, connecting, lobby, loading, '
+       'playing, leaving or failed), optionally with a number of members, of ready members or a chosen world.',
+       peer=REQUIRED, screen=REQUIRED, members=None, ready=None, world=None, timeout=30)
+def expect_screen(ctx, name, peer, screen, members, ready, world, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        view = (lobby_state(ctx, name, peer) or {}).get('lobby_screen') or {}
+        listed = view.get('members') or []
+        if view.get('screen') == screen and members in (None, len(listed)) and \
+                ready in (None, sum(member['ready'] for member in listed)) and world in (None, bool(view.get('world'))):
+            return {'screen': view}
+        if time.monotonic() >= deadline:
+            fail(name, 'postcondition', f'{peer} screen is not {screen} within {timeout}s; last: {view}')
+        time.sleep(0.25)
+
+
 @block('host_lobby', 'Press Host in the Multiplayer app; the host publishes its first roster. '
        'A host that is still admitted after an earlier Leave keeps hosting.', peer='host')
 def host_lobby(ctx, name, peer):
