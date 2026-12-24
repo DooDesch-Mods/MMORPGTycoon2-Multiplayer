@@ -15,7 +15,7 @@ Build one MMO world together over Steam. Early beta.
 ## Install
 
 <!-- status:install:begin -->
-Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.6.7 or newer. Every player needs the same Multiplayer and Runtime version.
+Needs MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or later and MT2 Mod Framework Runtime 0.8.0 or newer. Every player needs the same Multiplayer and Runtime version.
 
 1. Install the **MMORPG Tycoon 2 Vortex Extension** (https://www.nexusmods.com/site/mods/2465) and restart Vortex.
 2. Install the **Framework Runtime** `MT2Framework-<version>-windows-x64.zip` from https://www.nexusmods.com/mmorpgtycoon2/mods/25 (not the SDK ZIP).
@@ -48,7 +48,7 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 <!-- status:summary:begin -->
 **Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.43 | game build 26719430 | Framework Runtime 0.6.7 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.43)
+Multiplayer 0.1.0-beta.43 | game build 26719430 | Framework Runtime 0.8.0 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.43)
 
 ![Co-op status of Multiplayer 0.1.0-beta.43: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
@@ -74,7 +74,7 @@ Checked in game with two players on the current game build.
 - **Receive the Host's world** - Small worlds arrive and load on the friend's PC.
 - **Start together with matching worlds** - Both games check that they have the same world before play starts.
 - **Join a game that is already running** - Works: the host reloads the shared world for the friend who joins.
-- **A friend leaves mid-game** - The world reloads and goes on, also for a host who is left alone. The friend can join again.
+- **A friend leaves mid-game** - The others play on without a reload, also a host who is left alone. The friend can join again.
 - **See other players' cursors** - Each player sees the other player's cursor with their name.
 - **Paint terrain styles** - Painting terrain works. You need to own the region first.
 - **Paint a monster zone** - Painting a monster zone works.
@@ -133,7 +133,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 **Next**
 
 - **Host leaves or crashes** (Partly works) - A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave.
-- **A friend leaves mid-game** (Works) - The world reloads and goes on, also for a host who is left alone. The friend can join again.
+- **A friend leaves mid-game** (Works) - The others play on without a reload, also a host who is left alone. The friend can join again.
 - **Connection lost notice** (Partly works) - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
 - **Place a building** (Awaiting reports) - Placing an Inn worked in Beta 27. Reports wanted: other building types.
@@ -216,7 +216,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Reports wanted: manual saves. | Beta 34, game build 26719430 |
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Reports wanted: leaving a lobby. | Beta 33, game build 26719430 |
 | Host leaves or crashes | 🟨 Partly works | A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave. | Beta 39, game build 26719430 |
-| A friend leaves mid-game | 🟩 Works | The world reloads and goes on, also for a host who is left alone. The friend can join again. | Beta 39, game build 26719430 |
+| A friend leaves mid-game | 🟩 Works | The others play on without a reload, also a host who is left alone. The friend can join again. | Beta 39, game build 26719430 |
 | Connection lost notice | 🟨 Partly works | A lost host is named and leaving works. Reports wanted: leaving while a world loads. | Beta 39, game build 26719430 |
 | Rejoin after a game crash or restart | 🟦 Needs retest | Rejoining after restarting the game worked in Beta 25. | Beta 25, game build 24993678 |
 | Lobby locked while a world loads | 🟧 Awaiting reports | The lobby takes no new players while a world loads. | - |

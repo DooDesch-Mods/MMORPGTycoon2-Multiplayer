@@ -2,7 +2,7 @@
   "$schema": "./coop-status.schema.json",
   "mod_version": "0.1.0-beta.43",
   "game_build": "26719430",
-  "framework_runtime": "0.6.7",
+  "framework_runtime": "0.8.0",
   "vortex_min_version": "2.8.2",
   "updated": "2026-12-25",
   "tested_setup": "2 players, 2 game instances on one PC",
@@ -529,7 +529,7 @@
       "group": "start-save-and-leave",
       "name": "A friend leaves mid-game",
       "internal_status": "confirmed",
-      "note": "The world reloads and goes on, also for a host who is left alone. The friend can join again.",
+      "note": "The others play on without a reload, also a host who is left alone. The friend can join again.",
       "last_checked": {
         "mod_version": "0.1.0-beta.39",
         "game_build": "26719430",

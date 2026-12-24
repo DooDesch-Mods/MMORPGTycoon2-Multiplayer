@@ -17,7 +17,7 @@ body:
     id: runtime_version
     attributes:
       label: Framework Runtime version
-      description: The MT2 Mod Framework Runtime version in Vortex, for example 0.6.7.
+      description: The MT2 Mod Framework Runtime version in Vortex, for example 0.8.0.
     validations:
       required: true
   - type: input
