@@ -1,4 +1,4 @@
-[size=6][b]MMORPG Tycoon 2 Multiplayer[/b][/size]
+[size=6][b]MT2 Multiplayer[/b][/size]
 Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
@@ -11,6 +11,9 @@ Build one MMO world together over Steam. Early beta.
 
 [url=https://mods.doodesch.de][img]https://mods.doodesch.de/img/badge.png[/img][/url]
 
+[img]https://raw.githubusercontent.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/main/listing/banner.jpg[/img]
+
+[size=5][b]What works[/b][/size]
 <!-- status:status:begin -->
 [img]https://raw.githubusercontent.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/main/docs/images/coop-status.png[/img]
 [b]16% proven in co-op, 91% built.[/b] Proven means two players saw it work in game.
@@ -38,6 +41,8 @@ MMORPG Tycoon 2 game build 26719430 on Steam (Windows x64), Vortex 2.8.2 or late
 [/list]
 If mods show 'Symbolic links are not allowed', move the Vortex Mod Staging Folder to the game's drive and set Deployment Method to Hardlink Deployment ([url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Vortex#symbolic-links-are-not-allowed]details[/url]).
 <!-- status:install:end -->
+
+[size=5][b]How to use[/b][/size]
 In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]Host with friends[/b] and invite your friend.
 
 [size=5][b]Good to know[/b][/size]
@@ -57,6 +62,6 @@ Use [b]Report a problem[/b] in the Multiplayer window and keep the report number
 Close the game, then disable or remove Multiplayer in Vortex and deploy. Your saves stay.
 
 [size=5][b]Credits[/b][/size]
-Created by DooDesch. MMORPG Tycoon 2 is by VectorStorm. [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer]Source and changelog[/url]
+Created by DooDesch. MMORPG Tycoon 2 is by VectorStorm. This is an independent community project. [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer]Source and changelog[/url]
 
 [size=2][color=#888888]Thanks to everyone who endorses, reports bugs or shares ideas. Tips toward server costs: [url=https://ko-fi.com/doodesch]ko-fi.com/doodesch[/url][/color][/size]
