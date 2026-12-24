@@ -52,6 +52,9 @@ class VortexPackageTests(unittest.TestCase):
         self.icon.parent.mkdir(parents=True)
         self.icon_bytes = (MODULE.parent.parent / "assets/ui/desktop_multiplayer/multiplayer.png").read_bytes()
         self.icon.write_bytes(self.icon_bytes)
+        sprite = self.root / "assets/ui/lobby/card_empty.png"
+        sprite.parent.mkdir(parents=True)
+        sprite.write_bytes(self.icon_bytes)
 
     def write_mod(self):
         (self.plugin / "mod.json").write_text(json.dumps(self.mod), encoding="utf-8")
@@ -77,7 +80,8 @@ class VortexPackageTests(unittest.TestCase):
         entries, metadata = self.collect()
         expected = {"mod.json", "MT2MultiplayerPlugin.dll", "README.md", "LICENSE.md",
                     "THIRD_PARTY_NOTICES.md", "licenses/MinHook.txt",
-                    "licenses/nlohmann-json.txt", "licenses/SDL3.txt", "assets/multiplayer.png", "package.json"}
+                    "licenses/nlohmann-json.txt", "licenses/SDL3.txt", "assets/multiplayer.png", "package.json",
+                    "assets/lobby/card_empty.png"}
         self.assertEqual(set(entries), expected)
         self.assertEqual(set(metadata["files"]), expected - {"package.json"})
         self.assertEqual(entries["mod.json"], (self.plugin / "mod.json").read_bytes())
