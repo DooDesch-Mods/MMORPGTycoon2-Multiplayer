@@ -19,7 +19,7 @@ struct Config {bool is_host=true;static Config& instance(){static Config value;r
 unsigned GetCurrentThreadId(){return 7;}
 struct Graph {action::PathState state;std::vector<uint64_t> path_uids,node_uids;json rows;};
 struct Operation {action::Binding binding;action::Request request;action::Evidence evidence;
-    bool ordered=false,confirmed=true,retired=true;std::optional<path_history_graph::Snapshot> history_before,history_after;uintptr_t history_graph=100;};
+    bool ordered=false,confirmed=true,retired=true;std::optional<path_history_graph::Snapshot> history_before,history_after;uintptr_t history_graph=100;int32_t refund=0;};
 struct Path {bool ready=true;std::map<std::string,Operation> operations;} path;
 namespace region {
 struct Runtime {unsigned thread=7;};
@@ -94,7 +94,9 @@ action::Request reset(action::Action direction,bool source_remove=false){
         {"nodes",json::array({json::array({{0,0,0},{0}}),json::array({{1,0,0},{0}})})}}};
     Operation source;source.binding={2,3};source.request.action=source_remove?action::Action::RemovePath:action::Action::PlacePath;
     source.request.action_uuid=source_id;source.request.snapshot_uuid=snapshot_id;source.request.path.region=source.request.path_delete.region=56;
-    source.history_before=source_remove?road:empty;source.history_after=source_remove?empty:road;source.evidence.path_after.cost=100;
+    source.history_before=source_remove?road:empty;source.history_after=source_remove?empty:road;source.evidence.path_after.cost=source_remove?100:103;
+    // A new road can be charged at another price than its Undo refunds.
+    source.refund=source_remove?0:100;
     const bool undo_direction=direction==action::Action::UndoBuilding;
     current_graph=graph_from(undo_direction?*source.history_after:*source.history_before);
     result_graph=graph_from(undo_direction?*source.history_before:*source.history_after);

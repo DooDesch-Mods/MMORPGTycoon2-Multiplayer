@@ -2,6 +2,7 @@
 #include "multiplayer_world/world_state.h"
 #include "ui_remove/ui_capture.h"
 #include "typed_action/ordered_building_family.h"
+#include "typed_action/retained_operations.h"
 #include <iostream>
 #include <map>
 #include <memory>

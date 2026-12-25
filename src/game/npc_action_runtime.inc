@@ -38,7 +38,7 @@ struct Runtime {
 };
 Runtime state;
 void rejected(const std::string& cause) {
-    ++state.rejections;if(state.cause!=cause){state.cause=cause;LOG_ERROR("[UINPC] {}",cause);}
+    ++state.rejections;state.cause=cause;LOG_ERROR("[UINPC] {}",cause);
 }
 bool ordered_scope(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(request.action!=action::Action::PlaceNPC&&request.action!=action::Action::MoveNPC&&
