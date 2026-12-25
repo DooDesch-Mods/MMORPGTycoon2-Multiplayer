@@ -1,5 +1,6 @@
 #include "monster_remove_fixture.h"
 #include "monster_quest_retirement.h"
+#include "npc_host_state_binding.h"
 #include <cstring>
 #include <iostream>
 namespace qr=mt2mp::game::monster_quest_retirement;
@@ -77,6 +78,13 @@ int main(){try{unsigned n=0;std::string e;Memory m;setup(m);qr::Witness before,a
         q::State state;const auto key=[](uintptr_t,std::string&,std::string&){return true;};
         need(q::read(none,image,owner_a,key,state,e)&&state.records.empty(),"quest giver without a Quest refused: "+e);++n;
         need(!q::read(none,image,owner_b,key,state,e),"Quests without a QuestManager accepted");++n;
+        // A loaded quest giver without a Quest also has no weak proxy and no Quest array.
+        none.set(owner_a+0x28,uintptr_t(0));none.set(owner_a+0x868,uintptr_t(0));none.set(owner_a+0x874,int32_t(0));
+        need(q::read(none,image,owner_a,key,state,e)&&state.records.empty(),"loaded quest giver without a Quest refused: "+e);++n;
+        std::vector<std::pair<int32_t,uintptr_t>> quests;
+        need(mt2mp::game::npc_probe::action_runtime::host_binding::quest_owners(none,image,owner_a,0,quests,e)&&quests.empty(),"loaded owner without a Quest refused: "+e);++n;
+        need(!mt2mp::game::npc_probe::action_runtime::host_binding::quest_owners(none,image,owner_a,1,quests,e),"missing Quest of a loaded owner accepted");++n;
+        {Memory stale;setup(stale);stale.set(owner_a+0x28,uintptr_t(0));need(!q::read(stale,image,owner_a,key,state,e),"Quests without a weak proxy accepted");++n;}
         mt2mp::npc_quest_retirement::State retired;
         need(!mt2mp::npc_quest_retirement::read(none,image,{a0},retired,e),"saved Quest without a QuestManager accepted");++n;}
     // Exercise the actual inverse reader with all records retained once per owner.

@@ -28,11 +28,12 @@ inline bool quest_owners(npc_census::Memory& memory,uintptr_t image,uintptr_t np
        !get(memory,npc,0x870,count,"owner Quest count",error)||
        !get(memory,npc,0x874,capacity,"owner Quest capacity",error)||
        !get(memory,image,0x13eb410,manager,"owner QuestManager singleton",error))return false;
-    if(ap!=image+0x1748d20||type!=0||!proxy||(count&&!manager)||count!=expected_count||
+    if(ap!=image+0x1748d20||type!=0||(count&&(!proxy||!manager))||count!=expected_count||
        capacity<count||capacity>100000||(count&&!entries)||
        entries>UINTPTR_MAX-size_t(count)*sizeof(uintptr_t))
         return reject(error,"NPC Hoststate Quest owner class, type, array or count differs");
-    if(!get(memory,proxy,0,weak,"owner NPC weak target",error)||weak!=npc+0x20)
+    // Without a Quest nothing has to point at the quest giver, so its weak proxy can be absent.
+    if(proxy&&(!get(memory,proxy,0,weak,"owner NPC weak target",error)||weak!=npc+0x20))
         return reject(error,"NPC Hoststate Quest owner weak target differs");
     std::set<int32_t> sequences;std::set<uintptr_t> pointers;
     std::vector<std::pair<int32_t,uintptr_t>> result;
@@ -60,9 +61,9 @@ inline bool quest_owners(npc_census::Memory& memory,uintptr_t image,uintptr_t np
        !get(memory,npc,0x870,final_count,"owner final Quest count",error)||
        !get(memory,npc,0x874,final_capacity,"owner final Quest capacity",error)||
        !get(memory,npc,0x28,final_proxy,"owner final NPC proxy",error)||
-       !get(memory,proxy,0,final_weak,"owner final NPC weak target",error))return false;
+       (proxy&&!get(memory,proxy,0,final_weak,"owner final NPC weak target",error)))return false;
     if(final_manager!=manager||final_entries!=entries||final_count!=count||
-       final_capacity!=capacity||final_proxy!=proxy||final_weak!=npc+0x20)
+       final_capacity!=capacity||final_proxy!=proxy||(proxy&&final_weak!=npc+0x20))
         return reject(error,"NPC Hoststate Quest owner header changed during read");
     for(int32_t index=0;index<count;++index){
         uintptr_t current=0;
