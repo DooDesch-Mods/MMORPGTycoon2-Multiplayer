@@ -2,18 +2,23 @@ namespace {
 uint32_t cost(uintptr_t image,float length,int32_t& out){__try{out=reinterpret_cast<int32_t(*)(int32_t,float)>(image+0x43e500)(path.road,length);return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
 uint32_t release_units(uintptr_t image,uintptr_t road,float& out){__try{out=reinterpret_cast<float(*)(void*)>(image+0x441290)(reinterpret_cast<void*>(road))*(*reinterpret_cast<const float*>(image+0x14f86b0));return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
 uint32_t surface_point(uintptr_t image,uintptr_t shard,action::PathPoint& point,bool& in_bounds){__try{in_bounds=reinterpret_cast<bool(*)(void*,const void*)>(image+0x50e690)(reinterpret_cast<void*>(shard),point.data());if(in_bounds)point[1]=reinterpret_cast<float(*)(void*,const void*)>(image+0x50e4e0)(reinterpret_cast<void*>(shard),point.data());return 0;}__except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}}
-bool inverse(region::Runtime& r,const undo::UndoWitness& before,const undo::UndoWitness& after,const Operation& op,std::string& e) {
+// The game charges the previewed length but refunds the length of the finished road, and
+// the two can round to different prices. `refund` is the amount its Undo entry carries.
+bool inverse(region::Runtime& r,const undo::UndoWitness& before,const undo::UndoWitness& after,const Operation& op,uintptr_t road,int32_t& refund,std::string& e) {
     if(after.undo.empty())return fail(e,"path original Undo history is empty");
     undo::GraphWitness witness;const auto address=after.undo.back();
     if(!undo::read_graph(r.memory,r.image,address,witness,e)||!undo::validate_undo_commit(before,after,witness,e))return false;
     const size_t expected=2+size_t(action::path_new_nodes(op.request.path));
     if(witness.operations!=expected)return fail(e,"path Undo operation count actual="+std::to_string(witness.operations)+" required="+std::to_string(expected));
     uintptr_t data=0;if(!region::at(r,address,0x20,data,e))return false;
+    action::PathPoint middle{};if(!native_error(delete_quote(r.image,road,refund,middle),"finished Road refund",e))return false;
+    if(refund<0)return fail(e,"path finished Road refund is negative: "+std::to_string(refund));
     std::set<uint64_t> destroyed;unsigned cash=0;
     for(size_t i=0;i<expected;++i){uintptr_t p=0,ap=0;if(!region::at(r,data,i*8,p,e)||!region::at(r,p,0,ap,e))return false;
         if(ap==r.image+0x16e4c00){uint64_t uid=0;if(!region::at(r,p,0xb8,uid,e)||!destroyed.insert(uid).second)return fail(e,"path Undo duplicate destroy UID: "+e);}
         else if(ap==r.image+0x178d350){int32_t amount=0;action::PathPoint position{};if(!region::at(r,p,0xb8,amount,e)||!region::at(r,p,0xbc,position,e))return false;
-            if(amount!=op.evidence.path_after.cost||position!=op.request.path.end)return fail(e,"path Undo cash amount/endpoint differs");++cash;}
+            if(amount!=refund)return fail(e,"path Undo refund differs: entry="+std::to_string(amount)+" finished road="+std::to_string(refund)+" charged="+std::to_string(op.evidence.path_after.cost));
+            if(position!=op.request.path.end)return fail(e,"path Undo refund position differs: entry="+json(position).dump()+" requested end="+json(op.request.path.end).dump());++cash;}
         else return fail(e,"path Undo contains unexpected original operation AP="+std::to_string(ap));
     }
     return cash==1&&destroyed==std::set<uint64_t>(op.uids.begin(),op.uids.end())||fail(e,"path Undo destroy set differs from actual new road/node UIDs");
@@ -97,7 +102,7 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     for(size_t i=graph_before.nodes.size();i<graph_after.node_uids.size();++i)op.uids.push_back(graph_after.node_uids[i]);
     float units=0;if(!native_error(release_units(r->image,graph_after.paths.back(),units),"committed Length release readback",e))return unknown();
     if(!std::isfinite(units)||units<0||double(units)>=INT32_MAX||int64_t(op.evidence.terrain_after.release_edits[3])-state.release_edits[3]!=int64_t(std::floor(units))+1){e="path measured Release edit3 differs from original committed Length";return unknown();}
-    if(!inverse(*r,undo_before,undo_after,op,e))return unknown();op.evidence.undo_confirmed=true;
+    if(!inverse(*r,undo_before,undo_after,op,graph_after.paths.back(),op.refund,e))return unknown();op.evidence.undo_confirmed=true;
     json settlement;if(!terrain_settlement::run(*r,request.action_uuid,op.ordered,settlement,e))return unknown();
     if(op.ordered){
         Graph settled;region::LocalView settled_view;uintptr_t settled_global=0;

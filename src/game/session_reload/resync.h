@@ -16,8 +16,9 @@
 namespace mt2mp::game::session_reload::resync {
 // At most `limit` resyncs inside `window_ms`; the next divergence ends the session.
 struct Policy {
-    static constexpr size_t limit=3;
-    static constexpr uint64_t window_ms=30ull*60*1000;
+    // A long game may need a few repairs. Only a world that keeps drifting apart ends the session.
+    static constexpr size_t limit=4;
+    static constexpr uint64_t window_ms=10ull*60*1000;
     std::deque<uint64_t> recent;
     void expire(uint64_t now){while(!recent.empty()&&now-recent.front()>=window_ms)recent.pop_front();}
     bool allowed(uint64_t now){expire(now);return recent.size()<limit;}

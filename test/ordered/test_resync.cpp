@@ -44,10 +44,10 @@ void rejects(){
 }
 void policy(){
     resync::Policy p;const uint64_t minute=60*1000;
-    for(int i=0;i<3;++i){need(p.allowed(i*minute),"resync refused under the limit");p.count(i*minute);}
-    need(!p.allowed(3*minute)&&p.used(3*minute)==3,"fourth resync inside the window allowed");
-    need(p.refusal(3*minute)=="resync limit reached (3 within 30 minutes)","refusal text differs: "+p.refusal(3*minute));
-    need(p.allowed(30*minute)&&p.used(30*minute)==2,"oldest resync did not leave the window");
+    for(int i=0;i<4;++i){need(p.allowed(i*minute),"resync refused under the limit");p.count(i*minute);}
+    need(!p.allowed(4*minute)&&p.used(4*minute)==4,"fifth resync inside the window allowed");
+    need(p.refusal(4*minute)=="resync limit reached (4 within 10 minutes)","refusal text differs: "+p.refusal(4*minute));
+    need(p.allowed(10*minute)&&p.used(10*minute)==3,"oldest resync did not leave the window");
 }
 void bundles(const std::filesystem::path& root){
     std::filesystem::remove_all(root);

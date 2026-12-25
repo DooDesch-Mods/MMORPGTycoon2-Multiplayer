@@ -38,7 +38,8 @@ action::Outcome perform_history(const action::Binding& binding,const action::Req
     const auto& old_order=undo_direction?*source.history_after:*source.history_before;
     const auto& new_order=undo_direction?*source.history_before:*source.history_after;
     const int32_t id=source.request.action==action::Action::RemovePath?source.request.path_delete.region:source.request.path.region;
-    const int32_t price=source.evidence.path_after.cost;
+    // Undo of a new road moves its refund, which can differ from the price that was charged.
+    const int32_t price=source.request.action==action::Action::PlacePath?source.refund:source.evidence.path_after.cost;
     if(price<0){e="Path history original cash amount is negative";return action::Outcome::RejectedNoEffect;}
     const bool destroying=(source.request.action==action::Action::PlacePath)==undo_direction;
     action::Ledger money,expected_money;region::LocalView view;Graph current;uintptr_t global=0,graph_pointer=0;

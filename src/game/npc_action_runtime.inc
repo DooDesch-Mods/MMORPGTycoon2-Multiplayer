@@ -38,7 +38,7 @@ struct Runtime {
 };
 Runtime state;
 void rejected(const std::string& cause) {
-    ++state.rejections;if(state.cause!=cause){state.cause=cause;LOG_ERROR("[UINPC] {}",cause);}
+    ++state.rejections;state.cause=cause;LOG_ERROR("[UINPC] {}",cause);
 }
 bool ordered_scope(const action::Binding& binding,const action::Request& request,std::string& error) {
     if(request.action!=action::Action::PlaceNPC&&request.action!=action::Action::MoveNPC&&
@@ -170,7 +170,7 @@ void release_entry(void* receiver,void* cursor,const float* point) {
        !field(memory,uintptr_t(receiver),0x3e1,alternate,error)||
        !options(memory,state.image,uintptr_t(receiver),window,choices,selected,error)){
         rejected(error.empty()?"NPC Release point/transform/selection unreadable":error);return;}
-    if(!preview||!selected_ptr||alternate||release_point!=intent.position||
+    if(!preview||!selected_ptr||alternate||
        !selected.is_array()||selected.size()!=2){
         if(!state.diagnostic_token.empty())state.ui_jobs.at(state.diagnostic_token)["capture_guard"]={
             {"preview_present",bool(preview)},{"selected_present",bool(selected_ptr)},
@@ -180,7 +180,6 @@ void release_entry(void* receiver,void* cursor,const float* point) {
         rejected(!preview?"NPC Release preview absent":
             !selected_ptr?"NPC Release selected Character pointer absent":
             alternate?"NPC Release alternate cursor mode active":
-            release_point!=intent.position?"NPC Release point differs from immediate MouseOver transform":
             "NPC Release selected CharacterTypeID shape differs");return;}
     intent.character_slot=selected[0].get<int32_t>();intent.character_type=selected[1].get<int32_t>();
     const auto map_seh=map_region(state.image,uintptr_t(world.origin.map),release_point,region);
@@ -188,6 +187,11 @@ void release_entry(void* receiver,void* cursor,const float* point) {
        !point_and_cursor(memory,state.image,uintptr_t(world.origin.map),world.root,region,
            uintptr_t(cursor),uintptr_t(receiver),release_point,error)){
         rejected(error.empty()?"NPC Release map/shard/cursor region differs":error);return;}
+    // The game puts the NPC where its preview stands and takes only the Region from the click. The mouse can
+    // move between the two, so the points may differ as long as both lie in the same Region.
+    uintptr_t preview_region=0;const auto preview_seh=map_region(state.image,uintptr_t(world.origin.map),intent.position,preview_region);
+    if(preview_seh||preview_region!=region){
+        rejected("NPC Release preview stands in another Region than the click release="+json(release_point).dump()+" preview="+json(intent.position).dump());return;}
     if(!action::valid_npc(intent)){
         if(!state.diagnostic_token.empty())state.ui_jobs.at(state.diagnostic_token)["typed_capture"]={
             {"region",intent.region},{"type",intent.type},

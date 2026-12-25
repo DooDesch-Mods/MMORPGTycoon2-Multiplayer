@@ -43,7 +43,7 @@ using RemoveUI=bool(*)(void*,void*);
 struct PendingDelete {action::PathDeleteIntent intent;action::Binding binding;std::string snapshot,token;std::optional<action::Context> context;};
 struct Graph {action::PathState state;std::vector<uintptr_t> paths,nodes;std::vector<uint64_t> path_uids,node_uids;json rows;};
 struct Pending {native::Preview preview;action::Binding binding;std::string snapshot,token;std::optional<action::Context> context;};
-struct Operation {action::Binding binding;action::Request request;action::Evidence evidence;uintptr_t receiver=0;bool attempted=false,confirmed=false,retired=false,constructed=false,ordered=false;unsigned purchases=0;uint32_t exception=0;std::string cause;std::vector<uint64_t> uids;std::optional<path_history_graph::Snapshot> history_before,history_after;uintptr_t history_graph=0;};
+struct Operation {action::Binding binding;action::Request request;action::Evidence evidence;uintptr_t receiver=0;bool attempted=false,confirmed=false,retired=false,constructed=false,ordered=false;unsigned purchases=0;int32_t refund=0;uint32_t exception=0;std::string cause;std::vector<uint64_t> uids;std::optional<path_history_graph::Snapshot> history_before,history_after;uintptr_t history_graph=0;};
 struct Runtime {
     bool attempted=false,ready=false;Press press=nullptr;Purchase purchase=nullptr;RemoveUI remove_ui=nullptr;
     uintptr_t ui_receiver=0;Operation* replay=nullptr;

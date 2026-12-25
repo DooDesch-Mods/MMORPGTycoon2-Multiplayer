@@ -95,15 +95,19 @@ bool read(uintptr_t image,uintptr_t map,const region_saved_identity::Index& save
     if(!mixed_path_native::read_world(r->memory,image,map,world.root,census,error))return false;
     // No path command has established an owner yet: derive initial keys locally,
     // without changing the command registry during this observation.
-    mixed_path_identity::Registry initial;
-    const std::map<uint64_t,std::string>* path_keys=nullptr;
+    mixed_path_identity::Registry names;
     if(paths::owner.snapshot.empty()){
-        if(!initial.seed(snapshot,census,error))return false;path_keys=&initial.keys();
+        if(!names.seed(snapshot,census,error))return false;
     }else{
         if(paths::owner.snapshot!=snapshot)return reject("Path registry belongs to another snapshot");
-        path_keys=&paths::owner.keys.keys();
+        // A road whose placement ended without a confirmed result has no name yet. The world that
+        // repairs the session must still be saved with it, so it gets one here, in this copy only.
+        names=paths::owner.keys;const auto known=names.keys().size();
+        if(!names.adopt(snapshot,census,error))return false;
+        if(names.keys().size()!=known)
+            LOG_WARN("[Snapshot] Paths or Intersections without a confirmed action={}",names.keys().size()-known);
     }
-    if(!mixed_path_graph::build(census,*path_keys,graph,error))return false;
+    if(!mixed_path_graph::build(census,names.keys(),graph,error))return false;
     // Native history can reorder buckets. Canonical identities own comparison.
     for(const auto* name:{"paths","nodes","remote"})std::sort(graph.rows.at(name).begin(),graph.rows.at(name).end());
     if(!current())return false;
