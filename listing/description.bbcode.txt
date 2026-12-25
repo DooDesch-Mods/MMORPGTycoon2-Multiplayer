@@ -3,7 +3,7 @@ Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
-[b]Early beta:[/b] loading, creating and joining a world together works with two players. Beta 44 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
+[b]Early beta:[/b] loading, creating and joining a world together works with two players. Most tools of the game are shared, and many of them are new in co-op. Expect bugs and keep a copy of your save.
 
 <!-- status:gate:begin -->
 [b]Needs game build 26719430 and Framework Runtime 0.8.5 or newer. Every player needs the same version.[/b]
@@ -47,6 +47,8 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 
 [size=5][b]Good to know[/b][/size]
 [list]
+[*][b]Known bugs in Beta 44:[/b] building a road can end the co-op session, and NPCs cannot be placed in co-op. Fixes are planned for the next beta.
+[*]Framework Runtime 0.9.3 is recommended. Some larger worlds need it in co-op.
 [*]So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 [*]A very large world (about 120 MB) needs about 5.5 GB of memory per game.
 [*]Saves from 2023 versions of the game do not load.
