@@ -69,6 +69,16 @@ int main(){try{unsigned n=0;std::string e;Memory m;setup(m);qr::Witness before,a
         if(mode==0)bad.set(a0+0xf8,uintptr_t(0));if(mode==1)bad.set(owner_a+0x1000,uintptr_t(0));
         if(mode==2)bad.set(a1+0x84,int32_t(0));if(mode==3)bad.bytes.erase(a2+0xf0);
         qr::Witness value;e.clear();need(!read(bad,value,e)&&!e.empty(),"invalid Quest ownership or unreadable field accepted");++n;}
+    // A world whose quest givers have no Quest yet has no QuestManager.
+    {Memory none;setup(none);none.set(image+0x13eb410,uintptr_t(0));none.set(owner_a+0x870,int32_t(0));
+        qr::Witness value,again;need(read(none,value,e)&&value.quests.empty()&&!value.manager,"world without a QuestManager refused: "+e);++n;
+        need(read(none,again,e,&value)&&qr::survivors(value,again,e)&&qr::absent(none,image,value,e),"questless Monster removal refused: "+e);++n;
+        need(!read(none,again,e,&before),"disappeared QuestManager accepted");++n;
+        q::State state;const auto key=[](uintptr_t,std::string&,std::string&){return true;};
+        need(q::read(none,image,owner_a,key,state,e)&&state.records.empty(),"quest giver without a Quest refused: "+e);++n;
+        need(!q::read(none,image,owner_b,key,state,e),"Quests without a QuestManager accepted");++n;
+        mt2mp::npc_quest_retirement::State retired;
+        need(!mt2mp::npc_quest_retirement::read(none,image,{a0},retired,e),"saved Quest without a QuestManager accepted");++n;}
     // Exercise the actual inverse reader with all records retained once per owner.
     constexpr uintptr_t inv=0x70000,data=0x71000;Memory inverse;
     inverse.zero(inv,0xe0);inverse.set(inv,image+0x17196d0);inverse.set(inv+0xb8,before.owners.at(owner_a).uid);

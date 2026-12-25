@@ -25,6 +25,8 @@ bool read(Memory& m,uintptr_t image,uintptr_t object,const std::string& target,
     out={};npc_quest_retirement::State manager;
     if(!npc_quest_retirement::read(m,image,{},manager,e))return false;
     if(manager.manager_count>4096)return fail(e,"Monster Quest global count exceeds bound");
+    // A world without any Quest so far has no manager, so no Quest can target the monster.
+    if(!manager.manager)return !previous||(!previous->manager&&previous->owners.empty())||fail(e,"Monster Quest manager disappeared");
     out.manager=manager.manager;uintptr_t data=0;
     if(!q::get(m,out.manager,0x30,data,"Monster Quest global array",e)||
        !q::get(m,out.manager,0x48,out.completed,"Monster Quest completed count",e))return false;

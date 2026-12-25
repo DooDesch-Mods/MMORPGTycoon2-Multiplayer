@@ -1,6 +1,7 @@
 #include "typed_action/action_session.h"
 #include <bit>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace a=mt2mp::action_session;
@@ -132,6 +133,18 @@ int main()try{
     text=j.dump();
     need(!a::decode(reinterpret_cast<const uint8_t*>(text.data()),text.size(),decoded,error),
          "Pass decoder accepted nonfinite preview bit pattern");
+    // A road carries every segment between its waypoints, up to the ten the game's tool holds.
+    a::Message road;road.kind=a::Kind::Request;road.session=1;
+    {auto& r=road.request;r.action=a::Action::PlacePath;r.peer=1;r.sequence=1;r.host_revision=1;r.action_uuid=uuid;r.snapshot_uuid=snapshot;
+     r.canonical_record_key="action:"+uuid;r.path.region=17;r.path.start={0,0,0};r.path.end={20,0,10};r.path.quoted_length=30;
+     r.path.bends={{0,0,0,1,0,0,10,0,0,1,0,0}};r.path.spline={10,0,0,1,0,0,20,0,10,1,0,0};r.path.preview={r.path.start,{10,0,0},r.path.end};}
+    need(roundtrip(road,wire,error),"Road with a bend roundtrip: "+error);
+    need(a::path_waypoint(road.request.path.bends[0])==a::PathPoint{10,0,0},"Road waypoint is not the end of its segment");
+    j=nlohmann::json::parse(wire);need(j.at("request").at("path").at("bends").size()==1,"Road bend omitted from the packet");
+    auto straight=road;straight.request.path.bends.clear();need(roundtrip(straight,wire,error),"Straight road roundtrip: "+error);
+    auto longest=road;longest.request.path.bends.resize(9,road.request.path.bends[0]);need(roundtrip(longest,wire,error),"Road of ten segments roundtrip: "+error);
+    refused(longest,[](auto& value){value.request.path.bends.push_back({});},"Road of eleven segments accepted");
+    refused(road,[](auto& value){value.request.path.bends[0][6]=std::numeric_limits<float>::quiet_NaN();},"Nonfinite road waypoint accepted");
     std::cout<<checks<<" Wall/Pass transport and native receipt checks passed\n";
     return 0;
 }catch(const std::exception& cause){std::cerr<<"Wall/Pass protocol failure: "<<cause.what()<<'\n';return 1;}

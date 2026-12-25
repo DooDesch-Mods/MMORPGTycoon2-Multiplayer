@@ -28,7 +28,7 @@ inline bool quest_owners(npc_census::Memory& memory,uintptr_t image,uintptr_t np
        !get(memory,npc,0x870,count,"owner Quest count",error)||
        !get(memory,npc,0x874,capacity,"owner Quest capacity",error)||
        !get(memory,image,0x13eb410,manager,"owner QuestManager singleton",error))return false;
-    if(ap!=image+0x1748d20||type!=0||!proxy||!manager||count!=expected_count||
+    if(ap!=image+0x1748d20||type!=0||!proxy||(count&&!manager)||count!=expected_count||
        capacity<count||capacity>100000||(count&&!entries)||
        entries>UINTPTR_MAX-size_t(count)*sizeof(uintptr_t))
         return reject(error,"NPC Hoststate Quest owner class, type, array or count differs");

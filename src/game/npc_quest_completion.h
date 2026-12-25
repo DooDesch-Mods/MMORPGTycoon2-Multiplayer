@@ -29,6 +29,8 @@ bool read(npc_census::Memory& memory,uintptr_t image,const Owners& owners,const 
     Snapshot value;value.manager=census.manager;
     if(size_t(census.manager_count)!=expected.size())return fail(e,"Quest completion global coverage actual="+
         std::to_string(census.manager_count)+" canonical="+std::to_string(expected.size()));
+    // A world without any Quest so far has no manager, so nothing is completed either.
+    if(!value.manager){out=std::move(value);e.clear();return true;}
     if(!get(memory,value.manager,0x30,value.data,"completion array",e)||
        !get(memory,value.manager,0x3c,value.capacity,"completion capacity",e)||
        !get(memory,value.manager,0x48,value.completed,"completion aggregate",e))return false;

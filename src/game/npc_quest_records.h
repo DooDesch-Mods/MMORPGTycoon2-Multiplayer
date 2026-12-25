@@ -166,7 +166,9 @@ bool read(npc_census::Memory& memory,uintptr_t image,uintptr_t npc,
        !get(memory,npc,0x870,count,"NPC Quest count",error)||
        !get(memory,npc,0x874,capacity,"NPC Quest capacity",error)||
        !get(memory,image,0x13eb410,manager,"QuestManager singleton",error))return false;
-    if(npc_ap!=image+0x1748d20||npc_type!=0||!npc_proxy||!manager||
+    // The game creates its QuestManager with the first Quest of a world, so a world whose quest givers
+    // have no Quest yet has none.
+    if(npc_ap!=image+0x1748d20||npc_type!=0||!npc_proxy||(count&&!manager)||
        count<0||capacity<count||capacity>100000||
        (count&&!entries)||entries>UINTPTR_MAX-size_t(count)*8)
         return reject(error,"Quest NPC class, type, list or manager differs");
