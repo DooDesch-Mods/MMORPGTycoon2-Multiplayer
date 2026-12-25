@@ -19,7 +19,7 @@ void Core::fail_pending() {
 void Core::configure(uint64_t session, uint8_t local, uint8_t mask, uint64_t admission) {
     if (!session || local < 1 || local > 4 || !(mask & bit(local)) || !admission) {
         if (admission_ && !blocked_) pending_error_ = "Chat: Lobby oder Verbindung nicht mehr verfügbar";
-        fail_pending(); ready_mask_ = mask_ = 0; if (admission_) blocked_ = true; return;
+        fail_pending(); ready_mask_ = mask_ = lost_mask_ = 0; if (admission_) blocked_ = true; return;
     }
     const bool different_wire = session_ != session || local_ != local;
     if (different_wire || admission_ != admission) {
@@ -28,13 +28,17 @@ void Core::configure(uint64_t session, uint8_t local, uint8_t mask, uint64_t adm
         if (different_wire) { peer_challenge_ = {}; last_conversation_ = 0; }
         session_ = session; local_ = local; admission_ = admission;
         conversation_ = local == 1 ? admission : 0;
-        ready_mask_ = local == 1 ? uint8_t(1) : uint8_t(0); blocked_ = false;
+        ready_mask_ = local == 1 ? uint8_t(1) : uint8_t(0); lost_mask_ = 0; blocked_ = false;
         pending_error_.clear();
     }
-    // Membership loss cannot silently shrink a message's required recipients.
-    if (ready_mask_ & uint8_t(~mask)) {
-        if (!blocked_) pending_error_ = "Chat: bestätigter Empfänger hat die Verbindung verlassen";
-        fail_pending(); blocked_ = true;
+    // Without its Host a Client has no conversation. The Host talks on with the players who are still there;
+    // the next tick settles the messages that wait for a departed one.
+    if (const auto lost = uint8_t(ready_mask_ & ~mask)) {
+        if (local_ == 1) lose(lost);
+        else {
+            if (!blocked_) pending_error_ = "Chat: bestätigter Empfänger hat die Verbindung verlassen";
+            fail_pending(); blocked_ = true;
+        }
     }
     mask_ = mask;
 }
@@ -44,7 +48,7 @@ bool Core::send_packet(Packet packet, uint8_t target, const Send& send, std::str
     std::vector<uint8_t> bytes;
     if (!encode(packet, bytes, error)) return false;
     if (!send(bytes.data(), uint32_t(bytes.size()), target)) {
-        blocked_ = true; fail_pending();
+        if (local_ == 1) lose(bit(target)); else { blocked_ = true; fail_pending(); }
         error = "Chat: Transport hat Paket für Peer " + std::to_string(target) + " abgelehnt";
         return false;
     }
@@ -61,7 +65,7 @@ bool Core::retire(const Send& send, std::string& error) {
             if (!send_packet(packet, peer, send, cause) && first.empty()) first = cause;
         }
     }
-    fail_pending(); blocked_ = true; ready_mask_ = 0;
+    fail_pending(); blocked_ = true; ready_mask_ = lost_mask_ = 0;
     error = first; return error.empty();
 }
 bool Core::room(std::string& error, bool incoming) {
@@ -115,26 +119,39 @@ bool Core::commit(Entry& entry, const Send& send, std::string& error, std::chron
     entry.ack_mask = uint8_t(entry.expected_mask & 1);
     entry.sent_at = now;
     const Packet packet = message(Kind::Message, entry);
+    // A player the transport refuses is lost to the chat; everybody else still gets the message.
+    std::string refused;
     for (uint8_t peer = 2; peer <= 4; ++peer) if (ready_mask_ & bit(peer)) {
         // The origin also receives this echo, which assigns its transcript position.
-        if (!send_packet(packet, peer, send, error)) return false;
+        std::string cause;
+        if (!send_packet(packet, peer, send, cause) && refused.empty()) refused = cause;
     }
+    if (!refused.empty()) { error = refused; return false; }
     if (entry.ack_mask == entry.expected_mask) return complete(entry, send, error);
     return true;
 }
+void Core::lose(uint8_t peers) { ready_mask_ &= uint8_t(~peers); lost_mask_ |= peers; }
 bool Core::depart(uint8_t peer, const Send& send, std::string& error) {
-    ready_mask_ &= uint8_t(~bit(peer));
+    ready_mask_ &= uint8_t(~bit(peer)); lost_mask_ &= uint8_t(~bit(peer));
+    // The host's own message that no player is left to read was not delivered to anybody.
+    if (ready_mask_ == 1) for (auto& entry : entries_)
+        if (entry.origin == local_ && !entry.host_order && entry.delivery == Delivery::Queued) entry.delivery = Delivery::Failed;
+    bool settled = true; std::string first;
     for (auto& entry : entries_) if (pending(entry) &&
         (entry.origin == peer || ((entry.expected_mask & bit(peer)) && !(entry.ack_mask & bit(peer))))) {
-        entry.delivery = Delivery::Failed;
-        if (!complete(entry, send, error)) return false;
+        // The Host has read the messages of others, so only its own can count as not delivered here.
+        if (entry.origin == local_) entry.delivery = Delivery::Failed;
+        std::string cause;
+        if (!complete(entry, send, cause)) { settled = false; if (first.empty()) first = cause; }
     }
-    return true;
+    if (!settled) error = first;
+    return settled;
 }
 bool Core::tick(const Send& send, std::string& error, std::chrono::steady_clock::time_point now) {
     error.clear();
     if (!pending_error_.empty()) { error = std::move(pending_error_); pending_error_.clear(); return false; }
     if (!admission_ || blocked_ || !mask_) return true;
+    for (uint8_t peer = 2; peer <= 4; ++peer) if ((lost_mask_ & bit(peer)) && !depart(peer, send, error)) return false;
     if (local_ != 1 && !conversation_) {
         if (last_hello_ == std::chrono::steady_clock::time_point{} || now - last_hello_ >= std::chrono::seconds(1)) {
             Packet hello; hello.kind = Kind::Hello; hello.origin = local_;
