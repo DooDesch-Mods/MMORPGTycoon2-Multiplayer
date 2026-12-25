@@ -166,14 +166,18 @@ bool read(npc_census::Memory& memory,uintptr_t image,uintptr_t npc,
        !get(memory,npc,0x870,count,"NPC Quest count",error)||
        !get(memory,npc,0x874,capacity,"NPC Quest capacity",error)||
        !get(memory,image,0x13eb410,manager,"QuestManager singleton",error))return false;
-    // The game creates its QuestManager with the first Quest of a world, so a world whose quest givers
-    // have no Quest yet has none.
-    if(npc_ap!=image+0x1748d20||npc_type!=0||!npc_proxy||(count&&!manager)||
+    // The game creates the QuestManager of a world and the weak proxy of a quest giver with the first Quest,
+    // so a quest giver without a Quest can lack both, for example after loading.
+    if(npc_ap!=image+0x1748d20||npc_type!=0||(count&&(!npc_proxy||!manager))||
        count<0||capacity<count||capacity>100000||
        (count&&!entries)||entries>UINTPTR_MAX-size_t(count)*8)
-        return reject(error,"Quest NPC class, type, list or manager differs");
-    if(!get(memory,npc_proxy,0,owner_target,"NPC weak target",error)||
-       owner_target!=npc+0x20)
+        return reject(error,"Quest NPC class, type, list or manager differs class_matches="+
+            std::to_string(npc_ap==image+0x1748d20)+" type="+std::to_string(npc_type)+
+            " proxy="+std::to_string(npc_proxy!=0)+" manager="+std::to_string(manager!=0)+
+            " count="+std::to_string(count)+" capacity="+std::to_string(capacity)+
+            " list="+std::to_string(entries!=0));
+    if(npc_proxy&&(!get(memory,npc_proxy,0,owner_target,"NPC weak target",error)||
+       owner_target!=npc+0x20))
         return reject(error,"Quest NPC weak target differs");
     State result;std::set<uintptr_t> seen_quests;std::set<int32_t> seen_sequences;
     for(int32_t index=0;index<count;++index){
