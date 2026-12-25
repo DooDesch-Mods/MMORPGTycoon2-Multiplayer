@@ -46,18 +46,18 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 ## Status
 
 <!-- status:summary:begin -->
-**Early beta: 17% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
+**Early beta: 18% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.45 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.45)
+Multiplayer 0.1.0-beta.46 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.46)
 
-![Co-op status of Multiplayer 0.1.0-beta.45: 17% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.46: 18% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
 | 🟩 Works | 16 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta, before the game update. |
-| 🟨 Partly works | 13 | Some parts work, others are limited or await reports (the note says which). |
-| 🟧 Awaiting reports | 100 | The mod shares it. No two players have confirmed it so far. |
+| 🟨 Partly works | 16 | Some parts work, others are limited or await reports (the note says which). |
+| 🟧 Awaiting reports | 97 | The mod shares it. No two players have confirmed it so far. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -107,9 +107,12 @@ Some parts work, others are limited or await reports (the note says which).
 - **Leave the game or lobby** - Leaving a running game works. Reports wanted: leaving a lobby.
 - **Host leaves or crashes** - A host crash or failure shows its cause to everyone. Reports wanted: a normal host leave.
 - **Connection lost notice** - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
+- **Place a building** - Placing an inn matched in both games. Reports wanted: other building types.
+- **Paint scenery with a brush** - Painting scenery matched in both games. Reports wanted: larger areas.
 - **Build the server network** - Picking any Network tool keeps the session running. Reports wanted: placing network parts.
 - **Buy a region** - Buying one region matched in both games. You need it before you can paint terrain.
 - **Place, move and remove a monster** - Placing an elite monster works. Reports wanted: moving and removing.
+- **Place, move and remove NPCs** - Placing a guard and a quest giver matched in both games. Reports wanted: moving and removing.
 - **Set a building's service price** - Changing an Inn price works. Reports wanted: flight and teleporter prices.
 - **Edit the MMO logo** - Changing the logo text style and applying it works. Reports wanted: other logo parts.
 
@@ -136,7 +139,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **A friend leaves mid-game** (Works) - The others play on without a reload, also a host who is left alone. The friend can join again.
 - **Connection lost notice** (Partly works) - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
 - **Rejoin after a game crash or restart** (Needs retest) - Rejoining after restarting the game worked in Beta 25.
-- **Place a building** (Awaiting reports) - Placing an Inn worked in Beta 27. Reports wanted: other building types.
+- **Place a building** (Partly works) - Placing an inn matched in both games. Reports wanted: other building types.
 - **Move several objects at once** (Needs retest) - Moving several objects with undo worked in Beta 26.
 - **Group and ungroup objects** (Needs retest) - Grouping and ungrouping with undo worked in Beta 26.
 - **Paint terrain styles** (Works) - Painting terrain works. You need to own the region first.
@@ -156,10 +159,10 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Play a large world** (Unknown) - A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.
 - **Pause and game speed** (Awaiting reports) - Normal speed was shared in Beta 27. Reports wanted: pause and fast speeds.
 - **Play the tutorial together** (Awaiting reports) - The first steps seemed to work in an informal run. Most of it was never played by two.
-- **Draw a road** (Awaiting reports) - Simple roads are shared.
+- **Draw a road** (Awaiting reports) - Shared, also with bends.
 - **Delete a road** (Awaiting reports) - Shared.
 
-89 more features are shared and await reports, and 14 are not known yet. The [full list](#all-features) has them all.
+87 more features are shared and await reports, and 14 are not known yet. The [full list](#all-features) has them all.
 <!-- status:summary:end -->
 
 ## Report a problem
@@ -255,11 +258,11 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Buildings
 
-6% proven, 100% built.
+13% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Place a building | 🟧 Awaiting reports | Placing an Inn worked in Beta 27. Reports wanted: other building types. | Beta 27, game build 24993678 |
+| Place a building | 🟨 Partly works | Placing an inn matched in both games. Reports wanted: other building types. | Beta 45, game build 26719430 |
 | Move a building | 🟧 Awaiting reports | Shared. | - |
 | Remove a building or object | 🟧 Awaiting reports | Shared. | - |
 | Switch a building on or off | 🟧 Awaiting reports | Shared. | - |
@@ -284,14 +287,14 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Scenery and groups
 
-7% proven, 100% built.
+14% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Place scenery | 🟧 Awaiting reports | Shared. | - |
 | Move or remove one scenery piece | 🟧 Awaiting reports | Moving with multi-select worked in Beta 26. Single moves are untried. | - |
 | Erase scenery with one click | 🟧 Awaiting reports | Shared. | - |
-| Paint scenery with a brush | 🟧 Awaiting reports | Shared. | - |
+| Paint scenery with a brush | 🟨 Partly works | Painting scenery matched in both games. Reports wanted: larger areas. | Beta 45, game build 26719430 |
 | Erase scenery with a brush | 🟧 Awaiting reports | Shared. | - |
 | Group and ungroup objects | 🟦 Needs retest | Grouping and ungrouping with undo worked in Beta 26. | Beta 26, game build 24993678 |
 | Move or remove a whole group | 🟧 Awaiting reports | Shared. | - |
@@ -304,7 +307,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 |---|---|---|---|
 | Paint terrain styles | 🟩 Works | Painting terrain works. You need to own the region first. | Beta 33, game build 26719430 |
 | Raise or lower the ground | 🟧 Awaiting reports | Shared. | - |
-| Draw a road | 🟧 Awaiting reports | Simple roads are shared. | - |
+| Draw a road | 🟧 Awaiting reports | Shared, also with bends. | - |
 | Delete a road | 🟧 Awaiting reports | Shared. | - |
 | Build walls and passes | 🟧 Awaiting reports | Shared. | - |
 | Remove walls and passes | 🟧 Awaiting reports | Shared. | - |
@@ -330,7 +333,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Monsters and NPCs
 
-18% proven, 82% built.
+23% proven, 82% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -340,7 +343,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Place a guard | 🟧 Awaiting reports | Shared. | - |
 | Place a boss | 🟧 Awaiting reports | Shared. | - |
 | Monsters fight, roam and respawn | ⬜ Unknown | Not known yet whether fights and respawns stay the same for both. | - |
-| Place, move and remove NPCs | 🟧 Awaiting reports | Shared. | - |
+| Place, move and remove NPCs | 🟨 Partly works | Placing a guard and a quest giver matched in both games. Reports wanted: moving and removing. | Beta 45, game build 26719430 |
 | Rename an NPC and set online status | 🟦 Needs retest | Renaming an NPC and setting it online worked in Beta 28. | Beta 28, game build 24993678 |
 | Other NPC settings | ⬜ Unknown | Not known yet. | - |
 | Heal, kill, warn, ban or respawn actors | 🟧 Awaiting reports | Shared. | - |
