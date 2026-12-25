@@ -367,6 +367,35 @@ void ordered_edit_cases(){
     }
     ordered=false;
 }
+void family_cases(){
+    using A=action::Action;using action::tick_commands::ordered_dungeon_action;
+    for(const bool world:{false,true}){
+        for(const auto kind:{A::PlaceBuilding,A::MoveBuilding,A::RemoveSnapshotBuilding,A::UndoBuilding,A::RedoBuilding}){
+            auto value=dto::request(kind,world);value.building=dto::object(world);
+            need(ordered_dungeon_action(value),"Entrance or Portal action was refused");
+            value.dungeon_scene="foreign/template";need(!ordered_dungeon_action(value),"Foreign scene was admitted");
+        }
+        auto wrong=dto::request(A::MoveBuilding,world);wrong.building=dto::object(!world);
+        need(!ordered_dungeon_action(wrong),"Move admitted the Building of the other scene family");
+    }
+}
+// Undo of a Remove brings the Portal back and Redo removes it again, each once and from its retained source.
+void ordered_history_cases(){
+    for(bool peer:{false,true}){
+        auto engine=setup_edit(peer,false);std::string error;const auto start=ledger;
+        need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Confirmed,error);
+        auto source=request.action_uuid;
+        for(const auto kind:{action::Action::UndoBuilding,action::Action::RedoBuilding}){
+            need(engine->retire_dungeon_building({1,2},request,error),error);
+            contained_request(kind);consume(*engine,source);
+            need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::Confirmed,error);
+            need(engine->world_.rows().at(contained_key).state.alive==(kind==action::Action::UndoBuilding)&&
+                 ledger.cash==start.cash+(kind==action::Action::UndoBuilding?0:25),"Portal history lost its lifetime or cash");
+            source=request.action_uuid;
+        }
+    }
+    ordered=false;
+}
 void ordered_cases(){
     for(bool portal:{false,true})for(bool peer:{false,true}){
         auto engine=setup(peer);ordered=true;std::string error;
@@ -420,7 +449,7 @@ void ordered_cases(){
     ordered=false;
 }
 void cases(){
-    ordered_edit_cases();
+    ordered_edit_cases();family_cases();ordered_history_cases();
     // Without a consumed ordered command no Dungeon Building original runs.
     auto engine=setup(false);std::string error;
     need(engine->perform_dungeon_building({1,2},request,error)==action::Outcome::RejectedNoEffect&&originals==0&&
