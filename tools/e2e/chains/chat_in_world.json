@@ -13,6 +13,7 @@
     {"block": "chat", "peer": "host"},
     {"block": "chat", "peer": "client-1"},
     {"block": "open_app", "peer": "host"},
+    {"block": "pause", "seconds": 2},
     {"block": "screenshot", "peer": "host", "path": "host-chat.png"},
     {"block": "digest_equal"},
     {"block": "kill_peer", "peer": "client-1"},
