@@ -48,16 +48,16 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 <!-- status:summary:begin -->
 **Early beta: 18% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.46 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.46)
+Multiplayer 0.1.0-beta.47 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.47)
 
-![Co-op status of Multiplayer 0.1.0-beta.46: 18% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.47: 18% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
 | 🟩 Works | 16 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta, before the game update. |
-| 🟨 Partly works | 16 | Some parts work, others are limited or await reports (the note says which). |
-| 🟧 Awaiting reports | 97 | The mod shares it. No two players have confirmed it so far. |
+| 🟨 Partly works | 17 | Some parts work, others are limited or await reports (the note says which). |
+| 🟧 Awaiting reports | 96 | The mod shares it. No two players have confirmed it so far. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -109,6 +109,7 @@ Some parts work, others are limited or await reports (the note says which).
 - **Connection lost notice** - A lost host is named and leaving works. Reports wanted: leaving while a world loads.
 - **Place a building** - Placing an inn matched in both games. Reports wanted: other building types.
 - **Paint scenery with a brush** - Painting scenery matched in both games. Reports wanted: larger areas.
+- **Draw a road** - Placing a road with a bend matched in both games. Reports wanted: crossings and long roads.
 - **Build the server network** - Picking any Network tool keeps the session running. Reports wanted: placing network parts.
 - **Buy a region** - Buying one region matched in both games. You need it before you can paint terrain.
 - **Place, move and remove a monster** - Placing an elite monster works. Reports wanted: moving and removing.
@@ -159,7 +160,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Play a large world** (Unknown) - A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.
 - **Pause and game speed** (Awaiting reports) - Normal speed was shared in Beta 27. Reports wanted: pause and fast speeds.
 - **Play the tutorial together** (Awaiting reports) - The first steps seemed to work in an informal run. Most of it was never played by two.
-- **Draw a road** (Awaiting reports) - Shared, also with bends.
+- **Draw a road** (Partly works) - Placing a road with a bend matched in both games. Reports wanted: crossings and long roads.
 - **Delete a road** (Awaiting reports) - Shared.
 
 87 more features are shared and await reports, and 14 are not known yet. The [full list](#all-features) has them all.
@@ -209,7 +210,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Load a saved world together | 🟩 Works | Loading a saved world together works, also by clicking its row. | Beta 33, game build 26719430 |
+| Load a saved world together | 🟩 Works | Loading a saved world together works, also by clicking its row. | Beta 47, game build 26719430 |
 | Create a new world together | 🟩 Works | Creating a new world together works, also with a finished tutorial. | Beta 33, game build 26719430 |
 | Receive the Host's world | 🟩 Works | Small worlds arrive and load on the friend's PC. | Beta 33, game build 26719430 |
 | Start together with matching worlds | 🟩 Works | Both games check that they have the same world before play starts. | Beta 33, game build 26719430 |
@@ -301,13 +302,13 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Terrain, roads and districts
 
-14% proven, 100% built.
+18% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Paint terrain styles | 🟩 Works | Painting terrain works. You need to own the region first. | Beta 33, game build 26719430 |
 | Raise or lower the ground | 🟧 Awaiting reports | Shared. | - |
-| Draw a road | 🟧 Awaiting reports | Shared, also with bends. | - |
+| Draw a road | 🟨 Partly works | Placing a road with a bend matched in both games. Reports wanted: crossings and long roads. | Beta 46, game build 26719430 |
 | Delete a road | 🟧 Awaiting reports | Shared. | - |
 | Build walls and passes | 🟧 Awaiting reports | Shared. | - |
 | Remove walls and passes | 🟧 Awaiting reports | Shared. | - |

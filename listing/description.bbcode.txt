@@ -20,7 +20,7 @@ Build one MMO world together over Steam. Early beta.
 [list]
 [*][color=#2E9E5B][b]Works[/b][/color]: Open the Multiplayer window, Chat with other players, Load a saved world together, Create a new world together, Receive the Host's world, Start together with matching worlds and 10 more.
 [*][color=#2A9D8F][b]Needs retest[/b][/color]: 5 features that worked in an earlier beta.
-[*][color=#E0A800][b]Partly works[/b][/color] 16, [color=#E07B00][b]Awaiting reports[/b][/color] 97, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
+[*][color=#E0A800][b]Partly works[/b][/color] 17, [color=#E07B00][b]Awaiting reports[/b][/color] 96, [color=#C0392B][b]Not in co-op yet[/b][/color] 0.
 [/list]
 [url=https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer#what-works-in-co-op]Full list on GitHub[/url]
 
