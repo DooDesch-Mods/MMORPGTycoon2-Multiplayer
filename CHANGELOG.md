@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-beta.45
+
+Changes for playing a new map together: roads, NPCs, chat and long sessions. Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Changed
+
+- Hiring and firing developers and editing dungeon buildings no longer stop after 64 actions in one session.
+- A session now ends only after 4 world repairs within 10 minutes. Before, 3 within 30 minutes ended it.
+
+### Fixed
+
+- Building a road could end the session, because the mod expected a different refund for the road than the game gives.
+- Placing an NPC was refused when the mouse moved a little during the click.
+- Chat messages written in a running world stayed on "Sending".
+- When a player loses the connection, the chat goes on for everybody else.
+
+### Known issues
+
+- With MT2 Mod Framework 0.9.1 or older, loading some larger worlds together can stop and never finish. Version 0.9.2 fixes this.
+- Some larger worlds, for example an older save of Worlds of Titans, need MT2 Mod Framework 0.9.3 or newer in co-op. With an older version the session ends after loading with "The shared worlds did not match".
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players are new. Reports with real Steam accounts help most.
+- Very large saved worlds (about 120 MB) need about 5.5 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 45 and MT2 Mod Framework Runtime 0.8.5 or newer on game build 26719430; 0.9.3 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.44
 
 Leaving a running world no longer reloads it for the others, and a third or fourth player can join it. Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).

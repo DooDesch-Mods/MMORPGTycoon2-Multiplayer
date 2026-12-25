@@ -48,9 +48,9 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 <!-- status:summary:begin -->
 **Early beta: 17% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
-Multiplayer 0.1.0-beta.44 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.44)
+Multiplayer 0.1.0-beta.45 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.45)
 
-![Co-op status of Multiplayer 0.1.0-beta.44: 17% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.45: 17% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
@@ -280,7 +280,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Developers build modular buildings | ⬜ Unknown | Not known yet whether developers build them the same for both players. | - |
 | Right-click block removal | 🟧 Awaiting reports | Shared. | - |
 | Change a modular building's theme | ⬜ Unknown | The game has no window for it on a finished building. | - |
-| Save and reload a modular world | 🟧 Awaiting reports | Loading a world with modular buildings is untried. Editing them is blocked. | - |
+| Save and reload a modular world | 🟧 Awaiting reports | Loading a world with modular buildings is untried. | - |
 
 ### Scenery and groups
 
@@ -321,7 +321,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
 | Buy a region | 🟨 Partly works | Buying one region matched in both games. You need it before you can paint terrain. | Beta 39, game build 26719430 |
-| Sell a region | 🟧 Awaiting reports | Shared. Undo of a sale is blocked. | - |
+| Sell a region | 🟧 Awaiting reports | Shared. Undo of a sale is shared too. | - |
 | Choose a region's landscape type | 🟧 Awaiting reports | Shared. | - |
 | Set region terrain style slots | 🟧 Awaiting reports | Shared. | - |
 | Set region levels | 🟧 Awaiting reports | Shared. | - |
@@ -354,9 +354,9 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 |---|---|---|---|
 | Create, rename and delete quests | 🟧 Awaiting reports | Worked in Beta 29. | Beta 29, game build 24993678 |
 | Set quest kill counts and rewards | 🟧 Awaiting reports | Shared. | - |
-| Choose a quest destination | 🟧 Awaiting reports | Buildings in the same region are shared. NPC and monster targets are blocked. | - |
+| Choose a quest destination | 🟧 Awaiting reports | Buildings in the same region are shared. NPC and monster targets are shared too. | - |
 | Quests end when their monster is removed | 🟧 Awaiting reports | Shared. | - |
-| Quest progress and completion | ⬜ Unknown | Each game runs quests on its own. Never compared. Quest undo is blocked. | - |
+| Quest progress and completion | ⬜ Unknown | Each game runs quests on its own. Never compared. | - |
 
 ### Character design
 
