@@ -1,5 +1,6 @@
 #include "mt2mp/core/framework_runtime.h"
 #include "framework_version.h"
+#include "world_copies.h"
 #include "mt2mp/core/game_update_pair.h"
 #include "mt2mp/core/framework_input.h"
 #include "mt2mp/core/dll_main.h"
@@ -228,6 +229,7 @@ void prepare() {
     if(!state.pair_token)throw std::runtime_error("Framework actual Multiplayer GameUpdate pair registration failed");
     state.ready=true;
     publish_instance();
+    world_copies::start(state.paths.diagnostics,state.paths.game_data);
     LOG_INFO("[Framework] Multiplayer GameUpdate callbacks installed; required game-thread initialization pending");
 }
 void MT2FW_CALL update(void* owner,const char*,size_t) noexcept {
@@ -262,6 +264,7 @@ void MT2FW_CALL stop(void* owner,const char*,size_t) noexcept {
         once("stop Steam transport",[]{net::SteamNetworking::instance().shutdown();});
         once("stop local transport",[]{net::SidecarClient::instance().shutdown();});
         // Worker threads end here, also when the stop arrives mid-frame and retirement waits.
+        once("stop world copy cleaning",[]{world_copies::shutdown();});
         if(state.reporting_started)stop_reporting();
         if(state.entered_frames){LOG_INFO("[Framework] Stop waits for entered Multiplayer frames count={}",state.entered_frames);return;}
         retire();

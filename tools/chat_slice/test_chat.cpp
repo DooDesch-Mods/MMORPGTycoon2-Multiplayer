@@ -196,7 +196,43 @@ int main() {
 
     Fixture failed(2); failed.join(); assert(failed.nodes[1].submit("Fehler", error));
     assert(!failed.nodes[1].tick([](const uint8_t*, uint32_t, uint64_t) { return false; }, error));
-    assert(failed.nodes[1].retired() && failed.nodes[1].entries()[0].delivery == Delivery::Failed);
+    assert(!failed.nodes[1].retired() && !failed.nodes[1].connected());
+    assert(failed.nodes[1].tick(failed.send(1), error) && failed.nodes[1].entries()[0].delivery == Delivery::Failed);
+
+    // A confirmed player disappears without Leave: the Host settles what waits for it and talks on with the rest.
+    Fixture vanished(3); vanished.join(); vanished.submit(2, "an alle"); vanished.submit(1, "vom Host");
+    std::deque<Frame> unread;
+    while (!vanished.frames.empty()) {
+        const auto frame = vanished.frames.front(); vanished.frames.pop_front();
+        if (frame.target == 3) unread.push_back(frame); else assert(vanished.deliver(frame));
+    }
+    assert(unread.size() == 2 && vanished.nodes[2].entries().back().delivery == Delivery::Queued);
+    vanished.nodes[1].configure(99, 1, 3, 1);
+    assert(vanished.nodes[1].connected() && !vanished.nodes[1].retired());
+    assert(vanished.nodes[1].tick(vanished.send(1), error) && error.empty()); vanished.drain();
+    for (const auto& entry : vanished.nodes[1].entries())
+        assert(entry.delivery == (entry.origin == 1 ? Delivery::Failed : Delivery::Received));
+    for (const auto& entry : vanished.nodes[2].entries())
+        assert(entry.delivery == (entry.origin == 2 ? Delivery::Failed : Delivery::Received));
+    vanished.submit(1, "weiter"); vanished.drain(); vanished.submit(2, "ja"); vanished.drain();
+    assert(vanished.nodes[1].entries().size() == 4 && vanished.nodes[2].entries().size() == 4);
+    for (uint8_t peer = 1; peer <= 2; ++peer) for (const auto& entry : vanished.nodes[peer].entries())
+        if (entry.host_order > 2) assert(entry.delivery == (entry.origin == peer ? Delivery::Confirmed : Delivery::Received));
+    // The last player disappears too: a message that is still queued reached nobody, and the farewell has no receiver.
+    assert(vanished.nodes[1].submit("niemand da", error)); vanished.nodes[1].configure(99, 1, 1, 1);
+    assert(vanished.nodes[1].tick(vanished.send(1), error) && !vanished.nodes[1].connected());
+    assert(vanished.nodes[1].entries().back().delivery == Delivery::Failed && vanished.frames.empty());
+    assert(vanished.nodes[1].retire([](const uint8_t*, uint32_t, uint64_t) { return false; }, error));
+
+    // The transport refuses one player before its loss is known: the others get the message all the same.
+    Fixture refused(3); refused.join(); assert(refused.nodes[1].submit("trotzdem", error));
+    assert(!refused.nodes[1].tick([&](const uint8_t* data, uint32_t size, uint64_t target) {
+        return target != 2 && refused.send(1)(data, size, target); }, error));
+    refused.drain(); assert(refused.nodes[3].entries().size() == 1 && refused.nodes[1].connected());
+    assert(refused.nodes[1].tick(refused.send(1), error));
+    assert(refused.nodes[1].entries()[0].delivery == Delivery::Failed);
+    refused.submit(3, "angekommen"); refused.drain();
+    assert(refused.nodes[3].entries()[1].delivery == Delivery::Confirmed);
     Fixture disconnected(2); disconnected.join(); disconnected.submit(2, "Abbruch");
     disconnected.nodes[2].configure(0, 0, 0, 1);
     assert(disconnected.nodes[2].entries()[0].delivery == Delivery::Failed && !disconnected.nodes[2].connected());
@@ -248,6 +284,12 @@ int main() {
     welcome_packet.origin = 1; welcome_packet.challenge = 2; welcome_packet.conversation = 1;
     assert(encode(welcome_packet, bytes, error)); runtime_fixture::handler(1, bytes.data(), uint32_t(bytes.size()));
     assert(runtime.snapshot().connected); assert(runtime.submit("im Lobby-Menü", error));
+    // A running world pumps the session itself, so the chat is served there without preparing it again.
+    const auto world_prepare_calls = runtime_fixture::prepare_calls; const auto world_frames = runtime_fixture::frames.size();
+    runtime.serve(); assert(runtime_fixture::prepare_calls == world_prepare_calls);
+    assert(runtime_fixture::frames.size() == world_frames + 1);
+    Packet world_request; assert(decode(runtime_fixture::frames.back().bytes.data(), uint32_t(runtime_fixture::frames.back().bytes.size()), world_request, error));
+    assert(world_request.kind == Kind::Request && world_request.text == "im Lobby-Menü");
     runtime.set_lobby_admitted(false); const auto retire_count = runtime_fixture::frames.size();
     runtime.set_lobby_admitted(false); assert(runtime_fixture::frames.size() == retire_count);
     assert(!runtime.snapshot().connected && runtime.snapshot().retired);
