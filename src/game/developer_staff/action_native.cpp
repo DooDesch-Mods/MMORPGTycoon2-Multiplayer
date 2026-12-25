@@ -7,6 +7,7 @@
 #endif
 #include "action_native.h"
 #include "typed_action/tick_authority.h"
+#include "typed_action/retained_operations.h"
 #include "general_project_runtime.h"
 #include "action_calls.h"
 #include "frame_apply.h"
@@ -247,7 +248,8 @@ void tick(){auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||
 action::Outcome perform(const action::Binding& binding,const action::Request& request,std::string& e){
     auto* r=published.load(std::memory_order_acquire);if(!r||!r->ready||(request.action!=action::Action::HireDeveloper&&request.action!=action::Action::FireDeveloper)){e="Developer native action owner or type unavailable";return action::Outcome::RejectedNoEffect;}
     if(r->operations.contains(request.action_uuid)){e="Developer native action UUID consumed; no replay";return action::Outcome::Unknown;}
-    if(r->operations.size()>=action::history_limit){e="Developer retained action capacity reached";return action::Outcome::RejectedNoEffect;}
+    if(!action::make_room(r->operations,action::history_limit,{},[](const Operation& op){return op.evidence.retirement_confirmed;},[](const Operation& op){return op.request.host_revision;})){
+        e="Developer actions all wait for their acknowledgement";return action::Outcome::RejectedNoEffect;}
     const auto controller=typed_action_runtime::controller_status();if(!controller.value("pending",false)||controller.value("action_uuid",std::string{})!=request.action_uuid){e="Developer action requires exact Controller pending UUID";return action::Outcome::RejectedNoEffect;}
     action::Context context;if(!action::selected_session().current(context,e)||context.snapshot_uuid!=request.snapshot_uuid){if(e.empty())e="Developer native action actual role/session differs";return action::Outcome::RejectedNoEffect;}
     if(action::tick_commands::authority::active()){

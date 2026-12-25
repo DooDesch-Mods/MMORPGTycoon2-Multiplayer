@@ -30,8 +30,9 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
     if(dungeon_buildings_.contains(request.action_uuid)){
         error="Dungeon Building action already attempted; no replay";return action::Outcome::Unknown;
     }
-    if(dungeon_buildings_.size()>=action::history_limit){
-        error="Dungeon Building retained original receipt limit reached";return action::Outcome::RejectedNoEffect;
+    if(!action::make_room(dungeon_buildings_,action::history_limit,request.target_action_uuid,
+           [](const auto& entry){return entry->retired;},[](const auto& entry){return entry->request.host_revision;})){
+        error="Dungeon Building actions all wait for their acknowledgement";return action::Outcome::RejectedNoEffect;
     }
     uint64_t revision=0;
     if(!action::selected_session().current(context,error)||

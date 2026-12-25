@@ -1,6 +1,7 @@
 #include "engine.h"
 #include "../../typed_action/place_trace.h"
 #include "../../typed_action/tick_authority.h"
+#include "../../typed_action/retained_operations.h"
 #include "../../typed_action/ordered_building_family.h"
 #include "../../typed_action_runtime.h"
 #include "../../session_provider.h"
