@@ -47,7 +47,7 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 
 [size=5][b]Good to know[/b][/size]
 [list]
-[*][b]Known bugs in Beta 44:[/b] building a road can end the co-op session, and NPCs cannot be placed in co-op. Fixes are planned for the next beta.
+[*][b]Known bugs in Beta 44:[/b] building a road can end the co-op session, NPCs cannot be placed in co-op, and chat messages only arrive in the lobby. Fixes are planned for the next beta.
 [*]Framework Runtime 0.9.3 is recommended. Some larger worlds need it in co-op.
 [*]So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 [*]A very large world (about 120 MB) needs about 5.5 GB of memory per game.
