@@ -143,7 +143,7 @@ void Queue::retire(){
     while(!in_flight_.empty()){
         const auto& first=in_flight_.front();
         if(!first.receipt||!first.receipt->tick_completed||
-           (config_.context.role==Role::Host&&first.acknowledgements!=config_.context.peer_mask))break;
+           (config_.context.role==Role::Host&&(first.acknowledgements&config_.context.peer_mask)!=config_.context.peer_mask))break;
         if(!first.receipt->command_evidence.empty()){
             state_.evidence_tick=first.receipt->tick;state_.evidence_order=first.receipt->command_evidence.back().order;
             state_.evidence_ack_mask=first.acknowledgements;
@@ -156,13 +156,41 @@ void Queue::retire(){
         for(const auto& command:first.batch.commands)if(const auto* request=std::get_if<Request>(&command.input.command)){
             const auto* fault=fault_of(*first.receipt,command.order);
             completed_actions_.push_back({request->action_uuid,first.batch.snapshot_uuid,first.batch.session,
-                command.order,first.batch.tick,request->peer,request->sequence,first.batch.peer_mask,first.acknowledgements,
+                command.order,first.batch.tick,request->peer,request->sequence,config_.context.peer_mask,uint8_t(first.acknowledgements&config_.context.peer_mask),
                 fault?fault->outcome:Outcome::Confirmed});
             while(completed_actions_.size()>history_limit)completed_actions_.pop_front();
         }
         completed_.push_back(std::move(in_flight_.front()));in_flight_.pop_front();
         while(completed_.size()>history_limit)completed_.pop_front();
     }
+}
+bool Queue::drained(uint8_t remaining)const{
+    if(std::this_thread::get_id()!=thread_||busy_||state_.locked||state_.consuming||state_.divergence||
+       state_.next_assignment_tick!=state_.next_tick)return false;
+    return std::all_of(in_flight_.begin(),in_flight_.end(),[&](const Slot& slot){
+        return slot.receipt&&slot.receipt->tick_completed&&
+            (config_.context.role!=Role::Host||(slot.acknowledgements&remaining)==remaining);
+    });
+}
+bool Queue::retain(uint8_t remaining,std::string& cause){
+    if(!guard(cause))return false;
+    auto& c=config_.context;
+    if(remaining==c.peer_mask||(remaining&~c.peer_mask)||!(remaining&bit(c.host_peer))||!(remaining&bit(c.local_peer)))
+        return reject("Remaining members are no smaller part of this session",cause);
+    if(!drained(remaining))return reject("Members can leave only between two completed ticks",cause);
+    c.peer_mask=remaining;retire();
+    // Input without a tick stays in line. What a departed player still had there is dropped on the Host alone,
+    // and the orders after it close the gap.
+    std::erase_if(queued_,[&](const Assigned& item){
+        if(remaining&bit(peer(item.input)))return false;
+        std::erase_if(history_,[&](const Assigned& old){return old==item;});return true;
+    });
+    state_.assigned_order=state_.sealed_order;
+    for(auto& item:queued_){
+        const auto old=std::find(history_.begin(),history_.end(),item);
+        item.order=++state_.assigned_order;if(old!=history_.end())old->order=item.order;
+    }
+    cause.clear();return true;
 }
 bool Queue::seal(Batch& out,std::string& cause,const Capacity& check){
     if(!guard(cause))return false;

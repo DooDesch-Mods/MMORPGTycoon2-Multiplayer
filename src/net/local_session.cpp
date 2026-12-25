@@ -1,4 +1,5 @@
 #include "mt2mp/net/local_session.h"
+#include "mt2mp/net/departure_hold.h"
 #include "mt2mp/net/local_membership.h"
 #include "mt2mp/net/relay_link.h"
 #include "mt2mp/net/session.h"
@@ -46,6 +47,11 @@ std::mutex state_mutex;
 std::shared_ptr<session::Session> active;
 local_membership::Registry membership;
 local_membership::BoundaryChange boundary_change;
+DepartureHold departure_hold;
+// The game thread's view of the roster changes only here.
+void membership_boundary(){
+    boundary_change.boundary(membership,departure_hold.hide(membership.mask(),membership.retirement_mask(),membership.joined(),GetTickCount64()));
+}
 bool ended = false, is_host = false, session_started = false, connected_logged = false;
 bool participating=false,membership_refresh=false;
 uint64_t local_peer = 0, session_id = 0, observation = 0;
@@ -274,7 +280,7 @@ void tick_local_session() {
     if (local_session_connected()) dispatch_application();
     std::lock_guard lock(state_mutex);
     const auto before=boundary_change.changed(membership);
-    boundary_change.boundary(membership);
+    membership_boundary();
     if(!before&&boundary_change.changed(membership))
         LOG_NET_INFO("[LOCAL] Membership change reached the tick boundary mask={} retirement_mask={}",membership.mask(),membership.retirement_mask());
 }
@@ -366,12 +372,26 @@ bool read_local_process_cohort(std::array<uint64_t,5>& out,uint64_t& generation,
        !observed[1]||original[1]!=observed[1]){
         error="Recovery process observation lost its original Host or local process";return false;
     }
-    for(size_t slot=1;slot<out.size();++slot)if(original[slot])out[slot]=observed[slot];
+    out=membership.cohort(departure_hold.covers());
     generation=membership.generation();id=session_id;mine=local_peer;error.clear();return true;
 }
 bool local_membership_pending(){std::lock_guard lock(state_mutex);return boundary_change.changed(membership);}
 uint64_t local_membership_generation(){std::lock_guard lock(state_mutex);return membership.generation();}
 uint8_t local_membership_retirement_mask(){std::lock_guard lock(state_mutex);return boundary_change.retirement_mask();}
+void hold_local_departures(bool enabled){std::lock_guard lock(state_mutex);departure_hold.enable(enabled);}
+uint8_t held_local_departure(){std::lock_guard lock(state_mutex);return departure_hold.remaining();}
+void release_local_departure(){std::lock_guard lock(state_mutex);departure_hold.release();}
+bool retain_local_members(uint8_t remaining,std::string& error){
+    std::lock_guard lock(state_mutex);
+    if(!session_connected()||ended||membership_refresh){error="Local member list needs its running session";return false;}
+    if(!membership.retain(remaining,error))return false;
+    membership_boundary();
+    LOG_NET_INFO("[LOCAL] Session goes on with members mask={} generation={}",remaining,membership.generation());
+    return true;
+}
+void undo_retain_local_members(){
+    std::lock_guard lock(state_mutex);membership.undo_retain();membership_boundary();
+}
 void retire_local_membership(){std::lock_guard lock(state_mutex);membership_refresh=true;}
 bool refresh_local_membership(std::string& error){
     std::lock_guard lock(state_mutex);

@@ -1,6 +1,6 @@
 # Production queue/controller sources.
 set(ordered_test_root "${CMAKE_CURRENT_LIST_DIR}/../test/ordered")
-foreach(name queue wire controller command_faults snapshot_barrier state_digest preview_id_space save_owner periodic_requests)
+foreach(name queue wire controller member_drain command_faults snapshot_barrier state_digest preview_id_space save_owner periodic_requests)
     add_executable(test_ordered_${name} "${ordered_test_root}/test_${name}.cpp")
     target_link_libraries(test_ordered_${name} PRIVATE source_check_codecs_windows)
     target_include_directories(test_ordered_${name} PRIVATE

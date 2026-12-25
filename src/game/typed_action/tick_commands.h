@@ -163,6 +163,11 @@ public:
     bool bind_fault(const Assigned&,Outcome,const std::string& fault,std::string&);
     State state()const;
     std::string retirement_diagnostic()const;
+    // Every sealed tick is complete and, on the Host, confirmed by all remaining members.
+    bool drained(uint8_t remaining)const;
+    // Takes departed members out between two ticks. Only a drained queue shrinks; the next batch names the
+    // remaining members.
+    bool retain(uint8_t remaining,std::string&);
     bool can_retire_recovery(uint64_t completed_tick)const;
     // True while an admission, a consumed command or a tick advance is inside the queue.
     bool executing()const noexcept{return busy_||active_execution_||active_tick_||active_receipt_||state_.consuming;}

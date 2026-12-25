@@ -720,14 +720,15 @@ def catalog_gaps(name, ctx):
        'ticks and no peer reports a mismatch, in ordered_snapshot.state_digest of the status and in '
        'snapshot_barrier.state_digest of read_ordered_world. A mismatch names the differing components. '
        'It also fails when a peer log shows a hook the plugin could not install because its target has no '
-       'Framework catalog name.',
-       advance=3, timeout=60)
-def digest_equal(ctx, name, advance, timeout):
+       'Framework catalog name. peers names the peers still in the session; without it every started peer is read.',
+       advance=3, timeout=60, peers=None)
+def digest_equal(ctx, name, advance, timeout, peers):
     catalog_gaps(name, ctx)
+    peers = peers or ctx.peers
     deadline = time.monotonic() + timeout
     start = None
     while True:
-        digests = {peer: status_digest(ctx, peer) for peer in ctx.peers}
+        digests = {peer: status_digest(ctx, peer) for peer in peers}
         digest_mismatches(name, 'status', digests)
         agreed = (digests.get('host') or {}).get('agreed_tick')
         if type(agreed) is int:
@@ -740,7 +741,7 @@ def digest_equal(ctx, name, advance, timeout):
                  f'start={start} now={agreed} digest={digests}')
         time.sleep(1)
     live = {peer: mcp(ctx, name, peer, 'game_read_ordered_world').get('snapshot_barrier', {}).get('state_digest')
-            for peer in ctx.peers}
+            for peer in peers}
     missing = [peer for peer, value in live.items() if not isinstance(value, dict)]
     if missing:
         fail(name, 'postcondition', f'read_ordered_world has no snapshot_barrier.state_digest on {missing}')

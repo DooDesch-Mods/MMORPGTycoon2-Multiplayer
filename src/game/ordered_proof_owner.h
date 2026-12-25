@@ -47,6 +47,12 @@ public:
         error.clear();return true;
     }
     uint64_t token()const{return token_;}
+    uint8_t members()const{return uint8_t(frozen_.frozen_peer_mask);}
+    // The registered session goes on with fewer members; both proofs report this list from now on.
+    bool set_members(uint8_t mask,std::string& error){
+        if(!token_||retiring_||busy_||!mask||mask>15||!(mask&1)){error="Ordered proof members need the registered session owner";return false;}
+        frozen_.frozen_peer_mask=mask;error.clear();return true;
+    }
     const std::string& cause()const{return cause_;}
     static MT2FW_MT2_StepProofFn callback(){return &proof_call;}
     static MT2FW_MT2_StepProofFn recovery_callback(){return &local_proof_call;}

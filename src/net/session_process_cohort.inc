@@ -12,7 +12,7 @@ bool read_process_cohort(ProcessCohort& out,std::string& error){
         }
         out.session=current_session;out.lobby=lobby;out.local=own;
         for(size_t slot=1;slot<ids.size();++slot)if(ids[slot]&&
-            std::find(observed_slots.begin()+1,observed_slots.end(),ids[slot])!=observed_slots.end()){
+            (departure_hold.covers()||std::find(observed_slots.begin()+1,observed_slots.end(),ids[slot])!=observed_slots.end())){
             const auto process=slot==own?local_instance:wire->session->remote_instance(uint8_t(slot));
             if(!process){error="Recovery process observation lacks a physical handshake process nonce";return false;}
             out.physical_ids[slot]=ids[slot];out.process_nonces[slot]=process;

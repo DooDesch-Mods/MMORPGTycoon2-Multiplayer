@@ -60,13 +60,22 @@ public:
         interrupted=!same(out,cohort_);error.clear();return true;
     }
     const Cohort& cohort()const{return cohort_;}
+    // Follows the member list of the running session, so a player who left is no interruption any more.
+    bool retain(uint8_t remaining,std::string& error){
+        uint8_t mask=0;
+        if(!bound_||!valid(cohort_,mask)||remaining==mask||(remaining&~mask)||!(remaining&1)||!(remaining&bit(transport_.local)))
+            return fail(error,"Recovery members are no smaller part of the original session");
+        for(uint64_t peer=1;peer<=4;++peer)if(!(remaining&bit(peer)))
+            cohort_.physical_ids[peer-1]=cohort_.process_nonces[peer-1]=transport_.physical_ids[peer]=transport_.process_nonces[peer]=0;
+        error.clear();return true;
+    }
 private:
     static bool fail(std::string& error,const char* cause){error=cause;return false;}
     bool bound_=false;net::session_wire::ProcessCohort transport_{};Cohort cohort_{};
 };
 
 // The survivor set is a separate recovery obligation. It never rewrites Step's
-// original peer mask and cannot shrink after BEGIN.
+// member list and cannot shrink after BEGIN.
 class Barrier {
 public:
     bool begin(const MT2FW_MT2_RecoveryReceipt& local,const std::string& token,const Cohort& survivors,std::string& error){

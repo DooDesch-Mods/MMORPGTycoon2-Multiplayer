@@ -12,7 +12,16 @@ bool epoch_connected=false;
 // observed by a send or binding read in the middle of a native step reaches them only at a tick boundary.
 bool latched_pending=false,latched_start_blocked=false;
 uint8_t latched_retirement=0;
-bool live_membership_pending(){return bound&&!ended&&(restart_pending||observed_slots!=ids);}
+DepartureHold departure_hold;
+// The slots this epoch began with. Departed members stay in the published metadata until the next epoch.
+membership::Slots epoch_slots{};
+struct RetainUndo {membership::Slots ids{},joins{};uint8_t mask=0;};
+std::optional<RetainUndo> before_retain;
+bool live_membership_pending(){return bound&&!ended&&(restart_pending||!membership::same_members(observed_slots,ids));}
+bool member_joined(){
+    return restart_pending||std::any_of(observed_slots.begin()+1,observed_slots.end(),[](uint64_t id){
+        return id&&std::find(ids.begin()+1,ids.end(),id)==ids.end();});
+}
 // The members of this epoch that still take part in it. A player who already joined again does not: its
 // new stay belongs to the next epoch.
 uint8_t live_retirement_mask(){
@@ -28,8 +37,10 @@ uint8_t live_retirement_mask(){
 }
 void latch_membership(){
     const bool before=latched_pending;
-    latched_pending=live_membership_pending();latched_retirement=live_retirement_mask();
-    latched_start_blocked=bound&&!ended&&membership::start_blocked(own==1,restart_pending,ids,observed_slots);
+    const auto remaining=live_retirement_mask();
+    const bool hidden=bound&&!ended&&departure_hold.hide(mask,remaining,member_joined(),GetTickCount64());
+    latched_pending=!hidden&&live_membership_pending();latched_retirement=hidden?mask:remaining;
+    latched_start_blocked=!hidden&&bound&&!ended&&membership::start_blocked(own==1,restart_pending,ids,observed_slots);
     if(!before&&latched_pending)LOG_NET_INFO("[SessionWire] Membership change reached the tick boundary retirement_mask={}",latched_retirement);
 }
 
@@ -78,7 +89,7 @@ void adopt(const membership::Binding& value,uint64_t physical_local){
     if(mine==value.slots.end())throw std::runtime_error("physical local Steam account absent from confirmed lobby");
     // The previous epoch's session ends without a leave notice and keeps the Steam sessions for the next one.
     stop_wire(false,false);
-    ids=value.slots;joins=value.joins;followed_departed=0;epoch_connected=false;lobby=value.lobby;current_session=value.session;own=uint64_t(mine-value.slots.begin());mask=membership::mask(ids);
+    ids=epoch_slots=value.slots;before_retain.reset();joins=value.joins;followed_departed=0;epoch_connected=false;lobby=value.lobby;current_session=value.session;own=uint64_t(mine-value.slots.begin());mask=membership::mask(ids);
     if(pending_session==value.session)last_refresh_session=value.session;
     refresh_allowed=restart_pending=false;pending_session=0;observed_slots=ids;observed_joins=joins;
     auto& cfg=Config::instance();cfg.session_id=current_session;cfg.peer_id=own;cfg.is_host=own==1;
@@ -124,7 +135,7 @@ bool binding(std::string& error,bool publish){
         if(!names_this_join)return fail("info: Host is preparing updated lobby membership",error);
         adopt(published,physical_local);
     }else if(published.session==current_session){
-        if(published.slots!=ids)return fail("Steam physical slots changed without a new session epoch",error);
+        if(published.slots!=epoch_slots)return fail("Steam physical slots changed without a new session epoch",error);
     }else{
         restart_pending=true;
         // Without a completed handshake no world runs in the old epoch, so the newer one replaces it at once.

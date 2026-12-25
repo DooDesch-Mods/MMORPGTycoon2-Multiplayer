@@ -34,7 +34,9 @@ public:
             return fail(error,"local roster differs from the original physical Host");
         if(generation<generation_){error.clear();return true;}
         if(generation==generation_){
-            if(slots!=bound_)return fail(error,"local roster changed without a binding generation");
+            // A member that left the running session is missing on the side that already took it out.
+            for(size_t i=1;i<slots.size();++i)if(slots[i]&&bound_[i]&&slots[i]!=bound_[i])
+                return fail(error,"local roster changed without a binding generation");
             error.clear();return true;
         }
         if(pending_generation_==generation&&pending_!=slots)
@@ -55,6 +57,25 @@ public:
         bound_=pending_;generation_=pending_generation_;pending_={};pending_generation_=0;
         error.clear();return true;
     }
+    // Takes departed members out of the running generation. The Host must have seen every one of them leave.
+    bool retain(uint8_t kept,std::string& error){
+        const auto current=mask();
+        if(!generation_||kept==current||(kept&~current)||!(kept&1u)||!(kept&(1u<<(local_-1))))
+            return fail(error,"remaining local members are no smaller part of the roster");
+        if(local_==1&&kept!=retirement_mask())return fail(error,"remaining local members differ from the observed departure");
+        before_retain_=bound_;bound_=session_binding::remaining(bound_,kept);
+        if(local_==1)changed_=false;
+        error.clear();return true;
+    }
+    void undo_retain(){
+        if(before_retain_==Slots{})return;
+        bound_=before_retain_;before_retain_={};if(local_==1)changed_=true;
+    }
+    // A process that is no committed member: a new player, or one that came back.
+    bool joined()const{
+        for(size_t i=1;i<bound_.size();++i)if(physical_[i]&&physical_[i]!=bound_[i])return true;
+        return false;
+    }
     bool changed()const{return local_==1&&generation_&&(changed_||physical_!=bound_);}
     uint8_t mask()const{return session_binding::mask(generation_?bound_:physical_);}
     uint8_t retirement_mask()const{
@@ -68,11 +89,21 @@ public:
     uint64_t host_instance()const{return physical_[1];}
     const Slots& bound()const{return bound_;}
     const Slots& observed()const{return physical_;}
+    // The process of every committed member. A Client hears the Host only, so the roster names the other
+    // Clients. covered: a held back departure still counts as present.
+    Slots cohort(bool covered)const{
+        Slots out{};
+        for(size_t i=1;i<bound_.size();++i)if(bound_[i]){
+            const bool roster=covered||(local_!=1&&i!=1&&i!=local_);
+            out[i]=!physical_[i]&&roster?bound_[i]:physical_[i];
+        }
+        return out;
+    }
 private:
     static bool fail(std::string& error,const char* cause){error=cause;return false;}
     uint64_t local_=0,generation_=0,pending_generation_=0;
     bool changed_=false;
-    Slots physical_{},bound_{},pending_{},seen_{},sequences_{};
+    Slots physical_{},bound_{},pending_{},seen_{},sequences_{},before_retain_{};
 };
 // The transport worker observes a departure at any time, also while the game thread runs a native step
 // whose proof must keep the roster that step began with. Binding readers on the game thread therefore
@@ -80,7 +111,10 @@ private:
 // through the regular membership path.
 class BoundaryChange {
 public:
-    void boundary(const Registry& live){seen_=live.changed();retirement_=live.retirement_mask();}
+    // hidden: the running session holds this departure back (departure_hold.h).
+    void boundary(const Registry& live,bool hidden=false){
+        seen_=live.changed()&&!hidden;retirement_=hidden?live.mask():live.retirement_mask();
+    }
     void reset(){seen_=false;retirement_=0;}
     bool changed(const Registry& live)const{return seen_&&live.changed();}
     // The retirement mask as the last tick boundary (or game-thread commit) saw it.

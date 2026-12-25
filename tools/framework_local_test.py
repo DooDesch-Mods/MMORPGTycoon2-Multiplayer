@@ -324,7 +324,7 @@ def validate_manifest(manifest, root):
         if (record.get("schema_version") != 2 or record.get("runtime_kind") != "framework-plugin"
                 or record.get("framework_profile") != str(runtime / "profile")
                 or Path(record["executable_path"]) != runtime / "game/MT2.exe"
-                or type(record.get("peer_id")) is not int or record["peer_id"] not in (1, 2)
+                or type(record.get("peer_id")) is not int or not 1 <= record["peer_id"] <= 4
                 or not isinstance(hashes, dict) or set(hashes) != set(MODULES)
                 or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes.values())):
             raise LaunchError("invalid exact Framework game identity receipt")
@@ -911,7 +911,7 @@ def parser():
     mode.add_argument("--stop", action="store_true", help="Stop only exact owned process identities in this root")
     mode.add_argument("--restart-client", action="store_true", help="Replace only the exact owned Client game and bridge, retaining Host and profiles")
     result.add_argument("--expected-run-id", help="Exact existing run required for Client restart")
-    result.add_argument("--players", type=int, choices=(2,), default=2)
+    result.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
     result.add_argument("--force-host-window-focus", action="store_true", help="Enable SDL original force-raise only in the owned Host test process; actual focus readback is still required")
     result.add_argument("--source", type=Path, help="Installed MMORPG Tycoon 2 game directory (required to launch)")
     result.add_argument("--test-root", type=Path, default=ROOT / "_MPTest/framework-local")

@@ -55,6 +55,17 @@ bool retain_ordered_original_cohort(std::string& error){
     }
     ordered_original_cohort=true;error.clear();return true;
 }
+bool retain_ordered_members(std::string& error){
+    if(!ordered_snapshot||!ordered_original_cohort||GetCurrentThreadId()!=ordered_thread||!ordered_failure.empty()){
+        error="Ordered members can change only in the loaded session: "+ordered_failure;return false;
+    }
+    OrderedSnapshotIdentity actual;if(!ordered_owner(actual,error))return false;
+    auto& frozen=*ordered_snapshot;
+    if(actual.lobby!=frozen.lobby||actual.local_peer!=frozen.local_peer||actual.session!=frozen.session){
+        error="Ordered session identity changed with its members";return false;
+    }
+    frozen.members=actual.members;frozen.peer_mask=actual.peer_mask;error.clear();return true;
+}
 bool select_ordered_snapshot_source(const std::string& id,const std::string& digest,uint64_t bytes,uint32_t mode,std::string& error){
     if(!ordered_fresh(error))return false;
     auto& selected=*ordered_snapshot;
