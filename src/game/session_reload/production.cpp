@@ -506,26 +506,31 @@ void tick()try{
         enter(Phase::ReturnTitle);
     }
     if(phase==Phase::Capture){
-        json response;if(!lobby_operations::take_response(operation,response))return;
-        if(!response.value("ok",false)){fail(response.value("error",json::object()).value("message",std::string("shared capture failed")));return;}
-        const auto& result=response.at("result");
-        if(ordered_reload){
-            if(result.value("state",std::string{})!="snapshot_file_complete"||!result.value("export_only",false)||
-               !result.value("companion_complete",false)||result.value("distribution_requested",true)||
-               result.value("snapshot_identities_published",true)){
-                fail("Ordered reload capture lacks isolated completed native file and companion");return;
+        if(saved_snapshot.empty()){
+            json response;if(!lobby_operations::take_response(operation,response))return;
+            if(!response.value("ok",false)){fail(response.value("error",json::object()).value("message",std::string("shared capture failed")));return;}
+            const auto& result=response.at("result");
+            if(ordered_reload){
+                if(result.value("state",std::string{})!="snapshot_file_complete"||!result.value("export_only",false)||
+                   !result.value("companion_complete",false)||result.value("distribution_requested",true)||
+                   result.value("snapshot_identities_published",true)){
+                    fail("Ordered reload capture lacks isolated completed native file and companion");return;
+                }
+                for(const char* field:{"snapshot_id","sha256","bytes","path","world_name","companion_complete"})
+                    last_ordered_handoff["capture"][field]=result.at(field);
             }
-            for(const char* field:{"snapshot_id","sha256","bytes","path","world_name","companion_complete"})
-                last_ordered_handoff["capture"][field]=result.at(field);
+            if(!result.value("building_bindings_confirmed",false)){fail("world reload capture identity incomplete: "+result.value("building_identity_error",std::string{}));return;}
+            saved_snapshot=result.at("snapshot_id").get<std::string>();
+            saved_world_name=result.value("world_name",std::string{});
+            if(!net::snapshot_world_path::valid_folder(saved_world_name)){fail("world reload capture native world folder invalid");return;}
+            if(!uuid(saved_snapshot)){fail("world reload capture snapshot ID invalid");return;}
+            operation.clear();
         }
-        if(!result.value("building_bindings_confirmed",false)){fail("world reload capture identity incomplete: "+result.value("building_identity_error",std::string{}));return;}
-        saved_snapshot=result.at("snapshot_id").get<std::string>();
-        saved_world_name=result.value("world_name",std::string{});
-        if(!net::snapshot_world_path::valid_folder(saved_world_name)){fail("world reload capture native world folder invalid");return;}
-        if(!uuid(saved_snapshot)){fail("world reload capture snapshot ID invalid");return;}
-        operation.clear();
         if(ordered_reload){
-            if(!typed_action_runtime::ordered_snapshot_reload_held(barrier.packet().token,error)){fail(error);return;}
+            // Every player releases the saved tick before the Host does, so the hold follows the file some frames later.
+            const auto snapshot=typed_action_runtime::ordered_snapshot_status();
+            if(snapshot.value("phase",std::string{})=="failed"){fail("Ordered reload capture failed: "+snapshot.value("cause",std::string{}));return;}
+            if(!typed_action_runtime::ordered_snapshot_reload_held(barrier.packet().token,error)){wait("every player releasing the saved tick");return;}
             auto captured=barrier.packet();captured.kind=Kind::Captured;
             if(!send_required(captured,error)){fail(error);return;}
         }
