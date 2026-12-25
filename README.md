@@ -382,9 +382,9 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
-| Create a dungeon | 🟧 Awaiting reports | Shared. The entrance cannot be moved or removed later. | - |
-| Place, move or remove a dungeon portal | 🟧 Awaiting reports | Shared while the instance count is 0. | - |
-| Move dungeon buildings | 🟧 Awaiting reports | Only portals can be moved. Other dungeon buildings stay blocked. | - |
+| Create a dungeon | 🟧 Awaiting reports | Shared. | - |
+| Place, move or remove a dungeon portal | 🟧 Awaiting reports | Placing is shared. Moving and removing need an instance count of 0. | - |
+| Move dungeon buildings | 🟧 Awaiting reports | Entrances and portals can be moved and removed while the instance count is 0. | - |
 | Set how many dungeon instances run | 🟧 Awaiting reports | Shared. | - |
 | Players run dungeon instances | ⬜ Unknown | Not known yet whether dungeon runs stay the same for both. | - |
 | Edit dungeon layout | 🟧 Awaiting reports | Shared. | - |

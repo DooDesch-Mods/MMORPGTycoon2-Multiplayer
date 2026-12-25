@@ -12,19 +12,21 @@ inline bool ordered_dungeon_placement(const Request& request){
 }
 inline bool ordered_dungeon_action(const Request& request){
     if(ordered_dungeon_placement(request))return true;
-    if(!request.dungeon_building||request.dungeon_scene=="world"||
-       !valid_dungeon_building_scene(request.dungeon_scene))return false;
-    // Remove has no proposed Building value. Its native transaction proves the
-    // sampled target is a Portal before entering the original operation.
-    return (request.action==Action::MoveBuilding&&request.building.type=="DungeonPortal")||
-        request.action==Action::RemoveSnapshotBuilding;
+    if(!request.dungeon_building||!valid_dungeon_building_scene(request.dungeon_scene))return false;
+    // The world holds the entrance (Exterior), the template scene of a Dungeon holds its Portals.
+    if(request.action==Action::MoveBuilding)
+        return request.building.type==(request.dungeon_scene=="world"?"DungeonExterior":"DungeonPortal");
+    // Remove, Undo and Redo carry no proposed Building value. The native transaction proves the type of the
+    // sampled target, and for Undo and Redo the retained source, before it enters the original operation.
+    return request.action==Action::RemoveSnapshotBuilding||request.action==Action::UndoBuilding||
+        request.action==Action::RedoBuilding;
 }
 // History remains owned by its original local mutation. Its native executor
 // verifies confirmation, retirement, graph ownership and the exact stack top.
 inline bool ordered_building_family(const Request& request,const Request* placed,const Request* removed,std::string& cause) {
     if(request.dungeon_building){
         if(ordered_dungeon_action(request))return true;
-        cause="Ordered Dungeon Building action requires original Exterior placement or Portal placement/move/remove";return false;
+        cause="Ordered Dungeon Building action requires an Exterior in the world or a Portal in its template scene";return false;
     }
     switch(request.action){
     case Action::SetLogo:

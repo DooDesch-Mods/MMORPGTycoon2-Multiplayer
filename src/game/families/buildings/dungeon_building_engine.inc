@@ -93,11 +93,15 @@ action::Outcome perform_dungeon_building(const action::Binding& binding,const ac
             }
             dungeon_scene_identity_runtime::Census census;std::vector<sample::BuildingOwner> owners;
             if(!sample::read_owners(operation->before,census,owners,error))return action::Outcome::RejectedNoEffect;
-            const auto pool=std::find_if(census.pools.begin(),census.pools.end(),[&](const auto& row){return row.scene.owner.key==request.dungeon_scene;});
-            if(target.state.type!="DungeonPortal"||pool==census.pools.end()||pool->scene.owner.type!=1||
+            // The template scene of the Dungeon the target belongs to: an entrance owns it, a Portal stands in it.
+            const bool entrance=request.dungeon_scene=="world";
+            const auto pool=std::find_if(census.pools.begin(),census.pools.end(),[&](const auto& row){
+                return entrance?row.scene.owner.exterior_key==request.canonical_record_key:row.scene.owner.key==request.dungeon_scene;});
+            if(target.state.type!=(entrance?"DungeonExterior":"DungeonPortal")||pool==census.pools.end()||
+               pool->scene.owner.type!=1||
                std::count_if(census.pools.begin(),census.pools.end(),[&](const auto& row){
                    return row.scene.owner.exterior_key==pool->scene.owner.exterior_key;})!=1){
-                error="Ordered Dungeon edit requires actual Portal in its exact editable template without live Instances";
+                error="Ordered Dungeon edit requires its actual entrance or Portal and one template without live Instances";
                 return action::Outcome::RejectedNoEffect;
             }
         }
