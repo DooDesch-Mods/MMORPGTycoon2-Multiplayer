@@ -2284,9 +2284,13 @@ bool Controller::can_retire_recovery(uint64_t completed_tick) const {
     return true;
 }
 bool Controller::can_retire_lobby() const {
-    return (thread_==std::thread::id{}||thread_==std::this_thread::get_id())&&!busy_&&
-        (!ordered_||(!ordered_->queue.state().queued&&!ordered_->queue.state().in_flight&&ordered_->waiting.empty()))&&
-        !status_.pending&&(!status_.locked||idle_lock_);
+    if(!(thread_==std::thread::id{}||thread_==std::this_thread::get_id())||busy_||status_.pending||
+       (status_.locked&&!idle_lock_))return false;
+    if(!ordered_)return true;
+    // The Host keeps sending ticks while a Client leaves, so a Client that lags behind always has some
+    // waiting. They belong to the session it leaves; only a tick that is running holds it back.
+    if(context_.role==Role::Client)return !ordered_->queue.executing();
+    return !ordered_->queue.state().queued&&!ordered_->queue.state().in_flight&&ordered_->waiting.empty();
 }
 bool Controller::can_abandon_lobby() const {
     // A failed session never orders, executes or acknowledges anything again, so its queued,
