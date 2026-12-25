@@ -6,6 +6,7 @@
 #include "ordered_failure_notice.h"
 #include "native_lobby.h"
 #include "selected_snapshot.h"
+#include "../core/world_copies.h"
 #include "typed_action_runtime.h"
 #include "session_reload/production.h"
 #include "session_reload/recovery_owner.h"
@@ -478,6 +479,7 @@ inline bool select(const std::filesystem::path& write,const std::string& file,co
             // Runs on the game thread, so a slow disk shows as a frozen Host.
             const auto import_started=GetTickCount64();
             const auto record=selected_snapshot::copy(write,file,uuid,net::snapshot_max_bytes,net::hash_snapshot_file);
+            world_copies::record(record);
             LOG_INFO("[OrderedStartup] Chosen save copied and checked bytes={} elapsed_ms={}",record.at("bytes").get<uint64_t>(),GetTickCount64()-import_started);
             if(!net::select_ordered_snapshot_source(uuid,record.at("sha256").get<std::string>(),record.at("bytes").get<uint64_t>(),
                 record.at("region_rng_mode").get<uint32_t>(),error))return fail(error,error);
