@@ -1,6 +1,7 @@
 #pragma once
 #include "construction_types.h"
 #include "job_census.h"
+#include "expired_job.h"
 namespace mt2mp::game::developer_staff::construction {
 // Expiration can retain the old weak pair or clear both fields in the original
 // getter. Neither form permits dereferencing the old Building or a freed proxy.
