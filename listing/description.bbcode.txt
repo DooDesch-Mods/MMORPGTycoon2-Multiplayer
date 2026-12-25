@@ -3,7 +3,7 @@ Build one MMO world together over Steam. Early beta.
 
 🛟 [b]Need help or found a bug?[/b] Get support at [url=https://support.doodesch.de/multiplayer]support.doodesch.de/multiplayer[/url].
 
-[b]Early beta:[/b] loading, creating and joining a world together works with two players. Beta 43 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
+[b]Early beta:[/b] loading, creating and joining a world together works with two players. Beta 44 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
 
 <!-- status:gate:begin -->
 [b]Needs game build 26719430 and Framework Runtime 0.8.5 or newer. Every player needs the same version.[/b]
