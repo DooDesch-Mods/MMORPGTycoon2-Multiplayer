@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.0-beta.46
+
+Going on later in a shared new map, roads with bends, and more dungeon editing. Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Added
+
+- Roads can have bends: every point you click on the way is shared.
+- Dungeon entrances can be moved and removed while the instance count is 0, and undo and redo work for dungeon buildings.
+
+### Fixed
+
+- A saved world could not be loaded together when it had a quest giver but no quest yet. Such a world is accepted now.
+- Removing a monster no longer needs a quest to exist somewhere in the world.
+- Placing a boss or elite monster was refused when the mouse moved a little during the click.
+
+### Known issues
+
+- With MT2 Mod Framework 0.9.1 or older, loading some larger worlds together can stop and never finish. Version 0.9.2 fixes this.
+- Some larger worlds, for example an older save of Worlds of Titans, need MT2 Mod Framework 0.9.3 or newer in co-op. With an older version the session ends after loading with "The shared worlds did not match".
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players are new. Reports with real Steam accounts help most.
+- Very large saved worlds (about 120 MB) need about 5.5 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 46 and MT2 Mod Framework Runtime 0.8.5 or newer on game build 26719430; 0.9.3 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.45
 
 Changes for playing a new map together: roads, NPCs, chat and long sessions. Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
