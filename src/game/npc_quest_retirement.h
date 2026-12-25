@@ -33,8 +33,13 @@ inline bool read(npc_census::Memory& memory,uintptr_t image,
     if(!image||image>UINTPTR_MAX-0x1708450)
         return reject(error,"Quest retirement image invalid");
     State result;uintptr_t ap=0,entries=0;int32_t capacity=0;
-    if(!get(memory,image,0x13eb410,result.manager,"retirement manager singleton",error)||
-       !get(memory,result.manager,0,ap,"retirement manager AP",error)||
+    if(!get(memory,image,0x13eb410,result.manager,"retirement manager singleton",error))return false;
+    if(!result.manager){
+        // No Quest was ever created in this world.
+        if(!before_quests.empty())return reject(error,"Quest retirement manager absent for saved Quests");
+        output=std::move(result);return true;
+    }
+    if(!get(memory,result.manager,0,ap,"retirement manager AP",error)||
        !get(memory,result.manager,0x30,entries,"retirement manager array",error)||
        !get(memory,result.manager,0x38,result.manager_count,"retirement manager count",error)||
        !get(memory,result.manager,0x3c,capacity,"retirement manager capacity",error))return false;

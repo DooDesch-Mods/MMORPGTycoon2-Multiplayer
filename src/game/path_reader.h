@@ -64,9 +64,9 @@ template<class M>bool preview(M& m,uintptr_t image,uintptr_t receiver,int32_t ro
     uintptr_t actual_region=0;if(!field(m,p.ghost,0x178,actual_region,e))return false;
     if(actual_region!=p.region)return mismatch(e,"preview region",actual_region,p.region);
     std::vector<std::array<float,12>> splines;
-    if(!array(m,receiver,0x220,0x228,0x22c,1,splines,e)||splines.size()!=1){if(e.empty())e="path first slice requires exactly1 native spline";return false;}
-    p.intent.spline=splines.front();
-    if(!array(m,p.ghost,0x298,0x2a0,0x2a4,128,p.intent.preview,e)||!action_session::valid_path(p.intent)){if(e.empty())e="path native scalar domain invalid";return false;}
+    if(!array(m,receiver,0x220,0x228,0x22c,action_session::path_segment_limit,splines,e)||splines.empty()){if(e.empty())e="path preview holds no native spline";return false;}
+    p.intent.spline=splines.back();splines.pop_back();p.intent.bends=std::move(splines);
+    if(!array(m,p.ghost,0x298,0x2a0,0x2a4,action_session::path_preview_limit,p.intent.preview,e)||!action_session::valid_path(p.intent)){if(e.empty())e="path native scalar domain invalid";return false;}
     for(size_t offset:{0x268,0x270}){uintptr_t v=0;if(!field(m,p.ghost,offset,v,e))return false;if(v)return mismatch(e,"preview connected endpoint",v,0);}
     uint8_t is_preview=0;if(!field(m,p.ghost,0x46e,is_preview,e))return false;
     if(is_preview!=1)return mismatch(e,"preview flag",is_preview,1);

@@ -84,8 +84,11 @@ action::Outcome perform(const action::Binding& binding,const action::Request& re
     auto call=[&](unsigned step,const action::PathPoint& point){return native_error(native_call(r->image,step,op.receiver,cursor,point),"private cursor input",e);};
     const uintptr_t expected_start=request.path.start_node<0?0:graph_before.nodes[size_t(request.path.start_node)];
     const uintptr_t expected_end=request.path.end_node<0?0:graph_before.nodes[size_t(request.path.end_node)];
-    if(!call(1,request.path.start)||!native::snap_target(r->memory,op.receiver,expected_start,e)||!call(2,request.path.start)||
-       !call(1,request.path.end)||!native::snap_target(r->memory,op.receiver,expected_end,e))return unknown();
+    if(!call(1,request.path.start)||!native::snap_target(r->memory,op.receiver,expected_start,e)||!call(2,request.path.start))return unknown();
+    // A waypoint is one move and one click on open ground, which pins the segment before it.
+    for(const auto& bend:request.path.bends){const auto point=action::path_waypoint(bend);
+        if(!call(1,point)||!native::snap_target(r->memory,op.receiver,0,e)||!call(2,point))return unknown();}
+    if(!call(1,request.path.end)||!native::snap_target(r->memory,op.receiver,expected_end,e))return unknown();
     // A snapped final node commits on the next Press; a free final point must first be pinned.
     if(request.path.end_node<0&&!call(2,request.path.end))return unknown();
     native::Preview preview;if(!native::preview(r->memory,r->image,op.receiver,path.road,path.node,preview,e)||!bind_preview(graph_before,preview,e))return unknown();

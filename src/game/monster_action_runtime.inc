@@ -279,15 +279,22 @@ void release_entry(void* receiver,void* cursor,const float* point)try{
        state.pending||state.fault||!controller.value("started",false)||controller.value("locked",true)||!capture_idle(controller,e)){
         reject("Monster Release requires exact native Cursor caller and idle bound Controller; original suppressed");return;}
     Memory m;ToolPin tool;json inventory,options;uintptr_t region=0;uint8_t pressed=0;
+    // The game puts the monster where its preview stands and takes only the Region from the click. The mouse can
+    // move between the two, so the points may differ as long as both lie in the same Region.
+    std::array<float,3> release_point{};
     a::MonsterIntent intent;intent.tool="item_elitemonster";const auto snapshot=net::current_snapshot_id();a::Binding binding;
     if(!code(m,true,e)||!capture_binding(snapshot,binding,e)||!tools(m,state.image,tool,inventory,e)||
        tool.behaviour!=uintptr_t(receiver)||tool.cursor!=uintptr_t(cursor)||!point||
-       !m.copy(uintptr_t(point),intent.position.data(),12,e)||!field(m,tool.behaviour,0x36c,intent.rotation,e)||
+       !m.copy(uintptr_t(point),release_point.data(),12,e)||!field(m,tool.behaviour,0x37c,intent.position,e)||
+       !field(m,tool.behaviour,0x36c,intent.rotation,e)||
        !field(m,tool.behaviour,0x388,intent.scale,e)||!field(m,tool.behaviour,0x350,region,e)||
        !field(m,region,0x834,intent.region,e)||!field(m,tool.behaviour,0x3e6,pressed,e)||pressed!=1){reject(e.empty()?"Monster Release actual receiver/Region/pressed gate differs":e);return;}
     Pin current;if(!pin(m,binding,snapshot,intent.region,current,e)||region!=current.region.region||
        !selection(m,state.image,uintptr_t(current.world.origin.mode),tool,options,e)){reject(e);return;}
     intent.character_slot=tool.character_id[0];intent.character_type=tool.character_id[1];intent.rank=tool.rank;intent.loose=tool.loose;intent.level=tool.level;
+    uintptr_t click_region=0;
+    const auto map_seh=map_region(state.image,uintptr_t(current.world.origin.map),release_point,click_region);
+    if(map_seh||click_region!=region){reject("Monster Release click lies in another Region than its preview SEH="+std::to_string(map_seh));return;}
     json actual_region,tutorial;LevelState levels;bool clear=false;
     if(!a::valid_monster_intent(intent)){reject("Monster Release intent is invalid");return;}
     if(!pose(m,tool,intent,current.region.region,e)){reject(e.empty()?"Monster Release pose differs":e);return;}
