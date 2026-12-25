@@ -1,0 +1,24 @@
+{
+  "name": "chat-in-world",
+  "description": "Two players chat in the lobby and in the running world, in both directions. Then the client's process is killed: the host plays on and leaves without a chat error. Needs a saved world in row 0.",
+  "steps": [
+    {"block": "open_app", "peer": "host"},
+    {"block": "open_app", "peer": "client-1"},
+    {"block": "host_lobby"},
+    {"block": "join_lobby"},
+    {"block": "chat", "peer": "client-1"},
+    {"block": "refresh_worlds"},
+    {"block": "select_saved_world", "row": 0},
+    {"block": "wait_for_phase", "phase": "running", "timeout": 300, "since": "chain"},
+    {"block": "chat", "peer": "host"},
+    {"block": "chat", "peer": "client-1"},
+    {"block": "open_app", "peer": "host"},
+    {"block": "pause", "seconds": 2},
+    {"block": "screenshot", "peer": "host", "path": "host-chat.png"},
+    {"block": "digest_equal"},
+    {"block": "kill_peer", "peer": "client-1"},
+    {"block": "expect_log", "peer": "host", "pattern": "\\[Members\\] The session goes on after tick=\\d+ with members=1\\b", "timeout": 90, "since": "previous", "forbid": "loads again|SESSION_ENDED|\\[OrderedStartup\\] phase=(failed|waiting_for_title)"},
+    {"block": "leave", "peer": "host"},
+    {"block": "expect_no_log", "peer": "host", "pattern": "\\[Chat\\] (Senden fehlgeschlagen|Lobby retirement failed)", "seconds": 1, "since": "chain"}
+  ]
+}

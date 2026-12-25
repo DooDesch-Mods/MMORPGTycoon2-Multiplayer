@@ -15,6 +15,7 @@
 #include "typed_action/held_service_interruption.h"
 #include "mt2mp/core/framework_runtime.h"
 #include "mt2mp/core/logger.h"
+#include "mt2mp/net/chat_runtime.h"
 #include "mt2mp/net/session_wire.h"
 #include "mt2mp/net/local_session.h"
 #include "mt2mp/core/config.h"
@@ -246,6 +247,7 @@ inline bool pump_transport(std::string& error){
     if(Config::instance().local_test)net::tick_local_session();
     else if(!net::session_wire::tick(error)&&!error.starts_with("info:"))return false;
     if(!net::session_wire::connected()){error="Ordered session disconnected: "+net::session_wire::failure_reason();return false;}
+    net::chat::Runtime::instance().serve();
     if(std::string host_cause;ordered_failure_notice::host_failed(host_cause)){error="Session failed on the Host: "+host_cause;return false;}
     net::tick_snapshot_sync();
     net::OrderedSnapshotIdentity identity;

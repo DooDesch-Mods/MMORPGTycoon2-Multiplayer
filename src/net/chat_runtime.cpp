@@ -46,7 +46,17 @@ void Runtime::tick() {
     // Preparation publishes Host metadata before a world exists. SessionWire
     // retains and logs its exact failures and ordinary admission waits.
     const bool prepared = !admitted_ || session_wire::prepare(error);
-    const bool connected = prepared && session_wire::connected();
+    exchange(prepared && session_wire::connected());
+}
+
+void Runtime::serve() {
+    if (!initialized_) return;
+    std::lock_guard lock(mutex_);
+    exchange(session_wire::connected());
+}
+
+void Runtime::exchange(bool connected) {
+    std::string error;
     const uint64_t session = connected ? session_wire::session_id() : 0;
     const auto local = connected ? uint8_t(session_wire::local_peer()) : uint8_t(0);
     const auto mask = connected ? session_wire::peer_mask() : uint8_t(0);

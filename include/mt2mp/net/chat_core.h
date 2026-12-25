@@ -42,11 +42,13 @@ private:
     bool commit(Entry& entry, const Send& send, std::string& error,
         std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
     bool complete(Entry& entry, const Send& send, std::string& error);
+    // Stops counting on these players at once; tick() settles what still waits for them.
+    void lose(uint8_t peers);
     bool depart(uint8_t peer, const Send& send, std::string& error);
     Packet message(Kind kind, const Entry& entry) const;
     uint64_t session_ = 0, admission_ = 0, conversation_ = 0, last_conversation_ = 0;
     uint64_t next_sequence_ = 0, host_order_ = 0;
-    uint8_t local_ = 0, mask_ = 0, ready_mask_ = 0;
+    uint8_t local_ = 0, mask_ = 0, ready_mask_ = 0, lost_mask_ = 0;
     bool blocked_ = false;
     std::array<uint64_t, 5> peer_challenge_{}, peer_baseline_{}, last_request_{};
     std::vector<Entry> entries_;

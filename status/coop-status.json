@@ -303,12 +303,17 @@
       "id": "lobby-chat",
       "group": "lobby-and-invites",
       "name": "Chat with other players",
-      "internal_status": "implemented_untested",
-      "note": "Built and ready to try.",
-      "last_checked": null,
+      "internal_status": "confirmed",
+      "note": "Messages arrive in both directions, in the lobby and while you play.",
+      "last_checked": {
+        "mod_version": "0.1.0-beta.43",
+        "game_build": "26719430",
+        "date": "2026-12-25",
+        "evidence": "lab chain chat_in_world run 1f8f50ce, build of this change (local lab run, not in the repo)"
+      },
       "risk": null,
       "risk_family": null,
-      "test_priority": 1,
+      "test_priority": null,
       "dev": {
         "route": "src/game/lobby_layout.h:50-55 (chat widgets); src/game/framework_lobby_domain.inc:11-85; src/game/framework_ordered_lobby.inc:58-60; src/net/chat_core.cpp; src/net/chat_runtime.cpp; src/net/chat_protocol.cpp; tools/e2e/chat.py; src/game/native_lobby_framework.inc:153.",
         "unit_tests": "ci/chat_checks.cmake -> test_chat_ordered from tools/chat_slice/test_chat.cpp (core, protocol, runtime; 267 lines); test/mcp/test_lobby_chat.py (MCP submit contract: byte boundary, invalid unicode, button targets)"

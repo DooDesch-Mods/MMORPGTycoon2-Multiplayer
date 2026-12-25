@@ -46,18 +46,18 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 ## Status
 
 <!-- status:summary:begin -->
-**Early beta: 16% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
+**Early beta: 17% proven in co-op, 91% built.** Proven means two players saw it work in game; Needs retest and Partly works count half. Built means the mod shares it, seen working or not.
 
 Multiplayer 0.1.0-beta.44 | game build 26719430 | Framework Runtime 0.8.5 or newer | [Release notes](https://github.com/DooDesch-Mods/MMORPGTycoon2-Multiplayer/releases/tag/v0.1.0-beta.44)
 
-![Co-op status of Multiplayer 0.1.0-beta.44: 16% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
+![Co-op status of Multiplayer 0.1.0-beta.44: 17% proven in co-op, 91% built, with one bar per area.](docs/images/coop-status.png)
 
 | Status | Features | Meaning |
 |---|---:|---|
-| 🟩 Works | 15 | Checked in game with two players on the current game build. |
+| 🟩 Works | 16 | Checked in game with two players on the current game build. |
 | 🟦 Needs retest | 5 | Worked with two players in an earlier beta, before the game update. |
 | 🟨 Partly works | 13 | Some parts work, others are limited or await reports (the note says which). |
-| 🟧 Awaiting reports | 101 | The mod shares it. No two players have confirmed it so far. |
+| 🟧 Awaiting reports | 100 | The mod shares it. No two players have confirmed it so far. |
 | 🟥 Not in co-op yet | 0 | The mod does not share it. |
 | ⚠️ Known bug | 0 | Meant to be shared, but fails. |
 | ⬜ Unknown | 14 | Not known yet. |
@@ -69,6 +69,7 @@ Multiplayer 0.1.0-beta.44 | game build 26719430 | Framework Runtime 0.8.5 or new
 Checked in game with two players on the current game build.
 
 - **Open the Multiplayer window** - Opens from the desktop icon or Mods... > Multiplayer > Open.
+- **Chat with other players** - Messages arrive in both directions, in the lobby and while you play.
 - **Load a saved world together** - Loading a saved world together works, also by clicking its row.
 - **Create a new world together** - Creating a new world together works, also with a finished tutorial.
 - **Receive the Host's world** - Small worlds arrive and load on the friend's PC.
@@ -126,7 +127,6 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 - **Matching mod and game version required** (Awaiting reports) - Players with another version should be refused. Reports wanted: the message they see.
 - **Play over the internet on separate Steam accounts** (Awaiting reports) - Never checked. All tests so far ran two games on one PC.
 - **Steam friends list status** (Awaiting reports) - Built and ready to try.
-- **Chat with other players** (Awaiting reports) - Built and ready to try.
 - **Save the shared world** (Partly works) - Autosaves run in co-op, three in a row checked. Reports wanted: manual saves.
 - **Leave the game or lobby** (Partly works) - Leaving a running game works. Reports wanted: leaving a lobby.
 
@@ -180,7 +180,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 
 ### Lobby and joining
 
-17% proven, 100% built.
+23% proven, 100% built.
 
 | Feature | Status | Note | Last two-player check |
 |---|---|---|---|
@@ -197,7 +197,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Play with up to four players | 🟧 Awaiting reports | Never checked. Some shared actions may only work with two players. | - |
 | Play over the internet on separate Steam accounts | 🟧 Awaiting reports | Never checked. All tests so far ran two games on one PC. | - |
 | Steam friends list status | 🟧 Awaiting reports | Built and ready to try. | - |
-| Chat with other players | 🟧 Awaiting reports | Built and ready to try. | - |
+| Chat with other players | 🟩 Works | Messages arrive in both directions, in the lobby and while you play. | Beta 43, game build 26719430 |
 | Report a problem privately | 🟧 Awaiting reports | Sends a private report to support.doodesch.de. | - |
 
 ### Start, save and leave

@@ -434,6 +434,26 @@ def mcp_block(ctx, name, peer, tool, args, save):
     return {'result': result}
 
 
+@block('chat', 'Send one chat message and wait until every reader shows it and the sender has it confirmed by all of '
+       'them. readers defaults to all other peers. Works in the lobby and in a running world.',
+       peer=REQUIRED, readers=None, timeout=30)
+def chat(ctx, name, peer, readers, timeout):
+    readers = readers or [other for other in ctx.peers if other != peer]
+    text = f'{peer} {uuid.uuid4()}'
+    sent = mcp(ctx, name, peer, 'game_send_chat', {'text': text})
+    deadline = time.monotonic() + timeout
+    while True:
+        shown = {}
+        for who in [peer, *readers]:
+            shown[who] = [entry for entry in mcp(ctx, name, who, 'game_read_chat')['entries'] if entry['text'] == text]
+        states = {who: [entry['delivery'] for entry in rows] for who, rows in shown.items()}
+        if states == {peer: ['confirmed'], **{who: ['received'] for who in readers}}:
+            return {'sequence': sent['sequence'], 'host_order': shown[peer][0]['host_order'], 'states': states}
+        if 'failed' in states[peer] or time.monotonic() >= deadline:
+            fail(name, 'postcondition', f'{peer} message not confirmed by {readers} within {timeout}s: {states}')
+        time.sleep(0.5)
+
+
 SAVE_COMPLETE = r'\[NativeSave\] Original file and companion complete after all acknowledgements'
 SAVE_COVERED = r'\[NativeSave\] Client periodic request satisfied by the completed Host periodic save'
 
