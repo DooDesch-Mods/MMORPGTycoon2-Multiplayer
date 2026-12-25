@@ -147,6 +147,20 @@ void host_ack(){
     need(client->controller.ordered_consume(1,r,4,cause)&&client->deliver(*host,0,cause),"Host local completion");
     need(!host->controller.status().pending&&host->controller.status().confirmed==1&&host->controller.status().ack_mask==3,"Host exact completion mask missing");
 }
+void leave_with_waiting_ticks(){
+    // The Host never stops sending, so a lagging Client leaves with ticks it has not run.
+    auto host=std::make_unique<Peer>(1),client=std::make_unique<Peer>(2);std::string cause;tc::Batch b;tc::Receipt r;
+    need(host->start(cause)&&client->start(cause),"lagging Client start");
+    for(uint64_t tick=1;tick<=3;++tick)
+        need(host->controller.ordered_seal(b,tick,cause)&&host->deliver(*client,host->transport.packets.size()-1,cause),"lagging Client batch");
+    need(client->controller.ordered_state().in_flight==3&&client->controller.can_retire_lobby(),"waiting ticks keep a Client in the session");
+    need(!host->controller.can_retire_lobby(),"Host left ticks behind that its Clients still need");
+    need(client->controller.submit_logo(uuid,logo(),4,cause)&&!client->controller.can_retire_lobby(),"Client left before its own input was answered");
+    need(client->deliver(*host,client->transport.packets.size()-1,cause)&&host->controller.ordered_seal(b,5,cause)&&b.commands.size()==1&&
+         host->deliver(*client,host->transport.packets.size()-1,cause)&&!client->controller.can_retire_lobby(),"Client left with its own input waiting");
+    for(uint64_t tick=1;tick<=4;++tick)need(client->controller.ordered_consume(tick,r,6,cause),"lagging Client tick");
+    need(client->controller.can_retire_lobby(),"answered input still keeps the Client in the session");
+}
 void terminal_leave(){
     // A failed session never drains: a Host whose peer is gone keeps its completed tick in flight.
     // Its managed Leave waits, while the terminal Leave may abandon the intact Host.
@@ -190,4 +204,4 @@ void unshared(){
         need(!tc::ordered_building_family(probe,nullptr,nullptr,why),"action of another family reached an ordered Building family");
     }
 }
-int main(){try{pair();periodic_pair();failures();refused();backpressure();host_ack();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
+int main(){try{pair();periodic_pair();failures();refused();backpressure();host_ack();leave_with_waiting_ticks();terminal_leave();unshared();std::cout<<checks<<" ordered checks passed\n";return 0;}catch(const std::exception& e){std::cerr<<"FAIL after "<<checks<<" checks: "<<e.what()<<'\n';return 1;}}
