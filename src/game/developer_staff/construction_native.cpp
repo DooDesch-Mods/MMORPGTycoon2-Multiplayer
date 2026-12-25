@@ -17,6 +17,7 @@
 #include "placement_tool/tool_reader.h"
 #include "mt2mp/core/config.h"
 #include "mt2mp/core/hash.h"
+#include "mt2mp/core/logger.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
@@ -149,7 +150,11 @@ bool graph(const Capture& c,const std::vector<LocalJob>& links,State& out,job_ce
     if(!bug_authority::capture_work(c,jobs,work,work_jobs,e))return false;
     for(auto job:work_jobs)if(!bound.insert(job).second)return fail(e,"Developer Job occurrence has two native owners");
     if(bug_authority::has_work())out.work=std::move(work);
-    for(const auto& j:jobs.jobs)if(!bound.contains(j.pointer))return fail(e,"Construction queue contains a Job outside retained original placement occurrences");
+    for(const auto& j:jobs.jobs){
+        if(bound.contains(j.pointer))continue;
+        bool expired=false;if(!expired_job(j,copy,expired,e))return false;
+        if(!expired)return fail(e,"Construction queue contains a Job outside retained original placement occurrences");
+    }
     return true;
 }
 bool code(const Capture& c,uintptr_t& dp,uintptr_t& jp,std::string& e){

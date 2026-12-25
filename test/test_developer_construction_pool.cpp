@@ -1,4 +1,5 @@
 #include "developer_staff/frame_apply.h"
+#include "developer_staff/expired_job.h"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -7,7 +8,20 @@ namespace {unsigned checks=0;void need(bool v,const std::string& e){++checks;if(
 staff::PoolState baseline(){staff::PoolState s;s.count=1;for(int32_t i=0;i<50;++i){staff::PoolRow r;r.id=49-i;r.employed=r.active=i==0;s.rows.push_back(r);s.indoor.push_back(r.id);}return s;}
 staff::PoolState construction(){auto s=baseline();staff::construction::State c;for(const auto& r:s.rows)c.actors.push_back({r.id,-1,{0,0,0,1},{1,1,1}});c.jobs.push_back({"action:11111111-1111-4111-8111-111111111111",true,false,-1});s.construction=c;return s;}
 }
-int main(){try{std::string e;staff::PoolState out;auto old=baseline();const auto legacy=staff::encode(old);
+void expired_jobs(){
+    uintptr_t weak=0;bool readable=true,expired=false;std::string e;
+    const auto read=[&](uintptr_t p,void* value,size_t size,std::string& cause){
+        if(!readable||p!=0x5000||size!=sizeof(weak)){cause="unreadable";return false;}
+        *static_cast<uintptr_t*>(value)=weak;return true;};
+    struct{int32_t type;uintptr_t building,building_proxy;} job{1,0x4000,0x5000};
+    need(staff::construction::expired_job(job,read,expired,e)&&expired,"Job of a removed Building is not expired");
+    weak=0x4020;need(staff::construction::expired_job(job,read,expired,e)&&!expired,"Job of a live Building is expired");
+    readable=false;need(!staff::construction::expired_job(job,read,expired,e)&&e=="unreadable","unreadable weak proxy accepted");
+    job.building_proxy=0;need(staff::construction::expired_job(job,read,expired,e)&&!expired,"Building without weak proxy is expired");
+    job.building=0;need(staff::construction::expired_job(job,read,expired,e)&&expired,"cleared Job is not expired");
+    job.type=0;need(staff::construction::expired_job(job,read,expired,e)&&!expired,"Bug Job is an expired construction");
+}
+int main(){try{expired_jobs();std::string e;staff::PoolState out;auto old=baseline();const auto legacy=staff::encode(old);
 need(legacy.size()==4&&!legacy.contains("construction"),"legacy shape changed");need(staff::decode(legacy,out,e)&&out==old,"legacy roundtrip "+e);
 auto s=construction();need(staff::valid(s,e),"unassigned pending "+e);const auto wire=staff::encode(s);need(staff::decode(wire,out,e)&&out==s,"construction roundtrip "+e);
 auto assigned=s;assigned.rows[0].job_link=assigned.rows[0].on_map=true;assigned.indoor.erase(assigned.indoor.begin());assigned.outdoor={49};assigned.construction->jobs[0].developer_id=49;

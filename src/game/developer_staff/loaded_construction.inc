@@ -12,13 +12,19 @@ bool capture_loaded(const std::string& snapshot,const action_session::Binding& b
     if(heap.image!=before.image||heap.main_thread!=before.thread)
         return fail(e,"Loaded construction Free receipt image/Mainthread differs");
     std::vector<LocalJob> admitted;std::vector<Target> targets;std::set<std::string> keys;
+    size_t without_building=0;
     for(const auto& job:queue.jobs){
         // Other families keep their own admission. A construction occurrence
         // must name one exact current saved Building before it can be retained.
         if(job.type!=1)continue;
+        bool expired=false;if(!expired_job(job,copy,expired,e))return false;
+        if(expired){++without_building;continue;}
         LocalJob link;link.job=job.pointer;link.building=job.building;link.building_proxy=job.building_proxy;link.region=job.region;
-        if(!link.building||!link.building_proxy||!link.region||!at(link.building,0x18,link.building_uid,e)||!link.building_uid)
-            return fail(e,e.empty()?"Loaded construction Building/full UID/weak proxy/Region absent":e);
+        if(!link.building||!link.building_proxy||!link.region)
+            return fail(e,std::string("Loaded construction Job lacks")+(link.building?"":" its Building")+
+                (link.building_proxy?"":" its weak proxy")+(link.region?"":" its Region"));
+        if(!at(link.building,0x18,link.building_uid,e))return false;
+        if(!link.building_uid)return fail(e,"Loaded construction Building has no UID");
         if(!world_targets::resolve_current_building_key(snapshot,link.building,link.building_uid,link.building_key,e))return false;
         if(!keys.insert(link.building_key).second)return fail(e,"Loaded construction has two Jobs for one canonical Building");
         Target target;if(!building(before,link,target,e))return false;
@@ -40,6 +46,7 @@ bool capture_loaded(const std::string& snapshot,const action_session::Binding& b
            !occurrence(link,*job,second.binding.object,second.region,copy,e))
             return fail(e,e.empty()?"Loaded construction target changed during admission":e);
     }
+    if(without_building)LOG_INFO("[Construction] Loaded Jobs whose Building is gone={} of {}; the game drops them itself",without_building,queue.jobs.size());
     std::sort(admitted.begin(),admitted.end(),[](const auto& a,const auto& b){return a.building_key<b.building_key;});
     out=std::move(admitted);e.clear();return true;
 }
