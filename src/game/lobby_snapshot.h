@@ -23,7 +23,7 @@ enum class Reason : uint8_t {
     SteamUnavailable, SteamOffline, CreateFailed, LobbyGone, LobbyFull, LobbyClosed, JoinRefused, JoinBlocked, RateLimited,
     AccountLimited, TimedOut, NotMultiplayer, BuildMismatch, InvalidLobbyId, SearchFailed, InviteExpired, WorldUnreadable,
     // Lobby and session
-    HostLeft, HostLost, LobbyLost, LobbyDataRejected, PlayerNotConnected, PlayerNotAdded, TransferFailed, LoadFailed, WorldsDiffer, SessionError,
+    HostLeft, HostLost, LobbyLost, LobbyDataRejected, PlayerNotConnected, PlayerNotAdded, TransferFailed, LoadFailed, WorldsDiffer, ModConflict, SessionError,
     // Actions
     OverlayDisabled, InviteUnavailable, InviteWaits, LeaveWaits, ActionFailed
 };

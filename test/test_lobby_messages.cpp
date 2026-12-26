@@ -42,6 +42,7 @@ void session_texts() {
     require(reason("bootstrap witness differs", "waiting_for_matching_worlds") == Reason::WorldsDiffer, "world mismatch");
     require(reason("snapshot data idle", "receiving_world") == Reason::TransferFailed, "transfer");
     require(reason("native open failed code=5", "loading_shared_world") == Reason::LoadFailed, "load");
+    require(reason("Route prepare failed: Native hook target already owned: quest.setup", "loading_shared_world") == Reason::ModConflict, "a hook another mod holds");
     require(reason("Controller lock", "running") == Reason::SessionError, "anything else");
     require(lobby_messages::session_message("Controller lock", "running", false).text.ends_with("Use Report to send the details."), "an error offers the report");
     require(lobby_messages::session_message("Host ended the selected ordered session", "running", false).text == "The host closed the lobby.", "an ordinary end does not");
