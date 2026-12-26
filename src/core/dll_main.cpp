@@ -3036,6 +3036,8 @@ static void diagnostics_tick() {
             if(export_only){save_observation["save_api_attempted"]=true;write_json(dir/("save-observation-"+id+".json"),save_observation);}
             std::optional<game::periodic_companions::Rotation> periodic_rotation;
             if(ordinary&&original.at("kind").get<uint32_t>()==3)periodic_rotation=game::periodic_companions::prepare(snapshot_path);
+            else if(ordinary&&game::periodic_companions::set_aside(snapshot_path))
+                LOG_INFO("[NativeSave] Old companion set aside before its save is written again target={}",snapshot_path.string());
             native_async_attempted=asynchronous;
             response["ok"]=ordinary?game::native::capture_original_save(original.at("mode").get<uintptr_t>(),
                 original.at("filename").get<std::string>(),original.at("kind").get<uint32_t>(),original.at("option").get<bool>(),native_target,error):

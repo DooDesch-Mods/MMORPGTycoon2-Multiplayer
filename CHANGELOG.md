@@ -10,6 +10,10 @@ This release is for players whose co-op start always ended with "The shared worl
 - When another mod blocks the shared world, the lobby now says so.
 - The report files of a failed start now show which values differ, and name the graphics card and processor.
 
+### Fixed
+
+- The host can leave and go on with the same world as often as they like. Until now the second leave stopped with an error, and the world could no longer be loaded together. Worlds this happened to load again.
+
 ### Known issues
 
 - With MT2 Mod Framework 0.9.1 or older, loading some larger worlds together can stop and never finish. Version 0.9.2 fixes this.

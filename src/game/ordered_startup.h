@@ -487,6 +487,8 @@ inline bool select(const std::filesystem::path& write,const std::string& file,co
             const auto import_started=GetTickCount64();
             const auto record=selected_snapshot::copy(write,file,uuid,net::snapshot_max_bytes,net::hash_snapshot_file);
             LOG_INFO("[OrderedStartup] Chosen save copied and checked bytes={} elapsed_ms={}",record.at("bytes").get<uint64_t>(),GetTickCount64()-import_started);
+            if(record.at("selected_monster_companion_stale").get<bool>())
+                LOG_WARN("[OrderedStartup] The save is newer than its companion file; it loads without the companion");
             if(!net::select_ordered_snapshot_source(uuid,record.at("sha256").get<std::string>(),record.at("bytes").get<uint64_t>(),
                 record.at("region_rng_mode").get<uint32_t>(),error))return fail(error,error);
             if(!net::distribute_snapshot(uuid,record.at("sha256").get<std::string>(),

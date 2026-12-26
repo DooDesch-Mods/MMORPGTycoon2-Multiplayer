@@ -108,5 +108,29 @@ int main(int argc,char** argv)try{
     }
     bool wrong_target=false;try{pc::prepare(triple/L"autosave.vrz");}catch(const std::exception&){wrong_target=true;}
     require(wrong_target,"arbitrary target acquired periodic publication authority");
+    // The host leaves the same world twice: each save writes over autosave.vrz and needs its own companion.
+    {
+        namespace selected=mt2mp::game::selected_snapshot;
+        const auto user=root/mt2mp::private_profile::new_run_id(),world=user/L"save"/L"World";fs::create_directories(world);
+        const auto autosave=world/L"autosave.vrz";std::string error;
+        require(!pc::set_aside(autosave),"a first save reported an old companion");
+        for(int leave=1;leave<=3;++leave){
+            require(pc::set_aside(autosave)==(leave>1),"old companion of an overwritten save was not set aside");
+            write(autosave,"autosave-"+std::to_string(leave));
+            require(publish(autosave,error),"companion of an overwritten save failed: "+error);valid_pair(autosave);
+        }
+        const auto load=[&]{const auto id=mt2mp::private_profile::new_run_id();
+            return std::pair{selected::copy(user,"save/World/autosave.vrz",id,1u<<20,net::hash_snapshot_file),pc::sidecar(world/fs::path("snapshot-"+id+".vrz"))};};
+        const auto [paired,paired_companion]=load();
+        require(paired.at("selected_monster_companion_present").get<bool>()&&!paired.at("selected_monster_companion_stale").get<bool>()&&
+            paired.at("region_rng_mode").get<uint32_t>()==2&&fs::exists(paired_companion),"a matching companion was not taken along");
+        // An interrupted save leaves new native bytes beside the old companion.
+        write(autosave,"autosave-interrupted");
+        const auto [stale,stale_companion]=load();
+        require(!stale.at("selected_monster_companion_present").get<bool>()&&stale.at("selected_monster_companion_stale").get<bool>()&&
+            stale.at("region_rng_mode").get<uint32_t>()==1&&!fs::exists(stale_companion),"a companion of older bytes was used or blocked the world");
+        write(pc::sidecar(autosave),"broken");bool refused=false;
+        try{load();}catch(const std::exception&){refused=true;}require(refused,"an unreadable companion was accepted");
+    }
     std::cout<<checks<<" actual periodic filesystem and exclusive publication checks passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
