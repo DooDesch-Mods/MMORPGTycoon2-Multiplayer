@@ -6,7 +6,7 @@ Build one MMO world together over Steam. Early beta.
 
 > 🛟 **Need help or found a bug?** Get support at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
 
-**Early beta:** loading, creating and joining a world together works with two players. Beta 43 shares every tool of the game, and most of them are new in co-op. Expect bugs and keep a copy of your save.
+**Early beta:** loading, creating and joining a world together works with two players. Every tool of the game is shared, and most of them are new in co-op. Expect bugs and keep a copy of your save.
 
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de)
 
@@ -38,9 +38,9 @@ An invite that arrives while you play waits in the Multiplayer window until you 
 ## Limits
 
 - So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
-- A world of about 120 MB needs about 4 GB of memory per game. With less free memory the game can close while loading.
+- A world of about 120 MB needs about 5.5 GB of memory per game. With less free memory the game can close while loading.
 - Saves from 2023 versions of the game do not load.
-- The host sometimes stalls after **Create**. Restarting the game helps.
+- In rare cases the host stalls after **Create**. Restarting the game helps.
 - Start with a small world and keep backups of your saves.
 
 ## Status
@@ -157,7 +157,7 @@ Pick an item, try it with a friend and tell us what happened. Use **Report a pro
 **Also useful**
 
 - **Report a problem privately** (Awaiting reports) - Sends a private report to support.doodesch.de.
-- **Play a large world** (Unknown) - A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.
+- **Play a large world** (Unknown) - A world of about 120 MB needs about 5.5 GB of memory per game. Reports from two players wanted.
 - **Pause and game speed** (Awaiting reports) - Normal speed was shared in Beta 27. Reports wanted: pause and fast speeds.
 - **Play the tutorial together** (Awaiting reports) - The first steps seemed to work in an informal run. Most of it was never played by two.
 - **Draw a road** (Partly works) - Placing a road with a bend matched in both games. Reports wanted: crossings and long roads.
@@ -215,7 +215,7 @@ Close the game, then update, disable or remove Multiplayer in Vortex and deploy.
 | Receive the Host's world | 🟩 Works | Small worlds arrive and load on the friend's PC. | Beta 33, game build 26719430 |
 | Start together with matching worlds | 🟩 Works | Both games check that they have the same world before play starts. | Beta 33, game build 26719430 |
 | Load an older save | 🟨 Partly works | Saves from 2023 versions of the game do not load. Reports wanted: newer saves. | Beta 32, game build 26719430 |
-| Play a large world | ⬜ Unknown | A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players. | - |
+| Play a large world | ⬜ Unknown | A world of about 120 MB needs about 5.5 GB of memory per game. Reports from two players wanted. | - |
 | Join a game that is already running | 🟩 Works | Works: the host reloads the shared world for the friend who joins. | Beta 33, game build 26719430 |
 | Save the shared world | 🟨 Partly works | Autosaves run in co-op, three in a row checked. Reports wanted: manual saves. | Beta 34, game build 26719430 |
 | Leave the game or lobby | 🟨 Partly works | Leaving a running game works. Reports wanted: leaving a lobby. | Beta 33, game build 26719430 |

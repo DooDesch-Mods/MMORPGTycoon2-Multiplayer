@@ -51,7 +51,7 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 [*]So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 [*]A very large world (about 120 MB) needs about 5.5 GB of memory per game.
 [*]Saves from 2023 versions of the game do not load.
-[*]The host sometimes stalls after Create. Restarting the game helps.
+[*]In rare cases the host stalls after Create. Restarting the game helps.
 [/list]
 
 [size=5][b]Report a problem[/b][/size]
