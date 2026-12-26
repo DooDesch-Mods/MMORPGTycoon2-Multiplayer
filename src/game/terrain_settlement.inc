@@ -191,4 +191,11 @@ bool enable(region::Runtime& r,std::string& error){
     if(!mt2mp::hooks::enable_prepared_routes(r.image,routes,"Terrain settlement publication",error))return false;
     installed=true;return true;
 }
+bool prepare(std::string& error){
+    if(installed)return true;
+    // The other terrain hooks follow after the load; this one only needs the image and its memory reader.
+    static auto* reader=new region::Runtime;
+    reader->image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    return enable(*reader,error);
+}
 }

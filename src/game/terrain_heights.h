@@ -22,4 +22,8 @@ void tick();
 nlohmann::json status();
 }
 // Runs the original placement of every region's objects on the current heights.
-namespace mt2mp::game::terrain_settlement {bool place_on_current_heights(uintptr_t map,std::string& error);}
+namespace mt2mp::game::terrain_settlement {
+// Installs the publication hook at the title, before the shared world loads.
+bool prepare(std::string& error);
+bool place_on_current_heights(uintptr_t map,std::string& error);
+}

@@ -306,6 +306,7 @@ inline bool maintain_session(std::string& error){
     if(!typed_action_runtime::read_ordered_steps(receipt,error))return fail(error,error);
     if(receipt.seed_returned!=1){phase("waiting_for_seed");error.clear();return true;}
     if(!identity.request_attempted){
+        if(!terrain_settlement::prepare(error))return fail(error,error);
         terrain_heights::begin(identity.session,identity.snapshot_uuid,identity.local_peer==1);
         if(!net::request_ordered_snapshot_load(state.steps,receipt.lease,error)){
             if(error.starts_with("info:")){phase("waiting_for_verified_files");error.clear();return true;}
