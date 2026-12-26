@@ -102,6 +102,7 @@
 #include "../game/npc_quest_list_runtime.h"
 #include "../game/dungeon_config_runtime.h"
 #include "../game/ui_terrain_runtime.h"
+#include "../game/terrain_heights.h"
 #include "../game/ui_path_runtime.h"
 #include "../game/ui_network_runtime.h"
 #include "../game/observer_mcp.h"
@@ -1280,6 +1281,7 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_world_path"]=game::ui_path_runtime::status().value("enabled",false);
     result["capabilities"]["native_path_segment"]=game::ui_path_runtime::status().value("enabled",false);
     result["ui_terrain"]=game::ui_terrain_runtime::status();
+    result["ground_heights"]=game::terrain_heights::status();
     result["move_ui_probe_unresolved"]=game::move_ui_probe::unresolved();
     result["native_tool_prepare_unresolved"]=game::native_tool_prepare::unresolved();
                 result["build_ui_probe_unresolved"]=game::placement_ui_diagnostics::unresolved();
@@ -3034,6 +3036,8 @@ static void diagnostics_tick() {
             if(export_only){save_observation["save_api_attempted"]=true;write_json(dir/("save-observation-"+id+".json"),save_observation);}
             std::optional<game::periodic_companions::Rotation> periodic_rotation;
             if(ordinary&&original.at("kind").get<uint32_t>()==3)periodic_rotation=game::periodic_companions::prepare(snapshot_path);
+            else if(ordinary&&game::periodic_companions::set_aside(snapshot_path))
+                LOG_INFO("[NativeSave] Old companion set aside before its save is written again target={}",snapshot_path.string());
             native_async_attempted=asynchronous;
             response["ok"]=ordinary?game::native::capture_original_save(original.at("mode").get<uintptr_t>(),
                 original.at("filename").get<std::string>(),original.at("kind").get<uint32_t>(),original.at("option").get<bool>(),native_target,error):
@@ -3307,6 +3311,7 @@ bool initialize(HMODULE module) {
         }
         if(owned_native_profile) {
             net::initialize_snapshot_sync();
+            game::terrain_heights::claim();
             { std::string chat_error; if (!net::chat::Runtime::instance().initialize(chat_error)) throw std::runtime_error("Chat-Kanal: " + chat_error); }
             {std::string reload_error;if(!game::session_reload::initialize(reload_error))throw std::runtime_error("World reload channel: "+reload_error);}
             {std::string notice_error;if(!game::ordered_failure_notice::initialize(notice_error))throw std::runtime_error("Ordered failure notice channel: "+notice_error);}

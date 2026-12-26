@@ -1,4 +1,5 @@
 #include "terrain_settlement.h"
+#include "terrain_heights.h"
 #include <stdexcept>
 namespace mt2mp::game::terrain_settlement {
 namespace region=ui_region_runtime;
@@ -23,6 +24,8 @@ Json publication_boxes(const Scope& scope){
 void published_call(void* map,const void* box,float duration,uintptr_t caller){
     const bool scoped=active&&uintptr_t(map)==active->map&&caller==native_image+0x33da51;
     if(scoped&&active->boxes.size()<16){PublicationBox row;row.exception=publication_box(box,row);active->boxes.push_back(row);}
+    // The game's own publication selected new height images; everything below places objects on them.
+    if(caller==native_image+0x33da51)terrain_heights::published(native_image,uintptr_t(map));
     original_published(map,box,scoped?0.0f:duration);
     if(scoped)++active->publications;
 }
@@ -121,6 +124,22 @@ struct NativePort {
     void yield(){Sleep(0);}
 };
 bool enable(region::Runtime& r,std::string& error);
+uint32_t place_native(uintptr_t image,uintptr_t map,const void* box){
+    __try{reinterpret_cast<Published>(image+0x330270)(reinterpret_cast<void*>(map),box,0.0f);return 0;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return GetExceptionCode();}
+}
+int32_t map_state(uintptr_t map){
+    __try{return *reinterpret_cast<const int32_t*>(map+0x3d4);}__except(EXCEPTION_EXECUTE_HANDLER){return -1;}
+}
+bool place_on_current_heights(uintptr_t map,std::string& error){
+    const auto image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));const auto loaded=map_state(map);
+    // The original skips every region of a Map that is still loading.
+    if(loaded!=7){error="Ground placement requires a loaded Map state="+std::to_string(loaded);return false;}
+    struct Box {uint8_t initialized;uint8_t reserved[3];float low[3],high[3];} box{1,{},{-1e7f,-1e7f,-1e7f},{1e7f,1e7f,1e7f}};
+    static_assert(sizeof(Box)==28);
+    if(const auto code=place_native(image,map,&box)){error="Ground placement original call SEH="+std::to_string(code);return false;}
+    return true;
+}
 bool run(region::Runtime& r,const std::string& action,bool ordered,Json& output,std::string& error){
     if(!ordered)return true;
     const auto start=GetTickCount64();Scope scope;output={{"attempted",true},{"confirmed",false},{"action_uuid",action}};
@@ -171,5 +190,12 @@ bool enable(region::Runtime& r,std::string& error){
     struct Route{uintptr_t rva;};const Route routes[]{{0x330270}};
     if(!mt2mp::hooks::enable_prepared_routes(r.image,routes,"Terrain settlement publication",error))return false;
     installed=true;return true;
+}
+bool prepare(std::string& error){
+    if(installed)return true;
+    // The other terrain hooks follow after the load; this one only needs the image and its memory reader.
+    static auto* reader=new region::Runtime;
+    reader->image=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    return enable(*reader,error);
 }
 }

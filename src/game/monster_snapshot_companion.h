@@ -40,6 +40,11 @@ inline bool encode(const Manifest& m,std::string& bytes,std::string& e){
     if(text.size()>maximum_bytes)return fail(e,"Monster companion serialized byte budget exceeded");
     bytes=std::move(text);return true;
 }
+// Whether the companion was written for exactly these native bytes. Throws when it is not readable at all.
+inline bool describes(std::string_view bytes,const std::string& native_sha,uint64_t native_bytes){
+    const auto j=nlohmann::json::parse(bytes);
+    return j.at("native_sha256").get<std::string>()==native_sha&&j.at("native_bytes").get<uint64_t>()==native_bytes;
+}
 inline bool decode(std::string_view bytes,const std::string& native_sha,uint64_t native_bytes,Manifest& out,std::string& e)try{
     out={};if(bytes.empty()||bytes.size()>maximum_bytes)return fail(e,"Monster companion received byte budget invalid");
     const auto j=nlohmann::json::parse(bytes);

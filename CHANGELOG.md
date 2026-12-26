@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.0-beta.48
+
+This release is for players whose co-op start always ended with "The shared worlds did not match". Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).
+
+### Changed
+
+- All players now use the host's ground heights. The game lets each graphics card work them out, so trees and rocks could stand at slightly different heights on two computers.
+- When another mod blocks the shared world, the lobby now says so.
+- The report files of a failed start now show which values differ, and name the graphics card and processor.
+
+### Fixed
+
+- The host can leave and go on with the same world as often as they like. Until now the second leave stopped with an error, and the world could no longer be loaded together. Worlds this happened to load again.
+
+### Known issues
+
+- With MT2 Mod Framework 0.9.1 or older, loading some larger worlds together can stop and never finish. Version 0.9.2 fixes this.
+- Some larger worlds, for example an older save of Worlds of Titans, need MT2 Mod Framework 0.9.3 or newer in co-op. With an older version the session ends after loading with "The shared worlds did not match".
+- In a co-op session the autosave comes later than its setting when the game runs below 64 frames per second, for example after about 20 minutes at the 5 minute setting.
+- Steam invites, starting the game from an invite, and sessions with three or four players are new. Reports with real Steam accounts help most.
+- Very large saved worlds (about 120 MB) need about 5.5 GB of memory per game. With too little free memory the game can close while loading.
+
+Both players need Early Beta 48 and MT2 Mod Framework Runtime 0.8.5 or newer on game build 26719430; 0.9.5 is recommended. Close the game, update both mods in Vortex and deploy before starting through Steam.
+
 ## 0.1.0-beta.47
 
 This release fixes loading a saved co-op world that has a quest giver without a quest. Most tools are still new in co-op, so keep a copy of your save and report what goes wrong at [support.doodesch.de/multiplayer](https://support.doodesch.de/multiplayer).

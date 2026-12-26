@@ -1,0 +1,7 @@
+add_executable(test_terrain_heights_codec "${MT2MP_SOURCE_ROOT}/test/test_terrain_heights_codec.cpp")
+target_include_directories(test_terrain_heights_codec PRIVATE "${MT2MP_SOURCE_ROOT}/include" "${MT2MP_SOURCE_ROOT}")
+if(MSVC)
+    target_compile_options(test_terrain_heights_codec PRIVATE /W4 /WX /utf-8)
+endif()
+add_test(NAME terrain_heights_codec COMMAND test_terrain_heights_codec)
+set_tests_properties(terrain_heights_codec PROPERTIES TIMEOUT 60)

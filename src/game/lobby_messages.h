@@ -42,6 +42,7 @@ inline std::string_view text(Reason reason) {
     case Reason::TransferFailed: return "The shared world could not be transferred.";
     case Reason::LoadFailed: return "Loading the shared world failed.";
     case Reason::WorldsDiffer: return "The shared worlds did not match.";
+    case Reason::ModConflict: return "Another mod blocks the shared world. Restart the game and try again.";
     case Reason::SessionError: return "The session stopped because of an error.";
     case Reason::OverlayDisabled: return "The Steam overlay is off. Invite from your Steam friends list or share the Lobby ID.";
     case Reason::InviteUnavailable: return "Steam cannot open the invite window right now.";
@@ -53,7 +54,7 @@ inline std::string_view text(Reason reason) {
 }
 // Only these are worth a report; the others are ordinary and end with the sentence itself.
 inline bool reportable(Reason reason) {
-    return reason == Reason::TransferFailed || reason == Reason::LoadFailed || reason == Reason::WorldsDiffer || reason == Reason::SessionError;
+    return reason == Reason::TransferFailed || reason == Reason::LoadFailed || reason == Reason::WorldsDiffer || reason == Reason::ModConflict || reason == Reason::SessionError;
 }
 inline Message message(Reason reason) {
     std::string value(text(reason));
@@ -78,6 +79,8 @@ inline Message session_message(std::string_view cause, std::string_view failed_p
     if (!host && (has("Host or lobby lost") || has("Host connection lost") || has("connection to the host lost") || has("handshake timed out") ||
         has("Ordered session disconnected") || has("transport lost"))) return message(Reason::HostLost);
     if (has("Ordered session disconnected") || has("transport lost") || has("lost its physical peer")) return message(Reason::PlayerNotConnected);
+    // The Framework refuses a hook that another mod still holds.
+    if (has("hook target already owned")) return message(Reason::ModConflict);
     if (failed_phase == "waiting_for_matching_worlds") return message(Reason::WorldsDiffer);
     if (transfer_phase(failed_phase)) return message(Reason::TransferFailed);
     if (loading_phase(failed_phase)) return message(Reason::LoadFailed);

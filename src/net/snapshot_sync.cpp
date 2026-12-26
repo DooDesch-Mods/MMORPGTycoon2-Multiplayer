@@ -34,6 +34,7 @@
 #include "native_steps_draft.h"
 #include "../game/ordered_proof_owner.h"
 #include "../game/typed_action_runtime.h"
+#include "../game/ui_region_runtime.h"
 #if defined(MT2MP_ORDERED_PRELOAD_TEST)
 #include "../game/native_open_runtime.h"
 #endif

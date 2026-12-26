@@ -419,6 +419,18 @@ bool leave_local_lobby(std::string& error){
     error.clear();return true;
 }
 
+bool pump_local_channel(uint8_t channel,std::string& error){
+    SidecarClient::instance().tick();
+    if(!local_session_connected()){error="Local session is not connected: "+SidecarClient::instance().failure_reason();return false;}
+    std::shared_ptr<session::Session> current;
+    { std::lock_guard lock(state_mutex); current = active; }
+    SidecarHandler handler;
+    { std::lock_guard lock(handler_mutex); const auto found = handlers.find(channel); if (found != handlers.end()) handler = found->second; }
+    if(!current||!handler){error="Local channel has no session or handler channel="+std::to_string(channel);return false;}
+    for (auto& delivery : current->drain(dispatch_per_tick, [channel](uint8_t value) { return value == channel; }))
+        handler(delivery.slot, delivery.payload.data(), uint32_t(delivery.payload.size()));
+    error.clear();return true;
+}
 bool send_local(uint8_t channel,const uint8_t* data,uint32_t size,uint64_t target){
     std::shared_ptr<session::Session> current;
     { std::lock_guard lock(state_mutex); current = active; }

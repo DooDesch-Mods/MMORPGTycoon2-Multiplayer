@@ -15,6 +15,18 @@ inline File read_file(const fs::path& path){
     File value;value.present=selected_snapshot::regular(path,false);if(!value.present)return value;
     std::string error;require(net::hash_snapshot_file(path,value.sha,value.bytes,error),error);return value;
 }
+// A save that writes over its own file, like the autosave on leaving, ends the old companion: it names the bytes the
+// game is about to replace. Kept beside the file, so the new companion finds a free name. False without an old one.
+inline bool set_aside(const fs::path& native){
+    require(native.is_absolute()&&native.extension()==L".vrz","exact absolute save target required");
+    private_profile::DirectoryPins pins;pins.verify(native.parent_path());
+    const auto companion=sidecar(native);if(!selected_snapshot::regular(companion,false))return false;
+    const auto previous=fs::path(companion.wstring()+L".previous");selected_snapshot::regular(previous,false);
+    if(!MoveFileExW(companion.c_str(),previous.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+        require(false,"old companion could not be set aside Win32="+std::to_string(GetLastError()));
+    require(!selected_snapshot::regular(companion,false),"old companion is still in place");
+    return true;
+}
 struct Pair {File native,companion;std::string text;};
 struct Rotation {
     fs::path directory;

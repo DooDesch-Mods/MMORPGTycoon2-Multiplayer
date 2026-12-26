@@ -582,6 +582,7 @@ bool preset_ui(const std::string& token,int32_t region_id,const std::string& pre
 }
 
 #include "terrain_settlement.inc"
+#include "start_diagnostic.inc"
 #include "ui_terrain_runtime.inc"
 #include "ui_path_runtime.inc"
 #include "ui_network_runtime.inc"

@@ -13,6 +13,9 @@ uint8_t peer_mask();
 uint64_t local_peer();
 uint64_t session_id();
 bool send(uint8_t channel,const uint8_t*,uint32_t,uint64_t target=0);
+// Receives now and delivers the messages of one channel only; the others wait for the next tick in their
+// order. For a caller that must finish inside a game step. False once the session is no longer connected.
+bool pump_channel(uint8_t channel,std::string& error);
 // What the world transfer may use of the current transport.
 struct TransferPath {
     uint32_t window_bytes=0; // unconfirmed bytes the transport's buffers hold for one receiver
