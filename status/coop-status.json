@@ -439,7 +439,7 @@
       "group": "start-save-and-leave",
       "name": "Play a large world",
       "internal_status": "unknown",
-      "note": "A world of about 120 MB needs about 4 GB of memory per game. Never checked with two players.",
+      "note": "A world of about 120 MB needs about 5.5 GB of memory per game. Reports from two players wanted.",
       "last_checked": null,
       "risk": null,
       "risk_family": null,
