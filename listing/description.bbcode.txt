@@ -47,7 +47,7 @@ In game, open [b]Multiplayer[/b] from the desktop or [b]Mods...[/b], choose [b]H
 
 [size=5][b]Good to know[/b][/size]
 [list]
-[*]Framework Runtime 0.9.3 is recommended. Some larger worlds need it in co-op.
+[*]Framework Runtime 0.9.5 or newer is recommended. Some larger worlds need at least 0.9.3 in co-op.
 [*]So far it runs with two game instances on one PC. Reports from two PCs with separate Steam accounts, and from three or four players, help most.
 [*]A very large world (about 120 MB) needs about 5.5 GB of memory per game.
 [*]Saves from 2023 versions of the game do not load.
