@@ -10,7 +10,7 @@ body:
     id: multiplayer_version
     attributes:
       label: Multiplayer version
-      description: Shown in the Multiplayer window and in Vortex, for example 0.1.0-beta.47.
+      description: Shown in the Multiplayer window and in Vortex, for example 0.1.0-beta.48.
     validations:
       required: true
   - type: input
