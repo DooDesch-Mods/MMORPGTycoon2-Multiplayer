@@ -1,4 +1,5 @@
 #pragma once
+#include "terrain_heights.h"
 #include "ordered_session_proof.h"
 #include "mt2mp/core/game_update_pair.h"
 #include "prepare_flow.h"
@@ -227,6 +228,7 @@ inline bool poll_leave(std::string& error){
         // Snapshot retirement clears the UUID required by the existing departure notice.
         if(!state.reloading&&Config::instance().local_test&&!net::publish_local_host_leave(error)){state.retirement_error=error;return false;}
         if(!net::retire_ordered_snapshot(state.proof.get(),error)){state.retirement_error=error;return false;}
+        terrain_heights::end();
         state.snapshot_retired=true;
     }
     bool ready=false;
@@ -250,6 +252,7 @@ inline bool pump_transport(std::string& error){
     net::chat::Runtime::instance().serve();
     if(std::string host_cause;ordered_failure_notice::host_failed(host_cause)){error="Session failed on the Host: "+host_cause;return false;}
     net::tick_snapshot_sync();
+    terrain_heights::tick();
     net::OrderedSnapshotIdentity identity;
     if(!net::read_ordered_snapshot(identity,error)){
         if(state.started&&action_session::tick_commands::held_membership_interruption(net::session_wire::membership_pending(),
@@ -303,6 +306,7 @@ inline bool maintain_session(std::string& error){
     if(!typed_action_runtime::read_ordered_steps(receipt,error))return fail(error,error);
     if(receipt.seed_returned!=1){phase("waiting_for_seed");error.clear();return true;}
     if(!identity.request_attempted){
+        terrain_heights::begin(identity.session,identity.snapshot_uuid,identity.local_peer==1);
         if(!net::request_ordered_snapshot_load(state.steps,receipt.lease,error)){
             if(error.starts_with("info:")){phase("waiting_for_verified_files");error.clear();return true;}
             return fail(error,error);
@@ -318,6 +322,9 @@ inline bool maintain_session(std::string& error){
     if(!typed_action_runtime::read_ordered_steps(receipt,error))return fail(error,error);
     if(receipt.bootstrap_held!=1){phase("waiting_for_native_bootstrap");error.clear();return true;}
     bool agreed=false;
+    if(!terrain_heights::agree(agreed,error))return fail(error,error);
+    if(!agreed){phase("waiting_for_matching_worlds");error.clear();return true;}
+    agreed=false;
     if(!net::acknowledge_ordered_bootstrap(state.steps,receipt.lease,&typed_action_runtime::prepare_initial_witness,agreed,error))return fail(error,error);
     if(!agreed){phase("waiting_for_matching_worlds");error.clear();return true;}
     action_session::tick_commands::Config commands;

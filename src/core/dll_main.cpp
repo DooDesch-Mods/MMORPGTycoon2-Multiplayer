@@ -102,6 +102,7 @@
 #include "../game/npc_quest_list_runtime.h"
 #include "../game/dungeon_config_runtime.h"
 #include "../game/ui_terrain_runtime.h"
+#include "../game/terrain_heights.h"
 #include "../game/ui_path_runtime.h"
 #include "../game/ui_network_runtime.h"
 #include "../game/observer_mcp.h"
@@ -1280,6 +1281,7 @@ static json status(bool inspect_native_economy) {
     result["capabilities"]["read_world_path"]=game::ui_path_runtime::status().value("enabled",false);
     result["capabilities"]["native_path_segment"]=game::ui_path_runtime::status().value("enabled",false);
     result["ui_terrain"]=game::ui_terrain_runtime::status();
+    result["ground_heights"]=game::terrain_heights::status();
     result["move_ui_probe_unresolved"]=game::move_ui_probe::unresolved();
     result["native_tool_prepare_unresolved"]=game::native_tool_prepare::unresolved();
                 result["build_ui_probe_unresolved"]=game::placement_ui_diagnostics::unresolved();
@@ -3307,6 +3309,7 @@ bool initialize(HMODULE module) {
         }
         if(owned_native_profile) {
             net::initialize_snapshot_sync();
+            game::terrain_heights::claim();
             { std::string chat_error; if (!net::chat::Runtime::instance().initialize(chat_error)) throw std::runtime_error("Chat-Kanal: " + chat_error); }
             {std::string reload_error;if(!game::session_reload::initialize(reload_error))throw std::runtime_error("World reload channel: "+reload_error);}
             {std::string notice_error;if(!game::ordered_failure_notice::initialize(notice_error))throw std::runtime_error("Ordered failure notice channel: "+notice_error);}

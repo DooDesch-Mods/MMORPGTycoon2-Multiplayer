@@ -240,6 +240,18 @@ bool send(uint8_t channel,const uint8_t* bytes,uint32_t size,uint64_t target) {
     }
     catch(const std::exception& e){return fail(e.what(),error);}
 }
+bool pump_channel(uint8_t channel,std::string& error){
+    if(local())return pump_local_channel(channel,error);
+    if(!connected()){error=failure.empty()?"Steam session is not connected":failure;return false;}
+    const auto found=handlers.find(channel);
+    if(found==handlers.end()){error="Steam channel has no handler channel="+std::to_string(channel);return false;}
+    const auto handler=found->second;auto& session=*wire->session;
+    session.service(Clock::now());
+    for(auto& delivery:session.drain(256,[channel](uint8_t value){return value==channel;}))
+        handler(delivery.slot,delivery.payload.data(),uint32_t(delivery.payload.size()));
+    if(!session.connected()){error=failure_text(session.failure());return false;}
+    error.clear();return true;
+}
 TransferPath transfer_path(){
     TransferPath path;
     if(local()){path.window_bytes=relay_window_bytes;return path;}

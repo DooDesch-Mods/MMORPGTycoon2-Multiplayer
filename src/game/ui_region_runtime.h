@@ -5,6 +5,8 @@
 
 namespace mt2mp::game::ui_region_runtime {
 bool enable(std::string&);
+// Poses of the placed scenery, ground heights, graphics card and processor of this computer.
+nlohmann::json start_diagnostic();
 void tick();
 bool enabled() noexcept;
 nlohmann::json status();

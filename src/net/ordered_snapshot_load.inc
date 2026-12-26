@@ -199,7 +199,9 @@ static void ordered_export_covered(const OrderedSnapshotIdentity& proof,const st
         const auto path=directory/("initial-world-"+proof.snapshot_uuid+"-"+std::to_string(proof.session)+"-"+std::to_string(proof.local_peer)+".json");
         std::ofstream stream(path,std::ios::binary|std::ios::trunc);
         stream<<json{{"snapshot_id",proof.snapshot_uuid},{"session",proof.session},{"peer",proof.local_peer},
-            {"covered_witness_sha256",digest},{"projection",details}}.dump();stream.close();
+            {"covered_witness_sha256",digest},{"projection",details},
+            // Values of this computer that a difference between two players' files can be traced to.
+            {"local",game::ui_region_runtime::start_diagnostic()}}.dump();stream.close();
         if(!stream)throw std::runtime_error("Initial world witness diagnostic write failed");
         ordered_covered_evidence_path=snapshot_world_path::utf8(path);
     }catch(const std::exception& cause){
