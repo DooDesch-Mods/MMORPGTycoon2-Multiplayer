@@ -72,7 +72,7 @@ def collect(root, build, freeze, multiplayer_package=None, release_version=None,
     manifest_bytes = regular_bytes(Path(multiplayer_package) / "mod.json")
     mod = json.loads(manifest_bytes)
     required = {"id": "doodesch.multiplayer", "api_version": "1.0.0", "type": "native",
-                "entry": "MT2MultiplayerPlugin.dll", "multiplayer": "shared"}
+                "entry": "MT2MultiplayerPlugin.dll", "icon": "icon-uplink", "multiplayer": "shared"}
     if (not isinstance(mod, dict) or any(mod.get(key) != value for key, value in required.items())
             or not isinstance(mod.get("name"), str) or not mod["name"].strip()
             or mod.get("capabilities") != ["ui", "input", "world.read"]

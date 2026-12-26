@@ -39,7 +39,7 @@ class VortexPackageTests(unittest.TestCase):
         self.binary = self.build / "MT2MultiplayerPlugin.dll"
         self.binary.write_bytes(b"MZ selected fake native plugin")
         self.mod = {"id": "doodesch.multiplayer", "name": "Multiplayer", "version": "0.1.0-beta.13",
-                    "api_version": "1.0.0", "type": "native", "entry": "MT2MultiplayerPlugin.dll",
+                    "api_version": "1.0.0", "type": "native", "entry": "MT2MultiplayerPlugin.dll", "icon": "icon-uplink",
                     "capabilities": ["ui", "input", "world.read"], "multiplayer": "shared"}
         self.write_mod()
         self.frozen = {"dll_sha256": package.digest(self.binary.read_bytes()),
